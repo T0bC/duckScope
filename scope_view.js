@@ -12,10 +12,12 @@
    bang                             redraw (driven by a qmetro, ~30 fps)
    draw <0|1>                       0 = Fill (default), 1 = Outline
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
+   gain <dB>                        display gain 0..24 dB (waveform + 0 dBFS lines)
+   ghost <0|1>                      1 = show previous sweep dimmed (default), 0 = hide it
 
  Buffer layout (see docs/PLAN.md 3.3):
    scope: 2048 frames; channel 1 = column min, channel 2 = column max (1-based)
-   meta : frame 0 = current column, frame 1 = window beats, frame 2 = playing
+   meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen
 */
 
 autowatch = 1;              // re-load this file automatically when it is saved
@@ -28,8 +30,11 @@ var COLS = 2048;            // frames per scope buffer
 var bufScope = null;        // Buffer object for scope data
 var bufMeta = null;         // Buffer object for meta data
 var seenGenWrite = false;   // becomes true once gen~ has written a column > 0
-var drawMode = 0;           // 0 = Fill, 1 = Outline (Draw parameter, wired in Phase 2)
-var showPlayhead = 0;       // 0 = hidden, 1 = visible (Playhead parameter, wired in Phase 2)
+var drawMode = 0;           // 0 = Fill, 1 = Outline (Draw parameter)
+var showPlayhead = 0;       // 0 = hidden, 1 = visible (Playhead parameter)
+var showGhost = 1;          // 1 = dimmed previous sweep right of the playhead (Ghost parameter)
+var gainDb = 0;             // display gain in dB (Gain parameter)
+var gainLin = 1;            // same as a linear factor
 
 // Convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -73,17 +78,74 @@ function playhead(on) {
     mgraphics.redraw();
 }
 
+// gain(db): display gain in dB (0..24); scales the waveform and the 0 dBFS lines.
+function gain(db) {
+    gainDb = Math.max(0, Number(db) || 0);
+    gainLin = Math.pow(10, gainDb / 20);
+    mgraphics.redraw();
+}
+
+// ghost(on): 1 = columns right of the playhead (older sweep) stay visible, dimmed;
+//            0 = only the part already redrawn in this sweep is shown.
+function ghost(on) {
+    showGhost = on ? 1 : 0;
+    mgraphics.redraw();
+}
+
+// drawRange(x0, x1, yTops, yBots, alpha): draw pixel columns x0..x1-1 in grey.
+// Fill = one vertical min..max line per pixel; Outline = polyline along the max
+// path plus one along the min path (starting one pixel early so pieces join).
+function drawRange(x0, x1, yTops, yBots, alpha) {
+    if (x1 <= x0) return;
+    var x;
+    mgraphics.set_source_rgba(0.69, 0.69, 0.69, alpha);   // #b0b0b0
+    mgraphics.set_line_width(1);
+    if (drawMode === 0) {
+        for (x = x0; x < x1; x++) {
+            var yTop = yTops[x], yBot = yBots[x];
+            if (yBot - yTop < 1) { yTop -= 0.5; yBot += 0.5; }   // keep silence visible as a hairline
+            mgraphics.move_to(x + 0.5, yTop);
+            mgraphics.line_to(x + 0.5, yBot);
+        }
+    } else {
+        var xs = Math.max(0, x0 - 1);
+        mgraphics.move_to(xs + 0.5, yTops[xs]);
+        for (x = xs + 1; x < x1; x++) mgraphics.line_to(x + 0.5, yTops[x]);
+        mgraphics.move_to(xs + 0.5, yBots[xs]);
+        for (x = xs + 1; x < x1; x++) mgraphics.line_to(x + 0.5, yBots[x]);
+    }
+    mgraphics.stroke();
+}
+
+// drawFullScaleLines(w, mid, amp0): dashed red lines at +/-0 dBFS (shifted by the
+// display gain), only when they lie inside the view.
+function drawFullScaleLines(w, h, mid, amp0) {
+    var off = amp0 * gainLin;
+    if (off > mid) return;                           // beyond the view: not visible
+    mgraphics.set_source_rgba(1, 0.25, 0.25, 0.5);   // #ff4040 at 50 %
+    mgraphics.set_line_width(1);
+    var ys = [Math.round(mid - off) + 0.5, Math.round(mid + off) + 0.5];
+    for (var i = 0; i < 2; i++) {
+        for (var x = 0; x < w; x += 8) {             // 4 px dash, 4 px gap
+            mgraphics.move_to(x, ys[i]);
+            mgraphics.line_to(Math.min(x + 4, w), ys[i]);
+        }
+    }
+    mgraphics.stroke();
+}
+
 // bang(): called by the qmetro; just schedule a repaint.
 function bang() {
     mgraphics.redraw();
 }
 
-// paint(): draw background, centre line, waveform columns and playhead.
+// paint(): draw background, centre line, waveform (with ghost), 0 dBFS lines, playhead.
 function paint() {
     var w = mgraphics.size[0];
     var h = mgraphics.size[1];
     var mid = h * 0.5;
-    var amp = mid - 2;                       // pixels for amplitude 1.0
+    var amp0 = mid - 2;                      // pixels for amplitude 1.0 at 0 dB gain
+    var amp = amp0 * gainLin;                // pixels for amplitude 1.0 incl. display gain
 
     // background #141414
     mgraphics.set_source_rgba(0.078, 0.078, 0.078, 1);
@@ -101,7 +163,7 @@ function paint() {
 
     var mins = toArray(bufScope.peek(1, 0, COLS));
     var maxs = toArray(bufScope.peek(2, 0, COLS));
-    var meta = toArray(bufMeta.peek(1, 0, 3));
+    var meta = toArray(bufMeta.peek(1, 0, 4));
     if (mins.length < COLS || maxs.length < COLS || meta.length < 1) return;
 
     // waveform: for each pixel column take min/max over the buffer columns it covers
@@ -114,38 +176,26 @@ function paint() {
             if (mins[c] < lo) lo = mins[c];
             if (maxs[c] > hi) hi = maxs[c];
         }
-        lo = Math.max(-1, Math.min(1, lo));
-        hi = Math.max(-1, Math.min(1, hi));
-        yTops.push(mid - hi * amp);
-        yBots.push(mid - lo * amp);
+        yTops.push(Math.max(0, Math.min(h, mid - hi * amp)));   // clamp to the view
+        yBots.push(Math.max(0, Math.min(h, mid - lo * amp)));
     }
 
-    mgraphics.set_source_rgba(0.69, 0.69, 0.69, 1);   // #b0b0b0
-    mgraphics.set_line_width(1);
-    if (drawMode === 0) {
-        // Fill: one vertical line per pixel from min to max
-        for (x = 0; x < w; x++) {
-            var yTop = yTops[x], yBot = yBots[x];
-            if (yBot - yTop < 1) { yTop -= 0.5; yBot += 0.5; }   // keep silence visible as a hairline
-            mgraphics.move_to(x + 0.5, yTop);
-            mgraphics.line_to(x + 0.5, yBot);
-        }
-    } else {
-        // Outline: one polyline along the max values, one along the min values
-        mgraphics.move_to(0.5, yTops[0]);
-        for (x = 1; x < w; x++) mgraphics.line_to(x + 0.5, yTops[x]);
-        mgraphics.move_to(0.5, yBots[0]);
-        for (x = 1; x < w; x++) mgraphics.line_to(x + 0.5, yBots[x]);
-    }
-    mgraphics.stroke();
+    // split at the playhead: pixels left of it are fresh, pixels right of it are
+    // the previous sweep ("ghost"). While frozen the whole picture is one piece.
+    var col = meta[0];
+    var frozen = meta.length > 3 && meta[3] > 0.5;
+    var px = frozen ? w : Math.min(w, Math.floor((col + 0.5) * w / COLS) + 1);
+    drawRange(0, px, yTops, yBots, 1);
+    if (showGhost) drawRange(px, w, yTops, yBots, 0.35);
+
+    drawFullScaleLines(w, h, mid, amp0);
 
     // playhead: white 1 px line at the column being written (only if enabled)
-    var col = meta[0];
-    if (showPlayhead) {
-        var px = Math.floor((col + 0.5) * w / COLS) + 0.5;
+    if (showPlayhead && !frozen) {
+        var lx = Math.floor((col + 0.5) * w / COLS) + 0.5;
         mgraphics.set_source_rgba(1, 1, 1, 1);
-        mgraphics.move_to(px, 0);
-        mgraphics.line_to(px, h);
+        mgraphics.move_to(lx, 0);
+        mgraphics.line_to(lx, h);
         mgraphics.stroke();
     }
 
