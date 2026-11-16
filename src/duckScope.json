@@ -1347,7 +1347,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovLabel hidden $1, script sendbox Window hidden $1, script sendbox Gain hidden $1, script sendbox Offset hidden $1, script sendbox Draw hidden $1, script sendbox Ghost hidden $1, script sendbox Playhead hidden $1, script sendbox Freeze hidden $1, script sendbox Grid hidden $1, script sendbox XUnits hidden $1"
+          "text": "script sendbox ovLabel hidden $1, script sendbox Window hidden $1, script sendbox Gain hidden $1, script sendbox Offset hidden $1, script sendbox Draw hidden $1, script sendbox Ghost hidden $1, script sendbox Playhead hidden $1, script sendbox Freeze hidden $1, script sendbox Grid hidden $1, script sendbox XUnits hidden $1, script sendbox ovLabel2 hidden $1, script sendbox Ramp hidden $1"
         }
       },
       {
@@ -1403,7 +1403,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15"
+          "text": "script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15, script sendbox ovLabel2 presentation_rect 600 134 100 14, script sendbox Ramp presentation_rect 600 148 176 15"
         }
       },
       {
@@ -1421,7 +1421,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15"
+          "text": "script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15, script sendbox ovLabel2 presentation_rect 222 134 100 14, script sendbox Ramp presentation_rect 222 148 176 15"
         }
       },
       {
@@ -1570,6 +1570,116 @@
             20
           ],
           "text": "Set button press -> toggle flips settings state (1 open, 0 closed)"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-210",
+          "maxclass": "live.menu",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            800,
+            140,
+            100,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Ramp",
+              "parameter_shortname": "Ramp",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "Spectral",
+                "RdYlBu",
+                "PuOr",
+                "RdBu",
+                "Viridis",
+                "Mono"
+              ],
+              "parameter_mmax": 5,
+              "parameter_initial": [
+                0
+              ]
+            }
+          },
+          "varname": "Ramp",
+          "presentation": 1,
+          "presentation_rect": [
+            222,
+            148,
+            176,
+            15
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "obj-211",
+          "maxclass": "comment",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "patching_rect": [
+            800,
+            120,
+            60,
+            20
+          ],
+          "text": "Ramp",
+          "fontname": "Ableton Sans Medium Regular",
+          "fontsize": 11.0,
+          "presentation": 1,
+          "presentation_rect": [
+            222,
+            134,
+            100,
+            14
+          ],
+          "varname": "ovLabel2"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-212",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            800,
+            170,
+            100,
+            22
+          ],
+          "text": "prepend ramp"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-213",
+          "maxclass": "comment",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "patching_rect": [
+            800,
+            200,
+            520,
+            34
+          ],
+          "text": "RAMP (Phase 3): color ramp menu (appearance option, lives in the hidden settings) -> prepend ramp -> scope view. scope_view.js loads colormaps.js via require().",
+          "fontname": "Ableton Sans Medium Regular",
+          "fontsize": 11.0
         }
       }
     ],
@@ -2269,6 +2379,30 @@
             0
           ]
         }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-210",
+            0
+          ],
+          "destination": [
+            "obj-212",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-212",
+            0
+          ],
+          "destination": [
+            "obj-52",
+            0
+          ]
+        }
       }
     ],
     "latency": 0,
@@ -2364,7 +2498,7 @@
           "name": "View",
           "parameters": [
             "X Units",
-            "-",
+            "Ramp",
             "-",
             "-",
             "-",
@@ -2383,6 +2517,11 @@
       "obj-82": [
         "X Units",
         "X Units",
+        0
+      ],
+      "obj-210": [
+        "Ramp",
+        "Ramp",
         0
       ]
     }
