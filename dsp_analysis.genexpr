@@ -22,7 +22,9 @@
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
-//   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)
+//   scope0   2048 frames x 8 ch. 0-based channels: 0 = min, 1 = max (mono sum),
+//            4 = low band peak, 5 = mid band peak, 6 = high band peak (Phase 3, for the
+//            scope's frequency colors; peak = max |band| of the mono signal in the column)
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
@@ -45,9 +47,30 @@ History pos(0);        // position in beats, including offset
 History lastCol(-1);   // column we were accumulating into
 History accMin(0);     // lowest mono sample in the current column
 History accMax(0);     // highest mono sample in the current column
+History accL(0);       // largest |low band| in the current column   (Phase 3)
+History accM(0);       // largest |mid band| in the current column
+History accH(0);       // largest |high band| in the current column
+History lp1(0);        // one-pole low-pass states: 2 cascaded at 200 Hz -> low band
+History lp2(0);
+History hp1(0);        // 2 cascaded at 2500 Hz -> everything below 2.5 kHz, high = mono - that
+History hp2(0);
 
 ramp = in3;
 mono = (in1 + in2) * 0.5;
+
+// --- 0. band split (Phase 3) -----------------------------------------------
+// Crude crossover used only for coloring: low = 2x one-pole LP at 200 Hz,
+// high = mono - 2x one-pole LP at 2500 Hz, mid = mono - low - high.
+// One-pole: y += a * (x - y), a = 1 - exp(-2 pi f / samplerate).
+aLo = 1 - exp(-6.283185307 * 200 / samplerate);
+aHi = 1 - exp(-6.283185307 * 2500 / samplerate);
+lp1 = lp1 + aLo * (mono - lp1);
+lp2 = lp2 + aLo * (lp1 - lp2);
+hp1 = hp1 + aHi * (mono - hp1);
+hp2 = hp2 + aHi * (hp1 - hp2);
+bandL = lp2;
+bandH = mono - hp2;
+bandM = mono - bandL - bandH;
 
 // --- 1. beat counter ------------------------------------------------------
 // The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.
@@ -97,6 +120,9 @@ if (col != lastCol) {
     if (lastCol >= 0 && frozen < 0.5) {
         poke(scope0, accMin, lastCol, 0);   // channel 0 = min
         poke(scope0, accMax, lastCol, 1);   // channel 1 = max
+        poke(scope0, accL, lastCol, 4);     // channel 4 = low band peak
+        poke(scope0, accM, lastCol, 5);     // channel 5 = mid band peak
+        poke(scope0, accH, lastCol, 6);     // channel 6 = high band peak
     }
     if (frozen < 0.5) {
         poke(metaBuf, col, 0, 0);           // playhead column
@@ -105,10 +131,16 @@ if (col != lastCol) {
     }
     accMin = mono;
     accMax = mono;
+    accL = abs(bandL);
+    accM = abs(bandM);
+    accH = abs(bandH);
     lastCol = col;
 } else {
     accMin = min(accMin, mono);
     accMax = max(accMax, mono);
+    accL = max(accL, abs(bandL));
+    accM = max(accM, abs(bandM));
+    accH = max(accH, abs(bandH));
 }
 
 out1 = col;
