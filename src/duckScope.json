@@ -172,7 +172,7 @@
               },
               {
                 "box": {
-                  "code": "// @include dsp_analysis.genexpr\n// dsp_analysis.genexpr  --  duckScope scope analysis (gen~ codebox body)\n//\n// WHAT IT DOES\n//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut\n//   into 2048 \"columns\". For every column we store the lowest and highest mono\n//   sample seen while that column was \"current\". The scope (scope_view.js)\n//   reads those columns from buffer~ ---scope0 and draws them left to right.\n//   Because the column index is derived from the HOST beat position, a kick on\n//   every beat always lands in the same column -> it appears at the same x.\n//\n// INPUTS  (gen~ inlets; inlet 1 also accepts messages)\n//   in1, in2  main audio left / right (from plugin~)\n//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat\n// PARAMS  (set by messages, e.g. \"windowBeats 1\")\n//   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =\n//                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)\n//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)\n//   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers\n//                so the last picture stays on screen (0 = sweep keeps free-running)\n//   playing      1 while Live's transport runs (from plugsync~ outlet 0)\n//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped\n//   beatPos      host position in quarter notes (plugsync~ outlet 6),\n//                arrives only ~every 50 ms -> used to re-sync the beat counter\n// BUFFERS (bound to buffer~ names by messages, see the patch)\n//   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)\n//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,\n//                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the\n//                scope's ms grid / time readout)\n// OUTPUT\n//   out1 = current column index (debug only, left unconnected)\n\nParam windowIdx(1);\nParam offsetBeats(0);\nParam freezeOnStop(0);\nParam playing(0);\nParam tempo(120);\nParam beatPos(0);\n\nBuffer scope0;\nBuffer metaBuf;\n\nHistory beatInt(0);    // whole beats counted so far (host-synced)\nHistory prevRamp(0);   // ramp value of the previous sample (to detect wraps)\nHistory pos(0);        // position in beats, including offset\nHistory lastCol(-1);   // column we were accumulating into\nHistory accMin(0);     // lowest mono sample in the current column\nHistory accMax(0);     // highest mono sample in the current column\n\nramp = in3;\nmono = (in1 + in2) * 0.5;\n\n// --- 1. beat counter ------------------------------------------------------\n// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.\nif (ramp < prevRamp - 0.5) {\n    beatInt = beatInt + 1;\n}\nprevRamp = ramp;\n\n// Every time a new beatPos message arrives, snap the counter to the host value\n// (beatPos - ramp is a whole number). This cures drift, loops and jumps.\nif (change(beatPos) != 0) {\n    beatInt = round(beatPos - ramp);\n}\n\n// --- 2. position in beats -------------------------------------------------\nif (playing > 0.5) {\n    pos = beatInt + ramp + offsetBeats;\n} else {\n    // Transport stopped: keep sweeping at the current tempo so the scope still\n    // moves while auditioning.\n    pos = pos + tempo / (60 * samplerate);\n}\n\n// --- 3. beat position -> column ------------------------------------------\nwin = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats\nphase = wrap(pos / win, 0, 1);        // 0..1 across the window\ncol = min(floor(phase * 2048), 2047);\n\n// --- 3b. freeze -----------------------------------------------------------\n// frozen = user wants the picture kept AND the transport is stopped. While\n// frozen no buffer is written. The flag itself is published to meta[3] (only\n// when it changes) so the scope can draw the whole picture without a ghost fade.\nfrozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;\nif (change(frozen) != 0) {\n    poke(metaBuf, frozen, 3, 0);\n}\n\n// --- 3c. tempo -> meta[4] -------------------------------------------------\n// Published whenever it changes (also while frozen) so scope_view.js can turn\n// beats into milliseconds for the grid and the hover readout.\nif (change(tempo) != 0) {\n    poke(metaBuf, tempo, 4, 0);\n}\n\n// --- 4. accumulate min/max, flush when the column changes -----------------\nif (col != lastCol) {\n    if (lastCol >= 0 && frozen < 0.5) {\n        poke(scope0, accMin, lastCol, 0);   // channel 0 = min\n        poke(scope0, accMax, lastCol, 1);   // channel 1 = max\n    }\n    if (frozen < 0.5) {\n        poke(metaBuf, col, 0, 0);           // playhead column\n        poke(metaBuf, win, 1, 0);           // window length in beats\n        poke(metaBuf, playing, 2, 0);       // transport flag\n    }\n    accMin = mono;\n    accMax = mono;\n    lastCol = col;\n} else {\n    accMin = min(accMin, mono);\n    accMax = max(accMax, mono);\n}\n\nout1 = col;\n",
+                  "code": "// @include dsp_analysis.genexpr\n// dsp_analysis.genexpr  --  duckScope scope analysis (gen~ codebox body)\n//\n// WHAT IT DOES\n//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut\n//   into 2048 \"columns\". For every column we store the lowest and highest mono\n//   sample seen while that column was \"current\". The scope (scope_view.js)\n//   reads those columns from buffer~ ---scope0 and draws them left to right.\n//   Because the column index is derived from the HOST beat position, a kick on\n//   every beat always lands in the same column -> it appears at the same x.\n//\n// INPUTS  (gen~ inlets; inlet 1 also accepts messages)\n//   in1, in2  main audio left / right (from plugin~)\n//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat\n// PARAMS  (set by messages, e.g. \"windowBeats 1\")\n//   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =\n//                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)\n//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)\n//   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers\n//                so the last picture stays on screen (0 = sweep keeps free-running)\n//   playing      1 while Live's transport runs (from plugsync~ outlet 0)\n//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped\n//   beatPos      host position in quarter notes (plugsync~ outlet 6),\n//                arrives only ~every 50 ms -> used to re-sync the beat counter\n// BUFFERS (bound to buffer~ names by messages, see the patch)\n//   scope0   2048 frames x 8 ch. 0-based channels: 0 = min, 1 = max (mono sum),\n//            4 = low band peak, 5 = mid band peak, 6 = high band peak (Phase 3, for the\n//            scope's frequency colors; peak = max |band| of the mono signal in the column)\n//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,\n//                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the\n//                scope's ms grid / time readout)\n// OUTPUT\n//   out1 = current column index (debug only, left unconnected)\n\nParam windowIdx(1);\nParam offsetBeats(0);\nParam freezeOnStop(0);\nParam playing(0);\nParam tempo(120);\nParam beatPos(0);\n\nBuffer scope0;\nBuffer metaBuf;\n\nHistory beatInt(0);    // whole beats counted so far (host-synced)\nHistory prevRamp(0);   // ramp value of the previous sample (to detect wraps)\nHistory pos(0);        // position in beats, including offset\nHistory lastCol(-1);   // column we were accumulating into\nHistory accMin(0);     // lowest mono sample in the current column\nHistory accMax(0);     // highest mono sample in the current column\nHistory accL(0);       // largest |low band| in the current column   (Phase 3)\nHistory accM(0);       // largest |mid band| in the current column\nHistory accH(0);       // largest |high band| in the current column\nHistory lp1(0);        // one-pole low-pass states: 2 cascaded at 200 Hz -> low band\nHistory lp2(0);\nHistory hp1(0);        // 2 cascaded at 2500 Hz -> everything below 2.5 kHz, high = mono - that\nHistory hp2(0);\n\nramp = in3;\nmono = (in1 + in2) * 0.5;\n\n// --- 0. band split (Phase 3) -----------------------------------------------\n// Crude crossover used only for coloring: low = 2x one-pole LP at 200 Hz,\n// high = mono - 2x one-pole LP at 2500 Hz, mid = mono - low - high.\n// One-pole: y += a * (x - y), a = 1 - exp(-2 pi f / samplerate).\naLo = 1 - exp(-6.283185307 * 200 / samplerate);\naHi = 1 - exp(-6.283185307 * 2500 / samplerate);\nlp1 = lp1 + aLo * (mono - lp1);\nlp2 = lp2 + aLo * (lp1 - lp2);\nhp1 = hp1 + aHi * (mono - hp1);\nhp2 = hp2 + aHi * (hp1 - hp2);\nbandL = lp2;\nbandH = mono - hp2;\nbandM = mono - bandL - bandH;\n\n// --- 1. beat counter ------------------------------------------------------\n// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.\nif (ramp < prevRamp - 0.5) {\n    beatInt = beatInt + 1;\n}\nprevRamp = ramp;\n\n// Every time a new beatPos message arrives, snap the counter to the host value\n// (beatPos - ramp is a whole number). This cures drift, loops and jumps.\nif (change(beatPos) != 0) {\n    beatInt = round(beatPos - ramp);\n}\n\n// --- 2. position in beats -------------------------------------------------\nif (playing > 0.5) {\n    pos = beatInt + ramp + offsetBeats;\n} else {\n    // Transport stopped: keep sweeping at the current tempo so the scope still\n    // moves while auditioning.\n    pos = pos + tempo / (60 * samplerate);\n}\n\n// --- 3. beat position -> column ------------------------------------------\nwin = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats\nphase = wrap(pos / win, 0, 1);        // 0..1 across the window\ncol = min(floor(phase * 2048), 2047);\n\n// --- 3b. freeze -----------------------------------------------------------\n// frozen = user wants the picture kept AND the transport is stopped. While\n// frozen no buffer is written. The flag itself is published to meta[3] (only\n// when it changes) so the scope can draw the whole picture without a ghost fade.\nfrozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;\nif (change(frozen) != 0) {\n    poke(metaBuf, frozen, 3, 0);\n}\n\n// --- 3c. tempo -> meta[4] -------------------------------------------------\n// Published whenever it changes (also while frozen) so scope_view.js can turn\n// beats into milliseconds for the grid and the hover readout.\nif (change(tempo) != 0) {\n    poke(metaBuf, tempo, 4, 0);\n}\n\n// --- 4. accumulate min/max, flush when the column changes -----------------\nif (col != lastCol) {\n    if (lastCol >= 0 && frozen < 0.5) {\n        poke(scope0, accMin, lastCol, 0);   // channel 0 = min\n        poke(scope0, accMax, lastCol, 1);   // channel 1 = max\n        poke(scope0, accL, lastCol, 4);     // channel 4 = low band peak\n        poke(scope0, accM, lastCol, 5);     // channel 5 = mid band peak\n        poke(scope0, accH, lastCol, 6);     // channel 6 = high band peak\n    }\n    if (frozen < 0.5) {\n        poke(metaBuf, col, 0, 0);           // playhead column\n        poke(metaBuf, win, 1, 0);           // window length in beats\n        poke(metaBuf, playing, 2, 0);       // transport flag\n    }\n    accMin = mono;\n    accMax = mono;\n    accL = abs(bandL);\n    accM = abs(bandM);\n    accH = abs(bandH);\n    lastCol = col;\n} else {\n    accMin = min(accMin, mono);\n    accMax = max(accMax, mono);\n    accL = max(accL, abs(bandL));\n    accM = max(accM, abs(bandM));\n    accH = max(accH, abs(bandH));\n}\n\nout1 = col;\n",
                   "fontface": 0,
                   "fontname": "<Monospaced>",
                   "fontsize": 12.0,
@@ -518,7 +518,7 @@
             230,
             22.0
           ],
-          "text": "buffer~ ---scope0 @samps 2048 @chans 8",
+          "text": "buffer~ ---scope0 @samps 2048 @chans 12",
           "outlettype": [
             "float",
             "bang"
@@ -792,28 +792,20 @@
       },
       {
         "box": {
-          "automation": "Fill",
-          "automationon": "Outline",
           "id": "obj-65",
-          "maxclass": "live.text",
+          "maxclass": "live.menu",
           "numinlets": 1,
-          "numoutlets": 2,
+          "numoutlets": 3,
           "outlettype": [
             "",
-            ""
+            "",
+            "float"
           ],
           "parameter_enable": 1,
           "patching_rect": [
             800,
             120,
             44,
-            15
-          ],
-          "presentation": 1,
-          "presentation_rect": [
-            222,
-            94,
-            92,
             15
           ],
           "saved_attribute_attributes": {
@@ -825,18 +817,24 @@
               "parameter_initial_enable": 1,
               "parameter_linknames": 1,
               "parameter_enum": [
+                "Line",
                 "Fill",
                 "Outline"
               ],
-              "parameter_mmax": 1,
+              "parameter_mmax": 2,
               "parameter_initial": [
                 0
               ]
             }
           },
-          "text": "Fill",
-          "texton": "Outline",
-          "varname": "Draw"
+          "varname": "Draw",
+          "presentation": 1,
+          "presentation_rect": [
+            222,
+            94,
+            92,
+            15
+          ]
         }
       },
       {
@@ -1604,9 +1602,12 @@
                 "PuOr",
                 "RdBu",
                 "Viridis",
+                "Heatmap",
+                "Magma",
+                "Inferno",
                 "Mono"
               ],
-              "parameter_mmax": 5,
+              "parameter_mmax": 8,
               "parameter_initial": [
                 0
               ]
