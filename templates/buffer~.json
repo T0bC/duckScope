@@ -1,0 +1,17 @@
+{
+  "id": "obj-9",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 2,
+  "outlettype": [
+    "float",
+    "bang"
+  ],
+  "patching_rect": [
+    237.33334040641785,
+    38.00000113248825,
+    98.0,
+    20.0
+  ],
+  "text": "buffer~ --test 100 2"
+}

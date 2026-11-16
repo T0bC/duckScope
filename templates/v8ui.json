@@ -1,0 +1,24 @@
+{
+  "filename": "none",
+  "id": "obj-5",
+  "maxclass": "v8ui",
+  "numinlets": 1,
+  "numoutlets": 1,
+  "outlettype": [
+    ""
+  ],
+  "parameter_enable": 0,
+  "patching_rect": [
+    228.0000067949295,
+    84.00000250339508,
+    64.0,
+    64.0
+  ],
+  "textfile": {
+    "text": "/*\n\nsimple 2d dial\n\n*/\n\nmgraphics.init();\nmgraphics.autofill = 0;\nmgraphics.relative_coords = 0;\n\nvar val = 0;\nvar _range = 1.;\nvar _thickness = 50.;\nvar _degrees = 270.;\n\nfunction paint()\n{\n\tvar viewsize = mgraphics.size;\n\tvar width = viewsize[0];\n\tvar height = viewsize[1];\n\tvar ndegrees, start, end;\n    \n\tvar bgcolor = this.patcher.bgcolor;\n    var outlinecolor = this.patcher.elementcolor; \n    var needlecolor = this.patcher.color;\n\n\tmgraphics.set_source_rgba(bgcolor);\n\tmgraphics.rectangle(0, 0, width, height);\n\tmgraphics.fill();\n\n\tndegrees = _degrees;\t\n\tstart = (270 - ndegrees * 0.5) * (2*Math.PI / 360.);\n\tend = (270 + ndegrees * 0.5) * (2*Math.PI / 360.);\n\n\tmgraphics.arc(width * .5, height * .5, width * .375, start, end);\n\tmgraphics.set_line_width(width * 0.1 * (_thickness * 0.01));\n\tmgraphics.set_source_rgba(outlinecolor);\n\tmgraphics.stroke();\n\t\n\tvar prop = val / _range;\t\n\tend -= ndegrees * (2*Math.PI / 360.) * (1 - prop);\n\t\t\t\n\tmgraphics.set_source_rgba(needlecolor);\n\tmgraphics.arc(width * .5, height * .5, width * .375, start, end);\n\tmgraphics.stroke();\n\n}\n\nfunction bang()\n{\n\tmgraphics.redraw();\n\toutlet(0,val);\n}\n\nfunction msg_float(v)\n{\n\tval = Math.min(Math.max(0,v),1);\n\tnotifyclients();\n\tbang();\n}\n\nfunction set(v)\n{\n\tval = Math.min(Math.max(0,v),1);\n\tnotifyclients();\n\tmgraphics.redraw();\n}\n\nfunction setvalueof(v)\n{\n\tmsg_float(v);\n}\n\nfunction getvalueof()\n{\n\treturn val;\n}\n\n// all mouse events are of the form: \n// onevent <x>, <y>, <button down>, <cmd(PC ctrl)>, <shift>, <capslock>, <option>, <ctrl(PC rbutton)>\n// if you don't care about the additonal modifiers args, you can simply leave them out.\n// one potentially confusing thing is that mouse events are in absolute screen coordinates, \n// with (0,0) as left top, and (width,height) as right, bottom, while drawing \n// coordinates are in relative world coordinates, with (0,0) as the center, +1 top, -1 bottom,\n// and x coordinates using a uniform scale based on the y coordinates. to convert between screen \n// and world coordinates, use sketch.screentoworld(x,y) and sketch.worldtoscreen(x,y,z).\n\nfunction onclick(x,y,but,cmd,shift,capslock,option,ctrl)\n{\n\t// cache mouse position for tracking delta movements\n\tlast_x = x;\n\tlast_y = y;\n}\nonclick.local = 1; //private. could be left public to permit \"synthetic\" events\n\nfunction ondrag(x,y,but,cmd,shift,capslock,option,ctrl)\n{\n\tvar f,dy;\n\t\n\t// calculate delta movements\n\tdy = y - last_y;\n\tif (shift) { \n\t\t// fine tune if shift key is down\n\t\tf = val - dy*0.001; \n\t} else {\n\t\tf = val - dy*0.01;\n\t}\n\tmsg_float(f); //set new value with clipping + refresh\n\t// cache mouse position for tracking delta movements\n\tlast_x = x;\n\tlast_y = y;\n}\nondrag.local = 1; //private. could be left public to permit \"synthetic\" events\n\nfunction ondblclick(x,y,but,cmd,shift,capslock,option,ctrl)\n{\n\tlast_x = x;\n\tlast_y = y;\n\tmsg_float(0); // reset dial\n}\nondblclick.local = 1; //private. could be left public to permit \"synthetic\" events\n\nfunction forcesize(w,h)\n{\n\tif (w!=h) {\n\t\th = w;\n\t\tbox.message(\"size\",w,h); // TODO: fix calling through additional box methods\n\t}\n}\nforcesize.local = 1; //private\n\nfunction onresize(w,h)\n{\n\tforcesize(w,h);\n\tmgraphics.redraw();\n}\nonresize.local = 1; //private\n",
+    "filename": "none",
+    "flags": 0,
+    "embed": 1,
+    "autowatch": 1
+  }
+}

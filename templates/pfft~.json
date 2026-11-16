@@ -1,0 +1,13 @@
+{
+  "id": "obj-10",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 0,
+  "patching_rect": [
+    350.6666771173477,
+    38.00000113248825,
+    82.0,
+    20.0
+  ],
+  "text": "pfft~ foo 4096 4"
+}

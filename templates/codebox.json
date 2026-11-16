@@ -1,0 +1,19 @@
+{
+  "code": "out1 = in1 + in2;",
+  "fontface": 0,
+  "fontname": "<Monospaced>",
+  "fontsize": 12.0,
+  "id": "obj-3",
+  "maxclass": "codebox",
+  "numinlets": 2,
+  "numoutlets": 1,
+  "outlettype": [
+    ""
+  ],
+  "patching_rect": [
+    50.0,
+    100.0,
+    200.0,
+    80.0
+  ]
+}

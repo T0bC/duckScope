@@ -1,0 +1,222 @@
+#!/usr/bin/env python3
+"""
+amxd.py — convert a Max for Live device (.amxd) to editable JSON and back.
+
+Why: an .amxd file is a small binary header followed by the Max patch as JSON.
+Editing the JSON as a normal text file lets us diff, review and script patch
+changes. This tool is the only thing that should ever write duckScope.amxd.
+
+File layout of an (unfrozen) .amxd, all integers little-endian uint32:
+
+    b"ampf"  u32=4  b"aaaa"           magic + device type ("aaaa" = audio effect)
+    b"meta"  u32=4  u32=<meta value>  meta block (value preserved as read)
+    b"ptch"  u32=N  <N bytes>         patch: UTF-8 JSON + one trailing b"\\x00"
+
+Frozen devices store "mx@c" (compressed container) after "ptch" instead of JSON.
+Those are NOT supported — freeze only release copies, never the dev device.
+
+Commands (run from the project root):
+
+    python3 tools/amxd.py unpack              duckScope.amxd -> src/duckScope.json + src/header.json
+    python3 tools/amxd.py pack                src/duckScope.json -> duckScope.amxd (runs lint first)
+    python3 tools/amxd.py lint [file.json]    check patch JSON, exit 1 on any error
+    python3 tools/amxd.py roundtrip FILE.amxd unpack + pack in memory, must be byte-identical
+
+gen~ code includes:
+    A gen~ codebox whose code starts with the line
+        // @include dsp_analysis.genexpr
+    gets the content of that file (project root) appended below that line on
+    every pack. The .genexpr file is the single source of truth; edit it, not
+    the codebox text inside the JSON.
+"""
+
+import json
+import re
+import struct
+import sys
+from pathlib import Path
+
+# ---------------------------------------------------------------- paths
+ROOT = Path(__file__).resolve().parent.parent       # project root (duckScope/)
+DEFAULT_AMXD = ROOT / "duckScope.amxd"
+SRC_JSON = ROOT / "src" / "duckScope.json"
+SRC_HEADER = ROOT / "src" / "header.json"
+
+# Strings that must never appear in the device (tracking / phone-home code
+# of any kind). Checked case-insensitively on every lint.
+TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
+
+INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")
+
+
+# ================================================================ binary I/O
+def read_amxd(path):
+    """Parse an .amxd file. Returns (device_type: bytes, meta_value: int, json_text: str)."""
+    data = Path(path).read_bytes()
+    if data[0:4] != b"ampf" or data[12:16] != b"meta" or data[24:28] != b"ptch":
+        sys.exit(f"{path}: not an unfrozen .amxd (unexpected header)")
+    device_type = data[8:12]                                  # b"aaaa" for audio effects
+    meta_value = struct.unpack("<I", data[20:24])[0]
+    length = struct.unpack("<I", data[28:32])[0]
+    payload = data[32:32 + length]
+    if payload[:4] == b"mx@c":
+        sys.exit(f"{path}: frozen device (mx@c) — not supported")
+    if len(payload) != length or not payload.endswith(b"\x00"):
+        sys.exit(f"{path}: patch length mismatch or missing null terminator")
+    return device_type, meta_value, payload[:-1].decode("utf-8")
+
+
+def build_amxd(device_type, meta_value, json_text):
+    """Assemble .amxd bytes from header values and JSON text."""
+    payload = json_text.encode("utf-8") + b"\x00"
+    return (b"ampf" + struct.pack("<I", 4) + device_type
+            + b"meta" + struct.pack("<II", 4, meta_value)
+            + b"ptch" + struct.pack("<I", len(payload)) + payload)
+
+
+# ================================================================ gen~ includes
+def iter_boxes(patcher, prefix=""):
+    """Yield (path_prefix, box) for every box, recursing into embedded subpatchers."""
+    for wrapper in patcher.get("boxes", []):
+        box = wrapper["box"]
+        yield prefix, box
+        if isinstance(box.get("patcher"), dict):
+            yield from iter_boxes(box["patcher"], prefix + box["id"] + "::")
+
+
+def apply_includes(patch):
+    """Replace codebox bodies that start with '// @include X.genexpr' with file X. Returns True if changed."""
+    changed = False
+    for _, box in iter_boxes(patch["patcher"]):
+        code = box.get("code")
+        if box.get("maxclass") != "codebox" or not isinstance(code, str):
+            continue
+        m = INCLUDE_PATTERN.match(code)
+        if not m:
+            continue
+        src = ROOT / m.group(1)
+        if not src.exists():
+            sys.exit(f"include not found: {src}")
+        new_code = m.group(0).rstrip("\n") + "\n" + src.read_text()
+        if new_code != code:
+            box["code"] = new_code
+            changed = True
+    return changed
+
+
+# ================================================================ lint
+def lint_patcher(patcher, errors, prefix="", longnames=None):
+    """Check one patcher level (and its subpatchers). Appends messages to errors."""
+    boxes = {b["box"]["id"]: b["box"] for b in patcher.get("boxes", [])}
+
+    # 1. patchlines must connect existing boxes on valid inlet/outlet indices
+    for line in patcher.get("lines", []):
+        pl = line["patchline"]
+        (src_id, outlet), (dst_id, inlet) = pl["source"], pl["destination"]
+        src, dst = boxes.get(src_id), boxes.get(dst_id)
+        if src is None or dst is None:
+            errors.append(f"{prefix}line {src_id}->{dst_id}: box missing")
+            continue
+        if outlet >= src.get("numoutlets", 0):
+            errors.append(f"{prefix}line {src_id}:{outlet}: outlet index out of range")
+        if inlet >= dst.get("numinlets", 0):
+            errors.append(f"{prefix}line ->{dst_id}:{inlet}: inlet index out of range")
+
+    # 2. scripting names unique per patcher level
+    seen = {}
+    for box in boxes.values():
+        name = box.get("varname")
+        if name:
+            if name in seen:
+                errors.append(f"{prefix}duplicate varname '{name}' ({seen[name]}, {box['id']})")
+            seen[name] = box["id"]
+
+    # 3. Live parameters: unique long names
+    for box in boxes.values():
+        if box.get("parameter_enable") == 1:
+            vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
+            ln = vo.get("parameter_longname")
+            if not ln:
+                errors.append(f"{prefix}{box['id']}: parameter without parameter_longname")
+            elif longnames is not None:
+                if ln in longnames:
+                    errors.append(f"{prefix}{box['id']}: duplicate parameter longname '{ln}'")
+                longnames.add(ln)
+
+    # recurse into embedded subpatchers (not gen~ internals: they have no Live params)
+    for box in boxes.values():
+        if isinstance(box.get("patcher"), dict):
+            lint_patcher(box["patcher"], errors, prefix + box["id"] + "::", longnames)
+
+
+def lint(patch, raw_text):
+    """Lint whole patch. Returns list of error strings (empty = ok)."""
+    errors = []
+    top = patch["patcher"]
+    lint_patcher(top, errors, longnames=set())
+
+    # every parameter box must be listed in the top-level "parameters" table
+    params = top.get("parameters", {})
+    for prefix, box in iter_boxes(top):
+        if box.get("parameter_enable") == 1 and (prefix + box["id"]) not in params:
+            errors.append(f"{prefix}{box['id']}: missing entry in patcher 'parameters'")
+
+    for m in TRACKING_PATTERN.finditer(raw_text):
+        errors.append(f"tracking code found: '{m.group(0)}' at char {m.start()}")
+    return errors
+
+
+# ================================================================ commands
+def cmd_unpack(amxd=DEFAULT_AMXD):
+    device_type, meta, text = read_amxd(amxd)
+    SRC_JSON.parent.mkdir(exist_ok=True)
+    SRC_JSON.write_text(text)          # verbatim: Max output is already pretty-printed
+    SRC_HEADER.write_text(json.dumps({"device_type": device_type.decode(), "meta": meta}, indent=2) + "\n")
+    print(f"unpacked {amxd} -> {SRC_JSON.relative_to(ROOT)}")
+
+
+def pack_text(text):
+    """Apply includes + lint. Returns final JSON text or exits on lint errors."""
+    patch = json.loads(text)
+    if apply_includes(patch):
+        # Re-serialize only when something changed, so untouched files round-trip byte-identical.
+        text = json.dumps(patch, indent=4, ensure_ascii=False) + "\n"
+    errors = lint(patch, text)
+    if errors:
+        print("LINT FAILED:\n  " + "\n  ".join(errors))
+        sys.exit(1)
+    return text
+
+
+def cmd_pack():
+    header = json.loads(SRC_HEADER.read_text())
+    text = pack_text(SRC_JSON.read_text())
+    DEFAULT_AMXD.write_bytes(build_amxd(header["device_type"].encode(), header["meta"], text))
+    print(f"packed {SRC_JSON.relative_to(ROOT)} -> {DEFAULT_AMXD.name} (lint ok)")
+
+
+def cmd_lint(path=SRC_JSON):
+    text = Path(path).read_text()
+    errors = lint(json.loads(text), text)
+    if errors:
+        print("LINT FAILED:\n  " + "\n  ".join(errors))
+        sys.exit(1)
+    print(f"lint ok: {path}")
+
+
+def cmd_roundtrip(path):
+    """Unpack + rebuild in memory; bytes must match. Lint is NOT applied (original may contain tracking)."""
+    original = Path(path).read_bytes()
+    device_type, meta, text = read_amxd(path)
+    rebuilt = build_amxd(device_type, meta, text)
+    if rebuilt != original:
+        sys.exit(f"roundtrip FAILED: {path}")
+    print(f"roundtrip ok: {path} ({len(original)} bytes)")
+
+
+if __name__ == "__main__":
+    args = sys.argv[1:]
+    if not args or args[0] not in ("unpack", "pack", "lint", "roundtrip"):
+        sys.exit(__doc__)
+    cmd, rest = args[0], args[1:]
+    {"unpack": cmd_unpack, "pack": cmd_pack, "lint": cmd_lint, "roundtrip": cmd_roundtrip}[cmd](*rest)

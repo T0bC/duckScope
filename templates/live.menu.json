@@ -1,0 +1,33 @@
+{
+  "id": "obj-6",
+  "maxclass": "live.menu",
+  "numinlets": 1,
+  "numoutlets": 3,
+  "outlettype": [
+    "",
+    "",
+    "float"
+  ],
+  "parameter_enable": 1,
+  "patching_rect": [
+    472.66668075323105,
+    66.66666865348816,
+    100.0,
+    15.0
+  ],
+  "saved_attribute_attributes": {
+    "valueof": {
+      "parameter_enum": [
+        "one",
+        "two",
+        "three"
+      ],
+      "parameter_longname": "live.menu",
+      "parameter_mmax": 2,
+      "parameter_modmode": 0,
+      "parameter_shortname": "live.menu",
+      "parameter_type": 2
+    }
+  },
+  "varname": "live.menu"
+}

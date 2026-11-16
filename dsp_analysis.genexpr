@@ -1,0 +1,90 @@
+// dsp_analysis.genexpr  --  duckScope scope analysis (gen~ codebox body)
+//
+// WHAT IT DOES
+//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut
+//   into 2048 "columns". For every column we store the lowest and highest mono
+//   sample seen while that column was "current". The scope (scope_view.js)
+//   reads those columns from buffer~ ---scope0 and draws them left to right.
+//   Because the column index is derived from the HOST beat position, a kick on
+//   every beat always lands in the same column -> it appears at the same x.
+//
+// INPUTS  (gen~ inlets; inlet 1 also accepts messages)
+//   in1, in2  main audio left / right (from plugin~)
+//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
+// PARAMS  (set by messages, e.g. "windowBeats 1")
+//   windowBeats  length of the sweep in beats (1 = one beat, 4 = one 4/4 bar)
+//   offsetBeats  shifts the sweep start (fine alignment)
+//   playing      1 while Live's transport runs (from plugsync~ outlet 0)
+//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
+//   beatPos      host position in quarter notes (plugsync~ outlet 6),
+//                arrives only ~every 50 ms -> used to re-sync the beat counter
+// BUFFERS (bound to buffer~ names by messages, see the patch)
+//   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)
+//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing
+// OUTPUT
+//   out1 = current column index (debug only, left unconnected)
+
+Param windowBeats(1);
+Param offsetBeats(0);
+Param playing(0);
+Param tempo(120);
+Param beatPos(0);
+
+Buffer scope0;
+Buffer metaBuf;
+
+History beatInt(0);    // whole beats counted so far (host-synced)
+History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
+History pos(0);        // position in beats, including offset
+History lastCol(-1);   // column we were accumulating into
+History accMin(0);     // lowest mono sample in the current column
+History accMax(0);     // highest mono sample in the current column
+
+ramp = in3;
+mono = (in1 + in2) * 0.5;
+
+// --- 1. beat counter ------------------------------------------------------
+// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.
+if (ramp < prevRamp - 0.5) {
+    beatInt = beatInt + 1;
+}
+prevRamp = ramp;
+
+// Every time a new beatPos message arrives, snap the counter to the host value
+// (beatPos - ramp is a whole number). This cures drift, loops and jumps.
+if (change(beatPos) != 0) {
+    beatInt = round(beatPos - ramp);
+}
+
+// --- 2. position in beats -------------------------------------------------
+if (playing > 0.5) {
+    pos = beatInt + ramp + offsetBeats;
+} else {
+    // Transport stopped: keep sweeping at the current tempo so the scope still
+    // moves while auditioning.
+    pos = pos + tempo / (60 * samplerate);
+}
+
+// --- 3. beat position -> column ------------------------------------------
+win = max(windowBeats, 0.0625);
+phase = wrap(pos / win, 0, 1);        // 0..1 across the window
+col = min(floor(phase * 2048), 2047);
+
+// --- 4. accumulate min/max, flush when the column changes -----------------
+if (col != lastCol) {
+    if (lastCol >= 0) {
+        poke(scope0, accMin, lastCol, 0);   // channel 0 = min
+        poke(scope0, accMax, lastCol, 1);   // channel 1 = max
+    }
+    poke(metaBuf, col, 0, 0);               // playhead column
+    poke(metaBuf, win, 1, 0);               // window length in beats
+    poke(metaBuf, playing, 2, 0);           // transport flag
+    accMin = mono;
+    accMax = mono;
+    lastCol = col;
+} else {
+    accMin = min(accMin, mono);
+    accMax = max(accMax, mono);
+}
+
+out1 = col;

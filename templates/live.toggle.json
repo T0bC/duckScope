@@ -1,0 +1,30 @@
+{
+  "id": "obj-8",
+  "maxclass": "live.toggle",
+  "numinlets": 1,
+  "numoutlets": 1,
+  "outlettype": [
+    ""
+  ],
+  "parameter_enable": 1,
+  "patching_rect": [
+    445.3333466053009,
+    40.50000113248825,
+    15.0,
+    15.0
+  ],
+  "saved_attribute_attributes": {
+    "valueof": {
+      "parameter_enum": [
+        "off",
+        "on"
+      ],
+      "parameter_longname": "live.toggle",
+      "parameter_mmax": 1,
+      "parameter_modmode": 0,
+      "parameter_shortname": "live.toggle",
+      "parameter_type": 2
+    }
+  },
+  "varname": "live.toggle"
+}

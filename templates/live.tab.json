@@ -1,0 +1,36 @@
+{
+  "id": "obj-7",
+  "maxclass": "live.tab",
+  "num_lines_patching": 1,
+  "num_lines_presentation": 0,
+  "numinlets": 1,
+  "numoutlets": 3,
+  "outlettype": [
+    "",
+    "",
+    "float"
+  ],
+  "parameter_enable": 1,
+  "patching_rect": [
+    472.66668075323105,
+    38.00000113248825,
+    100.0,
+    20.0
+  ],
+  "saved_attribute_attributes": {
+    "valueof": {
+      "parameter_enum": [
+        "one",
+        "two",
+        "three"
+      ],
+      "parameter_longname": "live.tab",
+      "parameter_mmax": 2,
+      "parameter_modmode": 0,
+      "parameter_shortname": "live.tab",
+      "parameter_type": 2,
+      "parameter_unitstyle": 9
+    }
+  },
+  "varname": "live.tab"
+}

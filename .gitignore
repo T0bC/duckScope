@@ -1,0 +1,5 @@
+*.md
+.DS_Store
+Backup/
+__pycache__/
+*.als
