@@ -22,9 +22,12 @@
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
-//   scope0   2048 frames x 8 ch. 0-based channels: 0 = min, 1 = max (mono sum),
+//   scope0   2048 frames x 12 ch. 0-based channels: 0 = min, 1 = max (mono sum),
 //            4 = low band peak, 5 = mid band peak, 6 = high band peak (Phase 3, for the
-//            scope's frequency colors; peak = max |band| of the mono signal in the column)
+//            scope's frequency colors; peak = max |band| of the mono signal in the column),
+//            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag
+//            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope
+//            draw ONE continuous line first -> (min,max in time order) -> last
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
@@ -50,6 +53,11 @@ History accMax(0);     // highest mono sample in the current column
 History accL(0);       // largest |low band| in the current column   (Phase 3)
 History accM(0);       // largest |mid band| in the current column
 History accH(0);       // largest |high band| in the current column
+History accFirst(0);   // first mono sample of the current column   (Phase 3b)
+History accLast(0);    // most recent mono sample of the current column
+History cnt(0);        // sample counter inside the current column
+History tMin(0);       // counter value at which accMin was last lowered
+History tMax(0);       // counter value at which accMax was last raised
 History lp1(0);        // one-pole low-pass states: 2 cascaded at 200 Hz -> low band
 History lp2(0);
 History hp1(0);        // 2 cascaded at 2500 Hz -> everything below 2.5 kHz, high = mono - that
@@ -123,6 +131,9 @@ if (col != lastCol) {
         poke(scope0, accL, lastCol, 4);     // channel 4 = low band peak
         poke(scope0, accM, lastCol, 5);     // channel 5 = mid band peak
         poke(scope0, accH, lastCol, 6);     // channel 6 = high band peak
+        poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample
+        poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample
+        poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max
     }
     if (frozen < 0.5) {
         poke(metaBuf, col, 0, 0);           // playhead column
@@ -134,10 +145,19 @@ if (col != lastCol) {
     accL = abs(bandL);
     accM = abs(bandM);
     accH = abs(bandH);
+    accFirst = mono;
+    accLast = mono;
+    cnt = 0;
+    tMin = 0;
+    tMax = 0;
     lastCol = col;
 } else {
+    cnt = cnt + 1;
+    if (mono < accMin) { tMin = cnt; }   // strict: ties keep the earlier time
+    if (mono > accMax) { tMax = cnt; }
     accMin = min(accMin, mono);
     accMax = max(accMax, mono);
+    accLast = mono;
     accL = max(accL, abs(bandL));
     accM = max(accM, abs(bandM));
     accH = max(accH, abs(bandH));
