@@ -2232,6 +2232,30 @@
             0
           ]
         }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            0
+          ],
+          "destination": [
+            "obj-94",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            1
+          ],
+          "destination": [
+            "obj-95",
+            0
+          ]
+        }
       }
     ],
     "latency": 0,
