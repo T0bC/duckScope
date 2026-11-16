@@ -35,6 +35,8 @@ var showPlayhead = 0;       // 0 = hidden, 1 = visible (Playhead parameter)
 var showGhost = 1;          // 1 = dimmed previous sweep right of the playhead (Ghost parameter)
 var gainDb = 0;             // display gain in dB (Gain parameter)
 var gainLin = 1;            // same as a linear factor
+var SILENCE = 0.0001;       // -80 dBFS: columns quieter than this are not drawn,
+                            // so an idle/stopped device shows no moving hairline
 
 // Convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -92,27 +94,34 @@ function ghost(on) {
     mgraphics.redraw();
 }
 
-// drawRange(x0, x1, yTops, yBots, alpha): draw pixel columns x0..x1-1 in grey.
+// drawRange(x0, x1, yTops, yBots, silent, alpha): draw pixel columns x0..x1-1 in grey.
+// Silent columns (peak below -80 dBFS) are skipped, outlines break there.
 // Fill = one vertical min..max line per pixel; Outline = polyline along the max
 // path plus one along the min path (starting one pixel early so pieces join).
-function drawRange(x0, x1, yTops, yBots, alpha) {
+function drawRange(x0, x1, yTops, yBots, silent, alpha) {
     if (x1 <= x0) return;
     var x;
     mgraphics.set_source_rgba(0.69, 0.69, 0.69, alpha);   // #b0b0b0
     mgraphics.set_line_width(1);
     if (drawMode === 0) {
         for (x = x0; x < x1; x++) {
+            if (silent[x]) continue;                              // nothing to draw
             var yTop = yTops[x], yBot = yBots[x];
-            if (yBot - yTop < 1) { yTop -= 0.5; yBot += 0.5; }   // keep silence visible as a hairline
+            if (yBot - yTop < 1) { yTop -= 0.5; yBot += 0.5; }   // very quiet: at least 1 px
             mgraphics.move_to(x + 0.5, yTop);
             mgraphics.line_to(x + 0.5, yBot);
         }
     } else {
         var xs = Math.max(0, x0 - 1);
-        mgraphics.move_to(xs + 0.5, yTops[xs]);
-        for (x = xs + 1; x < x1; x++) mgraphics.line_to(x + 0.5, yTops[x]);
-        mgraphics.move_to(xs + 0.5, yBots[xs]);
-        for (x = xs + 1; x < x1; x++) mgraphics.line_to(x + 0.5, yBots[x]);
+        var paths = [yTops, yBots];
+        for (var p = 0; p < 2; p++) {
+            var ys = paths[p], pen = false;               // pen = inside a non-silent run
+            for (x = xs; x < x1; x++) {
+                if (silent[x]) { pen = false; continue; }
+                if (pen) mgraphics.line_to(x + 0.5, ys[x]);
+                else { mgraphics.move_to(x + 0.5, ys[x]); pen = true; }
+            }
+        }
     }
     mgraphics.stroke();
 }
@@ -167,7 +176,7 @@ function paint() {
     if (mins.length < COLS || maxs.length < COLS || meta.length < 1) return;
 
     // waveform: for each pixel column take min/max over the buffer columns it covers
-    var yTops = [], yBots = [];
+    var yTops = [], yBots = [], silent = [];
     for (var x = 0; x < w; x++) {
         var c0 = Math.floor(x * COLS / w);
         var c1 = Math.max(c0 + 1, Math.floor((x + 1) * COLS / w));
@@ -176,6 +185,7 @@ function paint() {
             if (mins[c] < lo) lo = mins[c];
             if (maxs[c] > hi) hi = maxs[c];
         }
+        silent.push(hi < SILENCE && -lo < SILENCE);
         yTops.push(Math.max(0, Math.min(h, mid - hi * amp)));   // clamp to the view
         yBots.push(Math.max(0, Math.min(h, mid - lo * amp)));
     }
@@ -185,8 +195,8 @@ function paint() {
     var col = meta[0];
     var frozen = meta.length > 3 && meta[3] > 0.5;
     var px = frozen ? w : Math.min(w, Math.floor((col + 0.5) * w / COLS) + 1);
-    drawRange(0, px, yTops, yBots, 1);
-    if (showGhost) drawRange(px, w, yTops, yBots, 0.35);
+    drawRange(0, px, yTops, yBots, silent, 1);
+    if (showGhost) drawRange(px, w, yTops, yBots, silent, 0.35);
 
     drawFullScaleLines(w, h, mid, amp0);
 
