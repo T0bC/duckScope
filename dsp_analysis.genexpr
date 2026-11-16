@@ -12,20 +12,25 @@
 //   in1, in2  main audio left / right (from plugin~)
 //   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
 // PARAMS  (set by messages, e.g. "windowBeats 1")
-//   windowBeats  length of the sweep in beats (1 = one beat, 4 = one 4/4 bar)
-//   offsetBeats  shifts the sweep start (fine alignment)
+//   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
+//                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
+//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)
+//   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
+//                so the last picture stays on screen (0 = sweep keeps free-running)
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
 //   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)
-//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing
+//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
+//                [3] frozen (1 while the picture is frozen)
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
 
-Param windowBeats(1);
+Param windowIdx(1);
 Param offsetBeats(0);
+Param freezeOnStop(0);
 Param playing(0);
 Param tempo(120);
 Param beatPos(0);
@@ -66,19 +71,30 @@ if (playing > 0.5) {
 }
 
 // --- 3. beat position -> column ------------------------------------------
-win = max(windowBeats, 0.0625);
+win = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats
 phase = wrap(pos / win, 0, 1);        // 0..1 across the window
 col = min(floor(phase * 2048), 2047);
 
+// --- 3b. freeze -----------------------------------------------------------
+// frozen = user wants the picture kept AND the transport is stopped. While
+// frozen no buffer is written. The flag itself is published to meta[3] (only
+// when it changes) so the scope can draw the whole picture without a ghost fade.
+frozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;
+if (change(frozen) != 0) {
+    poke(metaBuf, frozen, 3, 0);
+}
+
 // --- 4. accumulate min/max, flush when the column changes -----------------
 if (col != lastCol) {
-    if (lastCol >= 0) {
+    if (lastCol >= 0 && frozen < 0.5) {
         poke(scope0, accMin, lastCol, 0);   // channel 0 = min
         poke(scope0, accMax, lastCol, 1);   // channel 1 = max
     }
-    poke(metaBuf, col, 0, 0);               // playhead column
-    poke(metaBuf, win, 1, 0);               // window length in beats
-    poke(metaBuf, playing, 2, 0);           // transport flag
+    if (frozen < 0.5) {
+        poke(metaBuf, col, 0, 0);           // playhead column
+        poke(metaBuf, win, 1, 0);           // window length in beats
+        poke(metaBuf, playing, 2, 0);       // transport flag
+    }
     accMin = mono;
     accMax = mono;
     lastCol = col;
