@@ -18,7 +18,7 @@
     "openrect": [
       0.0,
       0.0,
-      420.0,
+      462.0,
       169.0
     ],
     "openrectmode": 0,
@@ -608,7 +608,8 @@
             "flags": 0,
             "embed": 0,
             "autowatch": 1
-          }
+          },
+          "varname": "scopeView"
         }
       },
       {
@@ -626,38 +627,6 @@
           "text": "CONTROLS: live parameters -> prepend <name> -> gen~ (obj-11) or scope view (obj-52)",
           "fontname": "Ableton Sans Medium Regular",
           "fontsize": 11.0
-        }
-      },
-      {
-        "box": {
-          "angle": 270.0,
-          "bgcolor": [
-            0.11,
-            0.11,
-            0.11,
-            0.92
-          ],
-          "id": "obj-80",
-          "maxclass": "panel",
-          "mode": 0,
-          "numinlets": 1,
-          "numoutlets": 0,
-          "patching_rect": [
-            800,
-            260,
-            60,
-            40
-          ],
-          "presentation": 1,
-          "presentation_rect": [
-            216,
-            0,
-            204,
-            169
-          ],
-          "proportion": 0.39,
-          "rounded": 0,
-          "varname": "ovPanel"
         }
       },
       {
@@ -1262,9 +1231,9 @@
           ],
           "presentation": 1,
           "presentation_rect": [
-            386,
+            424,
             2,
-            32,
+            34,
             14
           ],
           "text": "Set",
@@ -1434,7 +1403,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovPanel presentation_rect 600 0 204 169, script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15"
+          "text": "script sendbox ovPanel presentation_rect 600 0 206 169, script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15"
         }
       },
       {
@@ -1452,7 +1421,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovPanel presentation_rect 216 0 204 169, script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15"
+          "text": "script sendbox ovPanel presentation_rect 214 0 206 169, script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15"
         }
       },
       {
@@ -1499,6 +1468,107 @@
             20
           ],
           "text": "invert: gear 1 = open -> hidden 0"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-203",
+          "maxclass": "newobj",
+          "numinlets": 2,
+          "numoutlets": 2,
+          "outlettype": [
+            "bang",
+            ""
+          ],
+          "patching_rect": [
+            1200,
+            200,
+            50,
+            22
+          ],
+          "text": "sel 0 1"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-204",
+          "maxclass": "message",
+          "numinlets": 2,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            1200,
+            240,
+            280,
+            22
+          ],
+          "text": "script sendbox scopeView presentation_rect 0 0 420 169"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-205",
+          "maxclass": "message",
+          "numinlets": 2,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            1200,
+            270,
+            280,
+            22
+          ],
+          "text": "script sendbox scopeView presentation_rect 0 0 212 169"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-206",
+          "maxclass": "comment",
+          "patching_rect": [
+            1200,
+            170,
+            420,
+            20
+          ],
+          "text": "SETTINGS: v8ui is drawn above other objects in Live, so the scope shrinks to 212 px while settings are open (panel uses x 216..420)"
+        }
+      },
+      {
+        "box": {
+          "angle": 270.0,
+          "background": 1,
+          "bgcolor": [
+            0.2,
+            0.2,
+            0.2,
+            0.6
+          ],
+          "id": "obj-80",
+          "maxclass": "panel",
+          "mode": 0,
+          "numinlets": 1,
+          "numoutlets": 0,
+          "patching_rect": [
+            800,
+            260,
+            60,
+            40
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            214,
+            0,
+            206,
+            169
+          ],
+          "proportion": 0.39,
+          "rounded": 6,
+          "varname": "ovPanel"
         }
       }
     ],
@@ -2099,6 +2169,66 @@
           ],
           "destination": [
             "obj-87",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-91",
+            0
+          ],
+          "destination": [
+            "obj-203",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            0
+          ],
+          "destination": [
+            "obj-204",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            1
+          ],
+          "destination": [
+            "obj-205",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-204",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-205",
+            0
+          ],
+          "destination": [
+            "obj-84",
             0
           ]
         }
