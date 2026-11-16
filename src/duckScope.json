@@ -18,7 +18,7 @@
     "openrect": [
       0.0,
       0.0,
-      420.0,
+      540.0,
       169.0
     ],
     "openrectmode": 0,
@@ -172,7 +172,7 @@
               },
               {
                 "box": {
-                  "code": "// @include dsp_analysis.genexpr\n",
+                  "code": "// @include dsp_analysis.genexpr\n// dsp_analysis.genexpr  --  duckScope scope analysis (gen~ codebox body)\n//\n// WHAT IT DOES\n//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut\n//   into 2048 \"columns\". For every column we store the lowest and highest mono\n//   sample seen while that column was \"current\". The scope (scope_view.js)\n//   reads those columns from buffer~ ---scope0 and draws them left to right.\n//   Because the column index is derived from the HOST beat position, a kick on\n//   every beat always lands in the same column -> it appears at the same x.\n//\n// INPUTS  (gen~ inlets; inlet 1 also accepts messages)\n//   in1, in2  main audio left / right (from plugin~)\n//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat\n// PARAMS  (set by messages, e.g. \"windowBeats 1\")\n//   windowBeats  length of the sweep in beats (1 = one beat, 4 = one 4/4 bar)\n//   offsetBeats  shifts the sweep start (fine alignment)\n//   playing      1 while Live's transport runs (from plugsync~ outlet 0)\n//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped\n//   beatPos      host position in quarter notes (plugsync~ outlet 6),\n//                arrives only ~every 50 ms -> used to re-sync the beat counter\n// BUFFERS (bound to buffer~ names by messages, see the patch)\n//   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)\n//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing\n// OUTPUT\n//   out1 = current column index (debug only, left unconnected)\n\nParam windowBeats(1);\nParam offsetBeats(0);\nParam playing(0);\nParam tempo(120);\nParam beatPos(0);\n\nBuffer scope0;\nBuffer metaBuf;\n\nHistory beatInt(0);    // whole beats counted so far (host-synced)\nHistory prevRamp(0);   // ramp value of the previous sample (to detect wraps)\nHistory pos(0);        // position in beats, including offset\nHistory lastCol(-1);   // column we were accumulating into\nHistory accMin(0);     // lowest mono sample in the current column\nHistory accMax(0);     // highest mono sample in the current column\n\nramp = in3;\nmono = (in1 + in2) * 0.5;\n\n// --- 1. beat counter ------------------------------------------------------\n// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.\nif (ramp < prevRamp - 0.5) {\n    beatInt = beatInt + 1;\n}\nprevRamp = ramp;\n\n// Every time a new beatPos message arrives, snap the counter to the host value\n// (beatPos - ramp is a whole number). This cures drift, loops and jumps.\nif (change(beatPos) != 0) {\n    beatInt = round(beatPos - ramp);\n}\n\n// --- 2. position in beats -------------------------------------------------\nif (playing > 0.5) {\n    pos = beatInt + ramp + offsetBeats;\n} else {\n    // Transport stopped: keep sweeping at the current tempo so the scope still\n    // moves while auditioning.\n    pos = pos + tempo / (60 * samplerate);\n}\n\n// --- 3. beat position -> column ------------------------------------------\nwin = max(windowBeats, 0.0625);\nphase = wrap(pos / win, 0, 1);        // 0..1 across the window\ncol = min(floor(phase * 2048), 2047);\n\n// --- 4. accumulate min/max, flush when the column changes -----------------\nif (col != lastCol) {\n    if (lastCol >= 0) {\n        poke(scope0, accMin, lastCol, 0);   // channel 0 = min\n        poke(scope0, accMax, lastCol, 1);   // channel 1 = max\n    }\n    poke(metaBuf, col, 0, 0);               // playhead column\n    poke(metaBuf, win, 1, 0);               // window length in beats\n    poke(metaBuf, playing, 2, 0);           // transport flag\n    accMin = mono;\n    accMax = mono;\n    lastCol = col;\n} else {\n    accMin = min(accMin, mono);\n    accMax = max(accMax, mono);\n}\n\nout1 = col;\n",
                   "fontface": 0,
                   "fontname": "<Monospaced>",
                   "fontsize": 12.0,
@@ -437,24 +437,6 @@
       },
       {
         "box": {
-          "id": "obj-31",
-          "maxclass": "message",
-          "numinlets": 2,
-          "numoutlets": 1,
-          "outlettype": [
-            ""
-          ],
-          "patching_rect": [
-            560.0,
-            62.0,
-            100.0,
-            22.0
-          ],
-          "text": "windowBeats 1"
-        }
-      },
-      {
-        "box": {
           "id": "obj-32",
           "maxclass": "message",
           "numinlets": 2,
@@ -628,6 +610,505 @@
             "autowatch": 1
           }
         }
+      },
+      {
+        "box": {
+          "id": "obj-60",
+          "maxclass": "comment",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "patching_rect": [
+            800,
+            8,
+            520,
+            20
+          ],
+          "text": "CONTROLS: live parameters -> prepend <name> -> gen~ (obj-11) or scope view (obj-52)",
+          "fontname": "Ableton Sans Medium Regular",
+          "fontsize": 11.0
+        }
+      },
+      {
+        "box": {
+          "id": "obj-61",
+          "maxclass": "comment",
+          "numinlets": 1,
+          "numoutlets": 0,
+          "patching_rect": [
+            800,
+            34,
+            60,
+            20
+          ],
+          "text": "Window",
+          "fontname": "Ableton Sans Medium Regular",
+          "fontsize": 11.0,
+          "presentation": 1,
+          "presentation_rect": [
+            424,
+            2,
+            106,
+            16
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "obj-62",
+          "maxclass": "live.menu",
+          "numinlets": 1,
+          "numoutlets": 3,
+          "outlettype": [
+            "",
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            800,
+            60,
+            100,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Window",
+              "parameter_shortname": "Window",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "1/2 Beat",
+                "1 Beat",
+                "1/2 Bar",
+                "1 Bar",
+                "2 Bars",
+                "4 Bars"
+              ],
+              "parameter_mmax": 5,
+              "parameter_initial": [
+                1
+              ]
+            }
+          },
+          "varname": "Window",
+          "presentation": 1,
+          "presentation_rect": [
+            424,
+            18,
+            106,
+            15
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "obj-63",
+          "maxclass": "live.dial",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            900,
+            60,
+            41,
+            48
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            424,
+            38,
+            41,
+            48
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Gain",
+              "parameter_shortname": "Gain",
+              "parameter_modmode": 0,
+              "parameter_type": 0,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_mmin": 0.0,
+              "parameter_mmax": 24.0,
+              "parameter_initial": [
+                0.0
+              ],
+              "parameter_unitstyle": 4
+            }
+          },
+          "varname": "Gain"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-64",
+          "maxclass": "live.dial",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            "float"
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            960,
+            60,
+            41,
+            48
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            481,
+            38,
+            49,
+            48
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Offset",
+              "parameter_shortname": "Offset",
+              "parameter_modmode": 0,
+              "parameter_type": 0,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_mmin": -0.125,
+              "parameter_mmax": 0.125,
+              "parameter_initial": [
+                0.0
+              ],
+              "parameter_unitstyle": 1
+            }
+          },
+          "varname": "Offset"
+        }
+      },
+      {
+        "box": {
+          "automation": "Fill",
+          "automationon": "Outline",
+          "id": "obj-65",
+          "maxclass": "live.text",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            ""
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            800,
+            120,
+            44,
+            15
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            424,
+            92,
+            51,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Draw",
+              "parameter_shortname": "Draw",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "Fill",
+                "Outline"
+              ],
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ]
+            }
+          },
+          "text": "Fill",
+          "texton": "Outline",
+          "varname": "Draw"
+        }
+      },
+      {
+        "box": {
+          "automation": "Ghost",
+          "automationon": "Ghost",
+          "id": "obj-66",
+          "maxclass": "live.text",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            ""
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            860,
+            120,
+            44,
+            15
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            479,
+            92,
+            51,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Ghost",
+              "parameter_shortname": "Ghost",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "Off",
+                "On"
+              ],
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                1
+              ]
+            }
+          },
+          "text": "Ghost",
+          "texton": "Ghost",
+          "varname": "Ghost"
+        }
+      },
+      {
+        "box": {
+          "automation": "Playhead",
+          "automationon": "Playhead",
+          "id": "obj-67",
+          "maxclass": "live.text",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            ""
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            920,
+            120,
+            44,
+            15
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            424,
+            111,
+            51,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Playhead",
+              "parameter_shortname": "Playhead",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "Off",
+                "On"
+              ],
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ]
+            }
+          },
+          "text": "Playhead",
+          "texton": "Playhead",
+          "varname": "Playhead"
+        }
+      },
+      {
+        "box": {
+          "automation": "Freeze",
+          "automationon": "Freeze",
+          "id": "obj-68",
+          "maxclass": "live.text",
+          "numinlets": 1,
+          "numoutlets": 2,
+          "outlettype": [
+            "",
+            ""
+          ],
+          "parameter_enable": 1,
+          "patching_rect": [
+            980,
+            120,
+            44,
+            15
+          ],
+          "presentation": 1,
+          "presentation_rect": [
+            479,
+            111,
+            51,
+            15
+          ],
+          "saved_attribute_attributes": {
+            "valueof": {
+              "parameter_longname": "Freeze",
+              "parameter_shortname": "Freeze",
+              "parameter_modmode": 0,
+              "parameter_type": 2,
+              "parameter_initial_enable": 1,
+              "parameter_linknames": 1,
+              "parameter_enum": [
+                "Off",
+                "On"
+              ],
+              "parameter_mmax": 1,
+              "parameter_initial": [
+                0
+              ]
+            }
+          },
+          "text": "Freeze",
+          "texton": "Freeze",
+          "varname": "Freeze"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-70",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            800,
+            100,
+            100,
+            22
+          ],
+          "text": "prepend windowIdx"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-71",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            900,
+            100,
+            100,
+            22
+          ],
+          "text": "prepend gain"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-72",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            800,
+            160,
+            100,
+            22
+          ],
+          "text": "prepend draw"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-73",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            960,
+            100,
+            100,
+            22
+          ],
+          "text": "prepend offsetBeats"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-74",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            860,
+            200,
+            100,
+            22
+          ],
+          "text": "prepend ghost"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-75",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            920,
+            160,
+            100,
+            22
+          ],
+          "text": "prepend playhead"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-76",
+          "maxclass": "newobj",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            ""
+          ],
+          "patching_rect": [
+            980,
+            200,
+            100,
+            22
+          ],
+          "text": "prepend freezeOnStop"
+        }
       }
     ],
     "lines": [
@@ -794,18 +1275,6 @@
             0
           ],
           "destination": [
-            "obj-31",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-22",
-            0
-          ],
-          "destination": [
             "obj-32",
             0
           ]
@@ -843,18 +1312,6 @@
           ],
           "destination": [
             "obj-51",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-31",
-            0
-          ],
-          "destination": [
-            "obj-11",
             0
           ]
         }
@@ -903,6 +1360,174 @@
           ],
           "destination": [
             "obj-52",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-62",
+            0
+          ],
+          "destination": [
+            "obj-70",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-70",
+            0
+          ],
+          "destination": [
+            "obj-11",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-63",
+            0
+          ],
+          "destination": [
+            "obj-71",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-71",
+            0
+          ],
+          "destination": [
+            "obj-52",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-65",
+            0
+          ],
+          "destination": [
+            "obj-72",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-72",
+            0
+          ],
+          "destination": [
+            "obj-52",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-64",
+            0
+          ],
+          "destination": [
+            "obj-73",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-73",
+            0
+          ],
+          "destination": [
+            "obj-11",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-66",
+            0
+          ],
+          "destination": [
+            "obj-74",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-74",
+            0
+          ],
+          "destination": [
+            "obj-52",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-67",
+            0
+          ],
+          "destination": [
+            "obj-75",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-75",
+            0
+          ],
+          "destination": [
+            "obj-52",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-68",
+            0
+          ],
+          "destination": [
+            "obj-76",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-76",
+            0
+          ],
+          "destination": [
+            "obj-11",
             0
           ]
         }
@@ -944,6 +1569,60 @@
     },
     "autosave": 0,
     "oscreceiveudpport": 0,
-    "openinpresentation": 1
+    "openinpresentation": 1,
+    "parameters": {
+      "obj-62": [
+        "Window",
+        "Window",
+        0
+      ],
+      "obj-63": [
+        "Gain",
+        "Gain",
+        0
+      ],
+      "obj-64": [
+        "Offset",
+        "Offset",
+        0
+      ],
+      "obj-65": [
+        "Draw",
+        "Draw",
+        0
+      ],
+      "obj-66": [
+        "Ghost",
+        "Ghost",
+        0
+      ],
+      "obj-67": [
+        "Playhead",
+        "Playhead",
+        0
+      ],
+      "obj-68": [
+        "Freeze",
+        "Freeze",
+        0
+      ],
+      "parameterbanks": {
+        "0": {
+          "index": 0,
+          "name": "",
+          "parameters": [
+            "Window",
+            "Gain",
+            "Draw",
+            "Offset",
+            "Ghost",
+            "Playhead",
+            "Freeze",
+            "-"
+          ]
+        }
+      },
+      "inherited_shortname": 1
+    }
   }
 }
