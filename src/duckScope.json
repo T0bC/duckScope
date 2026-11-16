@@ -1347,7 +1347,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovPanel hidden $1, script sendbox ovLabel hidden $1, script sendbox Window hidden $1, script sendbox Gain hidden $1, script sendbox Offset hidden $1, script sendbox Draw hidden $1, script sendbox Ghost hidden $1, script sendbox Playhead hidden $1, script sendbox Freeze hidden $1, script sendbox Grid hidden $1, script sendbox XUnits hidden $1"
+          "text": "script sendbox ovLabel hidden $1, script sendbox Window hidden $1, script sendbox Gain hidden $1, script sendbox Offset hidden $1, script sendbox Draw hidden $1, script sendbox Ghost hidden $1, script sendbox Playhead hidden $1, script sendbox Freeze hidden $1, script sendbox Grid hidden $1, script sendbox XUnits hidden $1"
         }
       },
       {
@@ -1403,7 +1403,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovPanel presentation_rect 600 0 206 169, script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15"
+          "text": "script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15"
         }
       },
       {
@@ -1421,22 +1421,7 @@
             520,
             22
           ],
-          "text": "script sendbox ovPanel presentation_rect 214 0 206 169, script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15"
-        }
-      },
-      {
-        "box": {
-          "id": "obj-200",
-          "maxclass": "newobj",
-          "numinlets": 1,
-          "numoutlets": 0,
-          "patching_rect": [
-            1040,
-            200,
-            130,
-            22
-          ],
-          "text": "print duckScope-gear"
+          "text": "script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15"
         }
       },
       {
@@ -1540,35 +1525,51 @@
       },
       {
         "box": {
-          "angle": 270.0,
-          "background": 1,
-          "bgcolor": [
-            0.2,
-            0.2,
-            0.2,
-            0.6
-          ],
-          "id": "obj-80",
-          "maxclass": "panel",
-          "mode": 0,
+          "id": "obj-207",
+          "maxclass": "newobj",
           "numinlets": 1,
-          "numoutlets": 0,
+          "numoutlets": 1,
+          "outlettype": [
+            "bang"
+          ],
           "patching_rect": [
-            800,
-            260,
-            60,
-            40
+            1040,
+            120,
+            40,
+            22
           ],
-          "presentation": 1,
-          "presentation_rect": [
-            214,
-            0,
-            206,
-            169
+          "text": "t b"
+        }
+      },
+      {
+        "box": {
+          "id": "obj-208",
+          "maxclass": "toggle",
+          "numinlets": 1,
+          "numoutlets": 1,
+          "outlettype": [
+            "int"
           ],
-          "proportion": 0.39,
-          "rounded": 6,
-          "varname": "ovPanel"
+          "parameter_enable": 0,
+          "patching_rect": [
+            1090,
+            120,
+            20,
+            20
+          ]
+        }
+      },
+      {
+        "box": {
+          "id": "obj-209",
+          "maxclass": "comment",
+          "patching_rect": [
+            1115,
+            120,
+            330,
+            20
+          ],
+          "text": "Set button press -> toggle flips settings state (1 open, 0 closed)"
         }
       }
     ],
@@ -2056,203 +2057,215 @@
       {
         "patchline": {
           "source": [
+            "obj-91",
+            0
+          ],
+          "destination": [
+            "obj-201",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-87",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-93",
+            0
+          ],
+          "destination": [
+            "obj-94",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-93",
+            1
+          ],
+          "destination": [
+            "obj-95",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-94",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-95",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-201",
+            0
+          ],
+          "destination": [
+            "obj-87",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-91",
+            0
+          ],
+          "destination": [
+            "obj-203",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            0
+          ],
+          "destination": [
+            "obj-204",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            1
+          ],
+          "destination": [
+            "obj-205",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-204",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-205",
+            0
+          ],
+          "destination": [
+            "obj-84",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            0
+          ],
+          "destination": [
+            "obj-94",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-203",
+            1
+          ],
+          "destination": [
+            "obj-95",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-83",
+            0
+          ],
+          "destination": [
+            "obj-207",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-207",
+            0
+          ],
+          "destination": [
+            "obj-208",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
+            "obj-208",
+            0
+          ],
+          "destination": [
+            "obj-91",
+            0
+          ]
+        }
+      },
+      {
+        "patchline": {
+          "source": [
             "obj-92",
             0
           ],
           "destination": [
-            "obj-83",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-83",
-            0
-          ],
-          "destination": [
-            "obj-91",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-91",
-            0
-          ],
-          "destination": [
-            "obj-201",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-87",
-            0
-          ],
-          "destination": [
-            "obj-84",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-93",
-            0
-          ],
-          "destination": [
-            "obj-94",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-93",
-            1
-          ],
-          "destination": [
-            "obj-95",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-94",
-            0
-          ],
-          "destination": [
-            "obj-84",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-95",
-            0
-          ],
-          "destination": [
-            "obj-84",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-83",
-            0
-          ],
-          "destination": [
-            "obj-200",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-201",
-            0
-          ],
-          "destination": [
-            "obj-87",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-91",
-            0
-          ],
-          "destination": [
-            "obj-203",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-203",
-            0
-          ],
-          "destination": [
-            "obj-204",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-203",
-            1
-          ],
-          "destination": [
-            "obj-205",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-204",
-            0
-          ],
-          "destination": [
-            "obj-84",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-205",
-            0
-          ],
-          "destination": [
-            "obj-84",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-203",
-            0
-          ],
-          "destination": [
-            "obj-94",
-            0
-          ]
-        }
-      },
-      {
-        "patchline": {
-          "source": [
-            "obj-203",
-            1
-          ],
-          "destination": [
-            "obj-95",
+            "obj-208",
             0
           ]
         }
