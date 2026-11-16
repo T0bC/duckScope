@@ -24,7 +24,8 @@
 // BUFFERS (bound to buffer~ names by messages, see the patch)
 //   scope0   2048 frames x 8 ch. Phase 1 uses ch1 = min, ch2 = max (0-based 0,1)
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
-//                [3] frozen (1 while the picture is frozen)
+//                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
+//                scope's ms grid / time readout)
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
 
@@ -82,6 +83,13 @@ col = min(floor(phase * 2048), 2047);
 frozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;
 if (change(frozen) != 0) {
     poke(metaBuf, frozen, 3, 0);
+}
+
+// --- 3c. tempo -> meta[4] -------------------------------------------------
+// Published whenever it changes (also while frozen) so scope_view.js can turn
+// beats into milliseconds for the grid and the hover readout.
+if (change(tempo) != 0) {
+    poke(metaBuf, tempo, 4, 0);
 }
 
 // --- 4. accumulate min/max, flush when the column changes -----------------
