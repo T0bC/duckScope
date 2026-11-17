@@ -1,0 +1,18 @@
+{
+  "fontname": "Arial",
+  "fontsize": 13.0,
+  "id": "obj-26",
+  "maxclass": "newobj",
+  "numinlets": 0,
+  "numoutlets": 1,
+  "outlettype": [
+    ""
+  ],
+  "patching_rect": [
+    227.0,
+    158.0,
+    116.0,
+    23.0
+  ],
+  "text": "receive elsewhere"
+}
