@@ -38,7 +38,7 @@ var cur = null;          // current scenario record
 function begin(kind) {
     FX.reset(kind);
     TEST.cache = {}; TEST.reqLog = [];
-    TEST.nStrokes = 0; TEST.nBlits = 0; TEST.colors = {};
+    TEST.nStrokes = 0; TEST.nBlits = 0; TEST.colors = {}; TEST.out = [];
     mgraphics.size = [420, 169];
     mgraphics.cmds = [];
     cur = { frames: [], meta: {} };
@@ -69,13 +69,16 @@ function frames(n, step, meta) {
 function finish(name) {
     // the module-loader info line (added in Phase 3d, absent from the golden) is checked separately
     var posts = TEST.posts.filter(function (p) {
-        if (p.indexOf("duckScope: modules loaded via") === 0) { LOADER[p] = 1; return false; }
+        if (p.indexOf(": modules loaded via") > 0) { if (p.indexOf("[big]") < 0) LOADER[p] = 1; return false; }
         return true;
     });
     RESULTS[name] = {
         frames: cur.frames, posts: posts,
         strokes: TEST.nStrokes, blits: TEST.nBlits, colors: Object.keys(TEST.colors).length, surfaces: TEST.surfaces
     };
+    // Phase 6: outlet messages + shape buffer values (only when something was recorded: old scenarios stay identical)
+    if (TEST.out.length) RESULTS[name].out = TEST.out.slice();
+    if (cur.shapeVals) RESULTS[name].shapeVals = cur.shapeVals;
 }
 
 // run(name, fn): execute a scenario; an exception is recorded as the result (shows up as a diff)
@@ -496,6 +499,113 @@ run("sc_console_full", function () {
             FX.jump(100, true); FX.advance(1); frame(); frames(2, 60);
         });
     });
+});
+
+// ---- Phase 6: duck shape overlay + editing -------------------------------------------------
+// bindShape(): shapebuf message; sv(): record a few shape-buffer samples (device view) for the golden
+function bindShape() { shapebuf("shape"); }
+function sv() {
+    var d = TEST.store.shape.d[0], o = [];
+    [0, 1, 100, 300, 512, 614, 800, 1023].forEach(function (i) { o.push(Math.round(d[i] * 1e4) / 1e4); });
+    (cur.shapeVals = cur.shapeVals || []).push(o);
+}
+// mouse helpers: down / drag / up (but = 0) / double click, with Shift / Option flags
+function mdown(x, y, sh, op) { onclick(x, y, 1, 0, sh ? 1 : 0, 0, op ? 1 : 0, 0); }
+function mdrag(x, y, sh) { ondrag(x, y, 1, 0, sh ? 1 : 0, 0, 0, 0); }
+function mup(x, y) { ondrag(x, y, 0, 0, 0, 0, 0, 0); }
+function duckBegin(stereoMode, scMode, scv) {
+    begin("kick"); bind4(); bindShape();
+    if (stereoMode) stereo(stereoMode);
+    if (scMode) { sc(1); scview(scv); }
+    FX.advance(900); frame({ win: 1 });
+}
+
+// overlay on / off in all layouts: Mid, M/S Stacked, SC lane above, SC on top
+[["mid", 0, 0, 0], ["stacked", 3, 0, 0], ["sc_above", 0, 1, 0], ["sc_ontop", 0, 1, 1], ["stacked_sc_above", 3, 1, 0]].forEach(function (c) {
+    run("duck_overlay_" + c[0], function () {
+        duckBegin(c[1], c[2], c[3]);
+        frames(2, 100);                       // Duck Off: as before
+        duck(1); frames(3, 150);              // on: overlay with applied gain + trigger ticks
+        onidle(100, 60); frame();             // hover readout "gain NN %"
+        srcmode(1); frame(); srcmode(2); frame();
+        duck(0); frames(2, 100);              // off again
+    });
+});
+
+// gestures: add (snapped) / add with Shift (free) / move / curve (Option) / delete (dblclick); emitted on mouse-up only
+run("duck_gestures", function () {
+    duckBegin(0, 0, 0); duck(1);
+    mdown(210, 50); mdrag(230, 60); frame(); mdrag(250, 40); mup(250, 40); frame();      // add + drag, snapped x
+    mdown(100, 20, true); mdrag(104, 22, true); mup(104, 22); frame();                    // Shift: free x
+    mdown(300, 100, false, true); frame();                                                // Option on empty space: adds a point
+    mup(300, 100);
+    mdown(420 * 0.3, 169 * 0.5, false, true); mdrag(126, 100); frame(); mdrag(126, 140); mup(126, 140); frame();   // curve drag
+    onclick(5, 150, 1, 0, 0, 0, 0, 0); mup(5, 150);                                       // first point: y only
+    mdown(0, 0); mdrag(200, 30); mup(200, 30);                                            // dragging the first point keeps x = 0
+    ondblclick(250, 40); frame();                                                         // delete
+    ondblclick(0, 0); frame();                                                            // first point cannot be deleted
+    onidleout(); frame();
+});
+// Phase 6 fix 2: mid-handles. Pump: segment (0,0)->(0.6,1) has its handle at x = 0.3 (126 px of 420); area height 169
+function gy(g) { return 169 * (1 - g); }
+run("duck_handles", function () {
+    duckBegin(0, 0, 0); duck(1);
+    var hy = gy(0.7377);                                                       // Pump handle: curve -0.48 -> f(0.5) = 0.7377
+    onidle(126, hy); frame();                                                  // hover on the handle: label "drag = bend"
+    mdown(126, hy); mdrag(126, gy(0.9)); frame(); sv(); mdrag(126, gy(0.3)); mup(126, gy(0.3)); frame(); sv();   // bend drag, midpoint follows y
+    TEST.out.push("--- bent");
+    ondblclick(126, gy(0.3)); frame(); sv();                                   // straighten: curve 0, emitted
+    TEST.out.push("--- straightened");
+    onidle(294, gy(1)); frame(); mdown(294, gy(1)); mup(294, gy(1)); frame();  // flat segment (0.6..1, y 1): no handle, click adds a point
+    TEST.out.push("--- flat");
+});
+run("duck_handle_priority", function () {
+    duckBegin(0, 0, 0); duck(1);
+    shape(0, 0, 0, 0.5, 0.5, 0, 0.52, 0.52, 0, 1, 1, 0);   // handle of segment 1 at (0.51, 0.51): 4 px from point 1
+    mdown(212, gy(0.51)); mdrag(212, gy(0.2)); mup(212, gy(0.2)); frame();    // point wins: point 1 moves (curves stay 0)
+    TEST.out.push("--- point");
+    mdown(105, gy(0.1)); mdrag(105, gy(0.2)); mup(105, gy(0.2)); frame();     // on handle of segment 0 (now (0.25, 0.1)): bends
+    TEST.out.push("--- handle");
+});
+run("duck_pin_disabled", function () {
+    duckBegin(0, 0, 0);
+    onclick(50, 40); frame();                // Duck Off: pins
+    onclick(50, 40); frame();                // unpins
+    duck(1); mdown(60, 80); mup(60, 80); frame();   // On: no pin, adds point
+    duck(0); frame();
+});
+run("duck_snap", function () {
+    duckBegin(0, 0, 0); duck(1);
+    mdown(100, 30); mup(100, 30);            // 100 / 420 = 0.238 -> 0.25
+    mdown(160, 30, true); mup(160, 30);      // Shift: 0.381
+    frame();
+});
+
+// presets / shape messages: device vs Big instance
+run("duck_presets_device", function () {
+    duckBegin(0, 0, 0); duck(1); sv();
+    for (var i = 0; i < 4; i++) { preset(i); sv(); frame(); }
+    shape(0, 1, 0, 0.5, 0.2, 0.3, 1, 0.5, 0);  sv(); frame();       // external shape: render, no emit
+    shape(0, 1, 0); sv();                                           // malformed: fewer than 2 points
+    shape(0, 1, 0, NaN, 1, 0); shape(0, 1, 0, 1, 1); sv();
+    shape(1, 0, 0, 0, 1, 0); sv(); frame();                         // unsorted: sorted
+    TEST.out.push("--- end");
+});
+run("duck_presets_big", function () {
+    box = { varname: "bigScopeView" };
+    begin("kick"); bind4(); bindShape();
+    box = undefined;
+    FX.advance(900); frame({ win: 1 });
+    duck(1); preset(3); sv(); shape(0, 1, 0, 0.5, 0.2, 0, 1, 1, 0); frame(); sv();   // no render, no emit
+    mdown(150, 60); mdrag(160, 70); mup(160, 70); frame(); sv();                      // own edit: emits, buffer untouched
+});
+run("duck_shapebuf_default", function () {
+    duckBegin(0, 0, 0); sv();                // default Pump rendered on bind
+    shape(0, 0, 0, 1, 1, 0); sv();
+});
+run("duck_missing_data", function () {
+    begin("kick"); bind(); duck(1); frames(2, 100); onidle(50, 50); frame();   // no side / sc / shape buffer; shapebuf not bound
+    preset(1); TEST.out.push("--- end");
 });
 
 // output: one JSON document between markers (jsc prints everything to stdout)
