@@ -8,6 +8,7 @@
   ],
   "lines": [
     {"patchline": {"source": ["obj-51", 0], "destination": ["obj-345", 0]}},
-    {"patchline": {"source": ["obj-346", 0], "destination": ["obj-52", 0]}}
+    {"patchline": {"source": ["obj-346", 0], "destination": ["obj-52", 0]}},
+    {"patchline": {"source": ["obj-52", 0], "destination": ["obj-363", 0]}}
   ]
 }

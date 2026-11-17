@@ -10,13 +10,18 @@
     {"box": {"id": "obj-219", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [560.0, 174.0, 100.0, 22.0], "text": "side0 ---side0"}},
     {"box": {"id": "obj-220", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [260, 350, 230, 22.0], "text": "buffer~ ---side0 @samps 2048 @chans 13", "outlettype": ["float", "bang"]}},
     {"box": {"id": "obj-311", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [560.0, 202.0, 100.0, 22.0], "text": "sc0 ---sc0"}},
-    {"box": {"id": "obj-312", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [260, 380, 230, 22.0], "text": "buffer~ ---sc0 @samps 2048 @chans 13", "outlettype": ["float", "bang"]}}
+    {"box": {"id": "obj-312", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [260, 380, 230, 22.0], "text": "buffer~ ---sc0 @samps 2048 @chans 13", "outlettype": ["float", "bang"]}},
+    {"box": {"id": "obj-349", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "patching_rect": [260, 330, 230, 22.0], "text": "buffer~ ---duckShape @samps 1024 @chans 1", "outlettype": ["float", "bang"]}},
+    {"box": {"id": "obj-350", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [560.0, 175.0, 150.0, 22.0], "text": "duckShape ---duckShape"}},
+    {"box": {"id": "obj-351", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [560.0, 205.0, 150.0, 22.0], "text": "shapebuf ---duckShape"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-32", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-33", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-34", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-219", 0], "destination": ["obj-11", 0]}},
-    {"patchline": {"source": ["obj-311", 0], "destination": ["obj-11", 0]}}
+    {"patchline": {"source": ["obj-311", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-350", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-351", 0], "destination": ["obj-345", 0]}}
   ]
 }
