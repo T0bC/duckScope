@@ -1,0 +1,29 @@
+{
+  "boxes": [
+    {"box": {"id": "obj-295", "maxclass": "live.tab", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", "float"], "parameter_enable": 1, "patching_rect": [1700, 440, 192, 15], "saved_attribute_attributes": {"valueof": {"parameter_enum": ["Off", "Audio", "MIDI"], "parameter_longname": "SC Source", "parameter_mmax": 2, "parameter_modmode": 0, "parameter_shortname": "SC Source", "parameter_type": 2, "parameter_unitstyle": 9, "parameter_initial_enable": 1, "parameter_initial": [0]}}, "varname": "SCSource", "presentation": 1, "presentation_rect": [424, 35, 120, 15]}},
+    {"box": {"id": "obj-300", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["int"], "patching_rect": [2300, 470, 40, 22], "text": "== 1"}},
+    {"box": {"id": "obj-301", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [2300, 510, 100, 22], "text": "prepend scOn"}},
+    {"box": {"id": "obj-302", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [2420, 510, 100, 22], "text": "prepend sc"}},
+    {"box": {"id": "obj-313", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [1700, 410, 900, 34], "text": "SC SOURCE (4b redesign): live.tab Off / Audio / MIDI in the strip -> prepend source -> sc_routing.js (MIDI shows MIDI inputs, Off / Audio the audio sidechain). == 1 -> scOn (gen~) and sc (scope) only for Audio. Duck (obj-326) = ducker on/off, unconnected until Phase 6.", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-320", "maxclass": "newobj", "numinlets": 1, "numoutlets": 3, "outlettype": ["bang", "int", "int"], "patching_rect": [1500, 440, 83.0, 22.0], "text": "live.thisdevice"}},
+    {"box": {"id": "obj-324", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["bang", "bang"], "patching_rect": [1500, 475, 40, 22], "text": "t b b"}},
+    {"box": {"automation": "Duck", "automationon": "Duck", "id": "obj-326", "maxclass": "live.text", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "parameter_enable": 1, "patching_rect": [1500, 560, 44, 15], "presentation": 1, "presentation_rect": [462, 2, 82, 14], "saved_attribute_attributes": {"valueof": {"parameter_longname": "Duck", "parameter_shortname": "Duck", "parameter_modmode": 0, "parameter_type": 2, "parameter_initial_enable": 1, "parameter_linknames": 1, "parameter_enum": ["Off", "On"], "parameter_mmax": 1, "parameter_initial": [0]}}, "text": "Duck", "texton": "Duck", "varname": "Duck"}},
+    {"box": {"id": "obj-327", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [1500, 600, 100, 20], "text": "Sidechain", "fontname": "Ableton Sans Medium Regular", "fontsize": 10.0, "presentation": 1, "presentation_rect": [424, 21, 120, 13], "varname": "stripScLabel"}},
+    {"box": {"id": "obj-328", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [1500, 405, 190, 34], "text": "LIVE API READY: live.thisdevice -> t b b: SC Source re-output, then bang sc_routing.js (init)", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-334", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [1700, 480, 100, 22], "text": "prepend source"}},
+    {"box": {"fontname": "Arial", "fontsize": 12.0, "id": "obj-335", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": ["int"], "patching_rect": [1700, 560, 53.0, 22.0], "style": "", "text": "midiin"}},
+    {"box": {"id": "obj-336", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [1700, 530, 600, 22], "text": "MIDI INPUT: keep this midiin - Live gives the device a MIDI input (midi_inputs) only if the patch has one (Live test 2026-11-17). Output used by the MIDI trigger (Phase 7).", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-295", 0], "destination": ["obj-300", 0]}},
+    {"patchline": {"source": ["obj-300", 0], "destination": ["obj-301", 0]}},
+    {"patchline": {"source": ["obj-300", 0], "destination": ["obj-302", 0]}},
+    {"patchline": {"source": ["obj-301", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-302", 0], "destination": ["obj-52", 0]}},
+    {"patchline": {"destination": ["obj-324", 0], "source": ["obj-320", 0]}},
+    {"patchline": {"destination": ["obj-295", 0], "source": ["obj-324", 1]}},
+    {"patchline": {"destination": ["obj-334", 0], "source": ["obj-295", 0]}},
+    {"patchline": {"destination": ["obj-333", 0], "source": ["obj-334", 0]}},
+    {"patchline": {"destination": ["obj-333", 0], "source": ["obj-324", 0]}}
+  ]
+}
