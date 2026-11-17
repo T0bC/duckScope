@@ -20,6 +20,7 @@
           js/scope/prims.js        label / hline / vline / dB <-> pixel helpers
           js/scope/grid.js         dB + beat / ms grid
           js/scope/hover.js        hover readout, peak tick, pinned line
+          js/scope/lanes.js        (4a) lane geometry + layer plan of the Stereo modes
  INCREMENTAL DRAWING (3c): per frame only the tiles touched by newly written columns are redrawn offscreen,
         then all tiles are composited between the cheap grid layer and the cheap playhead / pin / hover layer.
         If offscreen drawing is unavailable the old full redraw is used (Console: "incremental drawing
@@ -30,8 +31,17 @@
         "duckScope: could not load module <name>" and the scope shows a hint; the flat fallback is documented
         in docs/STATUS.md. On success one line: "duckScope: modules loaded via <pattern>".
 
+ STEREO (Phase 4a): Stereo parameter 0 Mid (default, the picture of all earlier phases) / 1 Side / 2 M+S Overlay /
+        3 M/S Stacked. Side = (L - R) / 2 is analysed by gen~ into buffer~ ---side0 (same layout as ---scope0) and
+        reduced by a second js/scope/columns.js store. js/scope/lanes.js turns the mode into a lane list (own centre
+        line, dB grid and scale per lane) and a layer list (what is drawn where, at which alpha, into the same tiles).
+        Overlay = Side at alpha 0.5, then Mid. Stacked = Mid lane on top, Side lane below; time grid, playhead and
+        ghost are shared; the hover readout and the pin use the lane under the mouse. Without a bound side buffer
+        (or unreadable side data) a non-Mid mode falls back to drawing Mid, with ONE Console line.
+
  Messages (from the patch):
-   buffers <scopeName> <metaName>   bind the two buffer~ names (sent at loadbang)
+   buffers <scopeName> <metaName> [<sideName>]   bind the buffer~ names (sent at loadbang); the side buffer is optional
+   stereo <0..3>                    Mid (default), Side, M+S Overlay, M/S Stacked
    bang                             redraw (driven by a qmetro, ~30 fps)
    draw <0|1|2>                     0 = Line (default), 1 = Fill, 2 = Outline
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
@@ -46,12 +56,12 @@
  unpin reference line, ondrag = readout keeps following while the button is held
  (this also gives a working readout if onidle should not fire in v8ui).
 
- Buffer layout (see docs/PLAN.md 3.3):
+ Buffer layout (see docs/PLAN.md 3.3; the side buffer has the same layout as scope):
    scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band RMS (smoothed),
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 
- PHASES 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
+ PHASES 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -98,12 +108,14 @@ var mTiles = loadModule("js/scope", "tiles.js");
 var mPrims = loadModule("js/scope", "prims.js");
 var mGrid = loadModule("js/scope", "grid.js");
 var mHover = loadModule("js/scope", "hover.js");
-var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover);
+var mLanes = loadModule("js/scope", "lanes.js");
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes);
 if (loadedVia.length > 0) post("duckScope: modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
 var color = modulesOk ? mPixelColor.create(mRamps, mBandMix) : null;   // Ramp state + color keys
-var P = modulesOk ? mColumns.create() : null;                             // per-pixel data
+var P = modulesOk ? mColumns.create() : null;                             // per-pixel data of Mid (---scope0)
+var PS = modulesOk ? mColumns.create() : null;                            // per-pixel data of Side (---side0), Phase 4a
 var T = modulesOk ? mTiles.create() : null;                               // incremental tile cache
 var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
 var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
@@ -118,6 +130,11 @@ var paintFrames = 0;
 
 var bufScope = null;        // Buffer object for scope data
 var bufMeta = null;         // Buffer object for meta data
+var bufSide = null;         // Buffer object for the Side data (Phase 4a), null = not bound
+var stereoMode = 0;         // Stereo parameter: 0 Mid, 1 Side, 2 M+S Overlay, 3 M/S Stacked
+var effStereo = 0;          // mode actually drawn by the last paint (= stereoMode unless the side data is missing)
+var lastEffStereo = 0;      // effStereo of the previous paint (a change invalidates the tiles)
+var sideWarned = false;     // the "no side buffer" Console line was posted (at most once per buffers())
 var seenGenWrite = false;   // becomes true once gen~ has written a column > 0
 var drawMode = 0;           // 0 = Line, 1 = Fill, 2 = Outline (Draw parameter)
 var showPlayhead = 0;       // 0 = hidden, 1 = visible (Playhead parameter)
@@ -135,19 +152,30 @@ function toArray(v) {
     return modulesOk ? mColumns.toArray(v) : [];
 }
 
-// buffers(scopeName, metaName): create Buffer objects and run a one-off self test.
-function buffers(scopeName, metaName) {
+// buffers(scopeName, metaName, sideName): create Buffer objects and run a one-off self test. sideName (Phase 4a)
+// is optional: without it (old 2-argument message) or if it cannot be bound, only Mid can be drawn.
+function buffers(scopeName, metaName, sideName) {
     try {
         bufScope = new Buffer(scopeName);
         bufMeta = new Buffer(metaName);
+        bufSide = null;
+        sideWarned = false;
+        var sideInfo = "";
+        if (sideName !== undefined && sideName !== null && String(sideName) !== "") {
+            try {
+                bufSide = new Buffer(sideName);
+                sideInfo = " / " + sideName + " (channels=" + bufSide.channelcount() + ")";
+            } catch (e2) { bufSide = null; sideInfo = ""; }
+        }
         post("duckScope: bound buffers " + scopeName + " / " + metaName +
-             " (frames=" + bufScope.framecount() + ", channels=" + bufScope.channelcount() + ")\n");
+             " (frames=" + bufScope.framecount() + ", channels=" + bufScope.channelcount() + ")" + sideInfo + "\n");
         selfTest();
         invalidate();
     } catch (e) {
         post("duckScope: buffers() failed: " + e + "\n");
         bufScope = null;
         bufMeta = null;
+        bufSide = null;
     }
     mgraphics.redraw();
 }
@@ -168,6 +196,13 @@ function invalidate() {
 // draw(mode): 0 = Line, 1 = Fill, 2 = Outline.
 function draw(mode) {
     drawMode = Math.max(0, Math.min(2, Math.round(Number(mode) || 0)));
+    invalidate();
+    mgraphics.redraw();
+}
+
+// stereo(mode): 0 Mid (default), 1 Side, 2 M+S Overlay, 3 M/S Stacked. Full invalidate (different geometry).
+function stereo(mode) {
+    stereoMode = Math.max(0, Math.min(3, Math.round(Number(mode) || 0)));
     invalidate();
     mgraphics.redraw();
 }
@@ -236,8 +271,10 @@ function onclick(x, y) {
     hover = { x: x, y: y };
     if (pinDb !== null) {
         pinDb = null;
-    } else if (hoverDraw) {
-        pinDb = hoverDraw.pinLevelAt(y, mgraphics.size[1], gainLin);   // null if exactly on the centre line
+    } else if (hoverDraw && mLanes) {
+        // level of the lane under the mouse (one lane = the whole view, as before 4a); null if exactly on its centre line
+        var ln = mLanes.laneAt(mLanes.layout(mLanes.plan(effStereo).lanes, mgraphics.size[1], gainLin), y);
+        pinDb = hoverDraw.pinLevelAt(y - ln.y, ln.h, gainLin);
     }
     mgraphics.redraw();
 }
@@ -278,22 +315,69 @@ function paintBroken() {
     mgraphics.show_text("duckScope: module load failed - see Max Console");
 }
 
-// drawFull(w, px): full-redraw path, the whole waveform straight onto the main canvas:
-// pixels 0..px (current sweep), plus px..w (previous sweep) if Ghost is on; all at alpha 1
-// (3c fix 2: ghost is no longer dimmed -> one call, no split at the playhead).
-function drawFull(w, px) {
-    mDrawWave.drawWave(mgraphics, P, color, drawMode, 0, 0, showGhost ? w : px, 0, 1);
+// drawFull(w, px, layers): full-redraw path, the whole waveform straight onto the main canvas:
+// pixels 0..px (current sweep), plus px..w (previous sweep) if Ghost is on; all at the layer's alpha
+// (3c fix 2: ghost is no longer dimmed -> one call, no split at the playhead). One drawWave call per layer
+// (Phase 4a: Mid, or Side, or Side then Mid, or one layer per lane).
+function drawFull(w, px, layers) {
+    for (var i = 0; i < layers.length; i++) {
+        mDrawWave.drawWave(mgraphics, storeOf(layers[i]), color, drawMode, 0, 0, showGhost ? w : px, 0, layers[i].alpha);
+    }
 }
 
-// paintBody(): 1) peek the buffers, 2) decide which tiles are dirty and redraw them offscreen
-// (or compute all pixels for the full-redraw fallback), 3) draw background, grid, centre
-// line, waveform (tiles composited, or drawn directly with ghost), pinned line, playhead,
-// hover readout.
+// storeOf(layer): the pixel store (columns.js instance) a layer draws from: Mid = P, Side = PS.
+function storeOf(layer) {
+    return layer.src === mLanes.SRC_SIDE ? PS : P;
+}
+
+var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
+
+// silentFor(layers, w): the silent flags that decide whether a tile has anything to draw: the store's own
+// flags for one layer (the pre-4a case), else a pixel counts as silent only if it is silent in all layers.
+function silentFor(layers, w) {
+    if (layers.length === 1) return storeOf(layers[0]).silent;
+    if (!silentAll || silentAll.length !== w) silentAll = new Uint8Array(w);
+    for (var x = 0; x < w; x++) {
+        var all = 1;
+        for (var i = 0; i < layers.length; i++) if (!storeOf(layers[i]).silent[x]) { all = 0; break; }
+        silentAll[x] = all;
+    }
+    return silentAll;
+}
+
+// drawLaneGrid(w, h, geo, win, tempo): background grid: the dB grid of every lane (each with its own
+// centre / scale), the shared time grid over the full height, then the centre line of every lane and a
+// divider between stacked lanes.
+function drawLaneGrid(w, h, geo, win, tempo) {
+    var i, g;
+    if (gridOn) {
+        for (i = 0; i < geo.length; i++) gridDraw.drawDbGrid(mgraphics, w, geo[i].mid, geo[i].amp, geo[i].half);
+        gridDraw.drawTimeGrid(mgraphics, w, h, win, tempo, xUnitsMs);
+    }
+    for (i = 0; i < geo.length; i++) {
+        g = geo[i];
+        mgraphics.set_source_rgba(0.25, 0.25, 0.25, 1);
+        mgraphics.set_line_width(1);
+        mgraphics.move_to(0, Math.round(g.mid) + 0.5);
+        mgraphics.line_to(w, Math.round(g.mid) + 0.5);
+        mgraphics.stroke();
+    }
+    for (i = 1; i < geo.length; i++) {          // divider between lanes
+        mgraphics.set_source_rgba(0.36, 0.36, 0.36, 1);
+        mgraphics.set_line_width(1);
+        mgraphics.move_to(0, Math.round(geo[i].y) + 0.5);
+        mgraphics.line_to(w, Math.round(geo[i].y) + 0.5);
+        mgraphics.stroke();
+    }
+}
+
+// paintBody(): 1) peek the buffers (Mid always, Side only when a Stereo mode needs it), 2) decide which tiles
+// to redraw and (re)compute the pixels of every layer, 3) draw background, per-lane grid + centre lines,
+// waveform (tiles composited, or drawn directly with ghost), pinned line per lane, playhead, hover readout
+// (of the lane under the mouse).
 function paintBody() {
     var w = mgraphics.size[0];
     var h = mgraphics.size[1];
-    var mid = h * 0.5;
-    var amp = (mid - 2) * gainLin;           // pixels for amplitude 1.0 incl. display gain
     var tA = Date.now();
 
     // 1) peek. toArray() returns peek's array as is (no copy). Min/max + meta every frame
@@ -313,22 +397,49 @@ function paintBody() {
     var wp = Math.min(w - 1, Math.floor(col * w / COLS));    // pixel containing the write column
     var px = frozen ? w : Math.min(w, Math.floor((col + 0.5) * w / COLS) + 1);   // fresh | ghost split
 
+    // Side data (Phase 4a): only for a non-Mid mode. Missing / unreadable side buffer -> draw Mid, one Console line.
+    var sMins = null, sMaxs = null, sideOk = false;
+    if (stereoMode !== 0 && bound && bufSide) {
+        try {
+            sMins = toArray(bufSide.peek(1, 0, COLS));
+            sMaxs = toArray(bufSide.peek(2, 0, COLS));
+            sideOk = sMins.length >= COLS && sMaxs.length >= COLS;
+        } catch (eSide) { sideOk = false; }
+    }
+    effStereo = (stereoMode !== 0 && sideOk) ? stereoMode : 0;
+    if (stereoMode !== 0 && bound && !sideOk && !sideWarned) {
+        sideWarned = true;
+        post("duckScope: Stereo mode " + stereoMode + " needs the side buffer, which is not bound / readable - drawing Mid only\n");
+    }
+    if (effStereo !== lastEffStereo) { lastEffStereo = effStereo; invalidate(); }   // new geometry = redraw everything
+    var lp = mLanes.plan(effStereo);
+    var layers = lp.layers;
+    var geo = mLanes.layout(lp.lanes, h, gainLin);           // lane y / height / centre / scale
+    var srcMins = [mins, sMins], srcMaxs = [maxs, sMaxs], srcBuf = [bufScope, bufSide];
+
     // 2) which tiles to redraw
     T.plan(dataOk, w, h, win, col, wp, COLS);
     var useIncr = T.useIncr, flags = T.flags, anyDirty = T.anyDirty;
 
-    // remaining channels, only when something has to be (re)computed
-    P.begin(mins, maxs);
-    if (dataOk && anyDirty) P.loadExtra(bufScope, drawMode, color.needsBands(), color.needsOverlap());
-    P.setScale(amp, mid, h);
+    // per layer: min / max + remaining channels (only when something has to be (re)computed) + the lane's y scale
+    var i, li, S, gm;
+    for (li = 0; li < layers.length; li++) {
+        S = storeOf(layers[li]);
+        gm = geo[layers[li].lane];
+        S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
+        if (dataOk && anyDirty) S.loadExtra(srcBuf[layers[li].src], drawMode, color.needsBands(), color.needsOverlap());
+        S.setScale(gm.amp, gm.mid, gm.h, gm.y);
+        S.ensure(w);
+    }
     var tB = Date.now();
 
     // compute the pixels the redraw needs (all of them in full mode, per dirty tile + margin otherwise)
-    P.ensure(w);
-    var i;
     if (dataOk && anyDirty) {
-        if (!useIncr) P.compute(0, w, w, color);
-        else for (i = 0; i < flags.length; i++) if (flags[i]) P.compute(Math.max(0, i * mTiles.TILE - 1), Math.min(w, (i + 1) * mTiles.TILE + 1), w, color);
+        for (li = 0; li < layers.length; li++) {
+            S = storeOf(layers[li]);
+            if (!useIncr) S.compute(0, w, w, color);
+            else for (i = 0; i < flags.length; i++) if (flags[i]) S.compute(Math.max(0, i * mTiles.TILE - 1), Math.min(w, (i + 1) * mTiles.TILE + 1), w, color);
+        }
     }
     var tC = Date.now();
 
@@ -337,18 +448,8 @@ function paintBody() {
     mgraphics.rectangle(0, 0, w, h);
     mgraphics.fill();
 
-    // grid (under the waveform): needs window length + tempo from the meta buffer
-    if (gridOn) {
-        gridDraw.drawDbGrid(mgraphics, w, mid, amp);
-        gridDraw.drawTimeGrid(mgraphics, w, h, win, tempo, xUnitsMs);
-    }
-
-    // centre line
-    mgraphics.set_source_rgba(0.25, 0.25, 0.25, 1);
-    mgraphics.set_line_width(1);
-    mgraphics.move_to(0, Math.round(mid) + 0.5);
-    mgraphics.line_to(w, Math.round(mid) + 0.5);
-    mgraphics.stroke();
+    // grid (under the waveform, per lane; the time grid needs window length + tempo from the meta buffer) + centre lines
+    drawLaneGrid(w, h, geo, win, tempo);
 
     if (!dataOk) { paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC; return; }   // not bound yet
 
@@ -356,10 +457,12 @@ function paintBody() {
     // fresh, pixels right of it are the previous sweep ("ghost"); while frozen all is fresh.
     if (useIncr) {
         try {
-            var silent = P.silent;
+            var silent = silentFor(layers, w);
             for (i = 0; i < flags.length; i++) if (flags[i]) {
                 T.renderTile(i, w, h, silent,
-                    function (off, x0, lo, hi) { mDrawWave.drawWave(off, P, color, drawMode, x0, lo, hi, lo, 1); },
+                    function (off, x0, lo, hi) {
+                        for (var k = 0; k < layers.length; k++) mDrawWave.drawWave(off, storeOf(layers[k]), color, drawMode, x0, lo, hi, lo, layers[k].alpha);
+                    },
                     function (tw, th) { return new MGraphics(tw, th); },
                     function (off) { return new Image(off); });
             }
@@ -368,18 +471,21 @@ function paintBody() {
         } catch (e) {
             T.fail();
             post("duckScope: incremental drawing unavailable, full redraw (" + e + ")\n");
-            P.begin(mins, maxs);
-            P.loadExtra(bufScope, drawMode, color.needsBands(), color.needsOverlap());   // this frame still gets a complete picture
-            P.compute(0, w, w, color);
-            drawFull(w, px);
+            for (li = 0; li < layers.length; li++) {   // this frame still gets a complete picture
+                S = storeOf(layers[li]);
+                S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
+                S.loadExtra(srcBuf[layers[li].src], drawMode, color.needsBands(), color.needsOverlap());
+                S.compute(0, w, w, color);
+            }
+            drawFull(w, px, layers);
         }
     } else {
         T.usedIncr = false;
-        drawFull(w, px);
+        drawFull(w, px, layers);
     }
     T.prevCol = col;
 
-    if (pinDb !== null) hoverDraw.drawPin(mgraphics, w, mid, amp, pinDb);
+    if (pinDb !== null) for (i = 0; i < geo.length; i++) hoverDraw.drawPin(mgraphics, w, geo[i].mid, geo[i].amp, pinDb, geo[i].half);
 
     // playhead: white 1 px line at the column being written (only if enabled)
     if (showPlayhead && !frozen) {
@@ -390,8 +496,11 @@ function paintBody() {
         mgraphics.stroke();
     }
 
-    // hover readout on top of everything
-    if (hover) hoverDraw.drawHover(mgraphics, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, COLS);
+    // hover readout on top of everything: the lane under the mouse decides the level scale and the data
+    if (hover) {
+        var ln = mLanes.laneAt(geo, hover.y);
+        hoverDraw.drawHover(mgraphics, w, h, ln.mid, ln.amp, srcMins[ln.src], srcMaxs[ln.src], win, tempo, hover, xUnitsMs, COLS, ln.y);
+    }
 
     // VERIFY (once): gen~ is bound to the buffers and writing to them
     if (!seenGenWrite && col > 0) {
