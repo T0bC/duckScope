@@ -140,9 +140,8 @@ var FX = (function () {
         var span = mx - mn;
         var dense = (kind === "noise" || (kind === "kick" && c > 1200 && c < 1300)) ? 12 : 1;
         S.d[12][c] = on ? Math.max(span, tv) * dense : 0;
-        // Phase 6: ch 3 (0-based 2) = trigger flag at every 512th column; ch 8 (0-based 7) = applied duck gain:
+        // Phase 6: ch 8 (0-based 7) = applied duck gain:
         // a pump-like dip after every trigger (0 at the trigger, back to 1 after 300 columns). Not read by old scenarios.
-        S.d[2][c] = (c % 512 === 0) ? 1 : 0;
         S.d[7][c] = Math.min(1, Math.pow((c % 512) / 300, 0.5));
         writeSide(c, sweep);
         writeSc(c, sweep);
