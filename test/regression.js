@@ -527,7 +527,7 @@ function duckBegin(stereoMode, scMode, scv) {
     run("duck_overlay_" + c[0], function () {
         duckBegin(c[1], c[2], c[3]);
         frames(2, 100);                       // Duck Off: as before
-        duck(1); frames(3, 150);              // on: overlay with applied gain + trigger ticks
+        duck(1); frames(3, 150);              // on: overlay with applied gain
         onidle(100, 60); frame();             // hover readout "gain NN %"
         srcmode(1); frame(); srcmode(2); frame();
         duck(0); frames(2, 100);              // off again
