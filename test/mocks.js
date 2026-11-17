@@ -42,6 +42,9 @@ Dict.prototype.import_json = function (path) { if (!(path in TEST.fs)) throw new
 Dict.prototype.export_json = function (path) { if (TEST.failWrite) throw new Error("write denied"); TEST.fs[path] = this.txt; };
 Dict.prototype.parse = function (t) { this.txt = t; };
 Dict.prototype.stringify = function () { return this.txt; };
+// File mock (read-only use by libExists): isopen is true only when the path exists in the TEST.fs fake file system.
+function File(path, mode) { this.isopen = (path in TEST.fs); }
+File.prototype.close = function () { this.isopen = false; };
 
 var outlets = 0;
 // outlet(n, ...): Max outlet; recorded as "n:arg arg ..." in TEST.out (Phase 6: shapeedit messages)
