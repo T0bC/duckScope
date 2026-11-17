@@ -1939,121 +1939,7 @@
                         900,
                         34
                     ],
-                    "text": "SC ROUTING (4b redesign): ONE live.routing (a device has one port). Audio sidechain = port audio_inputs index 1 (index 0 = the device's MAIN input: never route it; Live API probe 2026-11-17), MIDI = port midi_inputs index 0. Type + channel menus fill from its lists (list -> clear + append, index -> set). Menu picks pass a gate opened by live.thisdevice, so they never reach the default port (audio_outputs)."
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-224",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 5,
-                    "outlettype": [
-                        "",
-                        "",
-                        "",
-                        "",
-                        ""
-                    ],
-                    "patching_rect": [
-                        1700,
-                        104,
-                        220,
-                        22
-                    ],
-                    "text": "live.routing"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-225",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 3,
-                    "outlettype": [
-                        "bang",
-                        "",
-                        "clear"
-                    ],
-                    "patching_rect": [
-                        1700,
-                        160,
-                        80,
-                        22
-                    ],
-                    "text": "t b l clear"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-226",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1740,
-                        190,
-                        40,
-                        22
-                    ],
-                    "text": "iter"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-227",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1740,
-                        220,
-                        100,
-                        22
-                    ],
-                    "text": "prepend append"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-228",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        "int"
-                    ],
-                    "patching_rect": [
-                        1870,
-                        190,
-                        30,
-                        22
-                    ],
-                    "text": "i"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-229",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1870,
-                        220,
-                        90,
-                        22
-                    ],
-                    "text": "prepend set"
+                    "text": "SC ROUTING (4b redesign 2): js sc_routing.js fills From (track) + Tap (Pre/Post FX) umenus from the Live API Device I/O objects and sets the routing on a pick. Audio sidechain = audio_inputs[1], MIDI = midi_inputs[0]; audio_inputs[0] (main input) and audio_outputs are never touched. Replaces live.routing (one port per device, showed <none> for MIDI)."
                 }
             },
             {
@@ -2145,98 +2031,6 @@
                         22
                     ],
                     "text": "type $1"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-232",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 3,
-                    "outlettype": [
-                        "bang",
-                        "",
-                        "clear"
-                    ],
-                    "patching_rect": [
-                        2020,
-                        160,
-                        80,
-                        22
-                    ],
-                    "text": "t b l clear"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-233",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2060,
-                        190,
-                        40,
-                        22
-                    ],
-                    "text": "iter"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-234",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2060,
-                        220,
-                        100,
-                        22
-                    ],
-                    "text": "prepend append"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-235",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        "int"
-                    ],
-                    "patching_rect": [
-                        2190,
-                        190,
-                        30,
-                        22
-                    ],
-                    "text": "i"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-236",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2190,
-                        220,
-                        90,
-                        22
-                    ],
-                    "text": "prepend set"
                 }
             },
             {
@@ -2699,79 +2493,6 @@
             },
             {
                 "box": {
-                    "id": "obj-299",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1700,
-                        470,
-                        60,
-                        22
-                    ],
-                    "text": "deferlow"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-296",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 2,
-                    "outlettype": [
-                        "bang",
-                        ""
-                    ],
-                    "patching_rect": [
-                        1700,
-                        505,
-                        60,
-                        22
-                    ],
-                    "text": "sel 2"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-297",
-                    "maxclass": "message",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1700,
-                        545,
-                        200,
-                        22
-                    ],
-                    "text": "port audio_inputs, index 1"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-298",
-                    "maxclass": "message",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1960,
-                        545,
-                        200,
-                        22
-                    ],
-                    "text": "port midi_inputs"
-                }
-            },
-            {
-                "box": {
                     "id": "obj-300",
                     "maxclass": "newobj",
                     "numinlets": 2,
@@ -3084,7 +2805,7 @@
                         900,
                         34
                     ],
-                    "text": "SC SOURCE (4b redesign): live.tab Off / Audio / MIDI in the strip. Off + Audio -> port audio_inputs index 1, MIDI -> port midi_inputs (deferlow). live.thisdevice (Live API ready) bangs it once so the port is always set explicitly. == 1 -> scOn (gen~) and sc (scope) only for Audio. Duck (obj-326) = ducker on/off, unconnected until Phase 6.",
+                    "text": "SC SOURCE (4b redesign): live.tab Off / Audio / MIDI in the strip -> prepend source -> sc_routing.js (MIDI shows MIDI inputs, Off / Audio the audio sidechain). == 1 -> scOn (gen~) and sc (scope) only for Audio. Duck (obj-326) = ducker on/off, unconnected until Phase 6.",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
@@ -3128,24 +2849,6 @@
             },
             {
                 "box": {
-                    "id": "obj-323",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1900,
-                        330,
-                        40,
-                        22
-                    ],
-                    "text": "gate"
-                }
-            },
-            {
-                "box": {
                     "id": "obj-324",
                     "maxclass": "newobj",
                     "numinlets": 1,
@@ -3161,24 +2864,6 @@
                         22
                     ],
                     "text": "t b b"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-325",
-                    "maxclass": "message",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1500,
-                        510,
-                        32,
-                        22
-                    ],
-                    "text": "1"
                 }
             },
             {
@@ -3267,76 +2952,82 @@
                         190,
                         34
                     ],
-                    "text": "LIVE API READY: live.thisdevice -> SC Source + open gate",
+                    "text": "LIVE API READY: live.thisdevice -> t b b: SC Source re-output, then bang sc_routing.js (init)",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
             },
             {
                 "box": {
-                    "id": "obj-329",
+                    "id": "obj-333",
                     "maxclass": "newobj",
                     "numinlets": 1,
-                    "numoutlets": 1,
+                    "numoutlets": 2,
                     "outlettype": [
+                        "",
                         ""
                     ],
                     "patching_rect": [
-                        2340,
-                        70,
-                        120,
-                        22
-                    ],
-                    "text": "prepend types"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-330",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2480,
-                        70,
-                        120,
-                        22
-                    ],
-                    "text": "prepend dumpout"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-331",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "outlettype": [],
-                    "patching_rect": [
-                        2340,
+                        1700,
+                        330,
                         110,
-                        170,
                         22
                     ],
-                    "text": "print duckScope_SC_routing"
+                    "text": "js sc_routing.js"
                 }
             },
             {
                 "box": {
-                    "id": "obj-332",
+                    "id": "obj-334",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        480,
+                        100,
+                        22
+                    ],
+                    "text": "prepend source"
+                }
+            },
+            {
+                "box": {
+                    "fontname": "Arial",
+                    "fontsize": 12.0,
+                    "id": "obj-335",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        560,
+                        53.0,
+                        22.0
+                    ],
+                    "style": "",
+                    "text": "midiin"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-336",
                     "maxclass": "comment",
                     "numinlets": 1,
                     "numoutlets": 0,
                     "patching_rect": [
-                        2340,
-                        30,
-                        400,
+                        1700,
+                        530,
+                        600,
                         22
                     ],
-                    "text": "TEMP (4b redesign MIDI test): routing type list + dumpout -> Console. Remove after test.",
+                    "text": "MIDI INPUT: keep this midiin - Live gives the device a MIDI input (midi_inputs) only if the patch has one (Live test 2026-11-17). Output used by the MIDI trigger (Phase 7).",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
@@ -4114,227 +3805,11 @@
             {
                 "patchline": {
                     "source": [
-                        "obj-224",
-                        2
-                    ],
-                    "destination": [
-                        "obj-225",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-225",
-                        1
-                    ],
-                    "destination": [
-                        "obj-226",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-226",
-                        0
-                    ],
-                    "destination": [
-                        "obj-227",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-227",
-                        0
-                    ],
-                    "destination": [
-                        "obj-230",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-225",
-                        2
-                    ],
-                    "destination": [
-                        "obj-230",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-225",
-                        0
-                    ],
-                    "destination": [
-                        "obj-228",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        0
-                    ],
-                    "destination": [
-                        "obj-228",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-228",
-                        0
-                    ],
-                    "destination": [
-                        "obj-229",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-229",
-                        0
-                    ],
-                    "destination": [
-                        "obj-230",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
                         "obj-230",
                         0
                     ],
                     "destination": [
                         "obj-231",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        3
-                    ],
-                    "destination": [
-                        "obj-232",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-232",
-                        1
-                    ],
-                    "destination": [
-                        "obj-233",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-233",
-                        0
-                    ],
-                    "destination": [
-                        "obj-234",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-234",
-                        0
-                    ],
-                    "destination": [
-                        "obj-237",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-232",
-                        2
-                    ],
-                    "destination": [
-                        "obj-237",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-232",
-                        0
-                    ],
-                    "destination": [
-                        "obj-235",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        1
-                    ],
-                    "destination": [
-                        "obj-235",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-235",
-                        0
-                    ],
-                    "destination": [
-                        "obj-236",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-236",
-                        0
-                    ],
-                    "destination": [
-                        "obj-237",
                         0
                     ]
                 }
@@ -4706,54 +4181,6 @@
                         0
                     ],
                     "destination": [
-                        "obj-299",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-299",
-                        0
-                    ],
-                    "destination": [
-                        "obj-296",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-297",
-                        0
-                    ],
-                    "destination": [
-                        "obj-224",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-298",
-                        0
-                    ],
-                    "destination": [
-                        "obj-224",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-295",
-                        0
-                    ],
-                    "destination": [
                         "obj-300",
                         0
                     ]
@@ -4858,66 +4285,6 @@
             {
                 "patchline": {
                     "destination": [
-                        "obj-298",
-                        0
-                    ],
-                    "source": [
-                        "obj-296",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-297",
-                        0
-                    ],
-                    "source": [
-                        "obj-296",
-                        1
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-323",
-                        1
-                    ],
-                    "source": [
-                        "obj-231",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-323",
-                        1
-                    ],
-                    "source": [
-                        "obj-238",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-224",
-                        0
-                    ],
-                    "source": [
-                        "obj-323",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
                         "obj-324",
                         0
                     ],
@@ -4942,71 +4309,83 @@
             {
                 "patchline": {
                     "destination": [
-                        "obj-325",
+                        "obj-333",
+                        0
+                    ],
+                    "source": [
+                        "obj-231",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-333",
+                        0
+                    ],
+                    "source": [
+                        "obj-238",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-230",
+                        0
+                    ],
+                    "source": [
+                        "obj-333",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-237",
+                        0
+                    ],
+                    "source": [
+                        "obj-333",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-334",
+                        0
+                    ],
+                    "source": [
+                        "obj-295",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-333",
+                        0
+                    ],
+                    "source": [
+                        "obj-334",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-333",
                         0
                     ],
                     "source": [
                         "obj-324",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-323",
-                        0
-                    ],
-                    "source": [
-                        "obj-325",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-329",
-                        0
-                    ],
-                    "source": [
-                        "obj-224",
-                        2
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-330",
-                        0
-                    ],
-                    "source": [
-                        "obj-224",
-                        4
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-331",
-                        0
-                    ],
-                    "source": [
-                        "obj-329",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "destination": [
-                        "obj-331",
-                        0
-                    ],
-                    "source": [
-                        "obj-330",
                         0
                     ]
                 }
