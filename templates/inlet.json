@@ -1,0 +1,17 @@
+{
+  "comment": "",
+  "id": "obj-6",
+  "index": 2,
+  "maxclass": "inlet",
+  "numinlets": 0,
+  "numoutlets": 1,
+  "outlettype": [
+    ""
+  ],
+  "patching_rect": [
+    160.0,
+    33.0,
+    25.0,
+    25.0
+  ]
+}
