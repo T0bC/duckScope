@@ -11,8 +11,8 @@
   ],
   "lines": [
     {"patchline": {"source": ["obj-303", 0], "destination": ["obj-304", 0]}},
-    {"patchline": {"source": ["obj-304", 0], "destination": ["obj-52", 0]}},
+    {"patchline": {"source": ["obj-304", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-305", 0], "destination": ["obj-306", 0]}},
-    {"patchline": {"source": ["obj-306", 0], "destination": ["obj-52", 0]}}
+    {"patchline": {"source": ["obj-306", 0], "destination": ["obj-345", 0]}}
   ]
 }
