@@ -23,7 +23,7 @@
  INCREMENTAL DRAWING (Phase 3c fix round 1): the waveform is kept in vertical TILES (TILE px
  wide, each an offscreen MGraphics turned into an Image). Each frame only the tiles touched by
  the pixel columns that gen~ wrote since the last frame are cleared (fresh surface) and redrawn;
- all tiles are then composited onto the screen (alpha 1 left of the playhead, 0.35 ghost right
+ all tiles are then composited onto the screen (alpha 1; ghost = also right of the playhead, undimmed since fix 2
  of it) between the cheap background / grid layer and the cheap playhead / hover / pin layer.
  Everything that changes the picture as a whole (size, Gain, Draw, Ramp, window length,
  buffers, a jump of the write column) invalidates all tiles. If offscreen drawing is not
@@ -81,6 +81,7 @@ var paintDrawSum = 0;       //   draw   = issuing mgraphics commands
 var paintFrames = 0;
 // per-pixel work arrays, reused every frame (re-allocated only when the width changes)
 var arrW = 0, yTops = null, yBots = null, silent = null, keys = null, ys = null;
+var brk = null;             // per pixel break flag (3c fix 2)
 
 // incremental drawing state (see header)
 var TILE = 16;              // tile width in px (waveform offscreen surfaces)
@@ -227,7 +228,7 @@ function drawRange(g, xoff, from, to, lo, alpha) {
     // collect pixel lists per color key
     for (x = (drawMode === 1 ? from : Math.max(lo + 1, from)); x < to; x++) {
         if (silent[x]) continue;
-        if (drawMode === 2 && silent[x - 1]) continue;   // outline needs both ends
+        if (drawMode === 2 && (silent[x - 1] || brk[x])) continue;   // outline needs both ends; break flag (3c fix 2) = no segment into x
         k = keys[x];
         grp = groups[k];
         if (!grp) { grp = groups[k] = []; order.push(k); }
@@ -275,7 +276,7 @@ function drawLine(g, xoff, from, to, lo, alpha) {
         if (!grp) { grp = groups[k] = []; order.push(k); }
         var b = x * 4;
         var px = x - xoff, py;
-        if (x > lo && !silent[x - 1]) { py = ys[b - 1]; }      // connect from previous pixel's last point
+        if (x > lo && !silent[x - 1] && !brk[x]) { py = ys[b - 1]; }   // brk = transport jump before this pixel: no connector      // connect from previous pixel's last point
         else { py = ys[b]; }
         for (j = 0; j < 4; j++) {
             var nx = x - xoff + j / 3, ny = ys[b + j];
@@ -573,11 +574,13 @@ function ensureArrays(w) {
     yBots = new Float32Array(w);
     silent = new Uint8Array(w);
     keys = new Int32Array(w);
+    brk = new Uint8Array(w);          // 1 = break flag (gen~ ch 12) in a buffer column merged into this pixel
     ys = new Float32Array(w * 4);
 }
 
 // Per-frame data shared by computePixels() / drawing (set in paintBody).
 var dMins = null, dMaxs = null, dBL = null, dBM = null, dBH = null;   // peeked channels
+var dBrk = null;                                                     // break flag channel (gen~ ch 12), Line / Outline only
 var dFirsts = null, dLasts = null, dOrds = null;                     // Line mode channels
 var dNeedBands = false, dHaveLine = false;                           // which of them are valid
 var dAmp = 1, dMid = 0, dH = 0;                                      // y scale for this frame
@@ -600,6 +603,9 @@ function computePixels(xa, xb, w) {
                 if (dBH[c] > bh) bh = dBH[c];
             }
         }
+        var bf = 0;
+        if (dBrk) for (var cb = c0; cb < c1 && cb < COLS; cb++) if (dBrk[cb] > 0.5) { bf = 1; break; }
+        brk[x] = bf;
         var isSilent = Math.max(hi, -lo) < SILENCE;   // |min| and |max| both below -80 dBFS
         silent[x] = isSilent ? 1 : 0;
         keys[x] = isSilent ? -1 : pixelKey(bl, bm, bh);
@@ -689,17 +695,17 @@ function renderTile(i, w, h) {
 }
 
 // compositeTiles(w, h, px, ghost): copy the tile Images to the main canvas: columns left of px
-// (current sweep) at alpha 1, columns from px on (previous sweep) at alpha 0.35, or not at all
-// if Ghost is off. Alpha comes from the source color alpha before image_surface_draw (the
+// (current sweep) and, if Ghost is on, also columns from px on (previous sweep), all at alpha 1
+// (the 35 % ghost dimming was removed in 3c fix round 2, user request). Alpha comes from the source color alpha before image_surface_draw (the
 // way Max's own CanvasExtension.js does it).
 function compositeTiles(w, h, px, ghostOn) {
     for (var i = 0; i < tiles.length; i++) {
         var im = tiles[i];
         if (!im) continue;
         var x0 = i * TILE, x1 = Math.min(w, x0 + TILE);
-        var cut = Math.max(x0, Math.min(x1, px));            // fresh part x0..cut, ghost part cut..x1
+        // 3c fix 2: Ghost On = whole tile at alpha 1 (no dimming, no split); Off = only x0..px
+        var cut = ghostOn ? x1 : Math.max(x0, Math.min(x1, px));
         if (cut > x0) blitTile(im, 0, x0, cut - x0, h, 1);
-        if (ghostOn && x1 > cut) blitTile(im, cut - x0, cut, x1 - cut, h, 0.35);
     }
 }
 
@@ -752,7 +758,7 @@ function paintBody() {
     if (useIncr) for (var f2 = 0; f2 < flags.length; f2++) if (flags[f2]) { anyDirty = true; break; }
 
     // remaining channels, only when something has to be (re)computed
-    dMins = mins; dMaxs = maxs; dBL = dBM = dBH = dFirsts = dLasts = dOrds = null;
+    dMins = mins; dMaxs = maxs; dBL = dBM = dBH = dFirsts = dLasts = dOrds = dBrk = null;
     dNeedBands = false; dHaveLine = false;
     if (dataOk && anyDirty) {
         dNeedBands = !(colormaps && colormaps.isConstant(rampIdx));
@@ -761,6 +767,10 @@ function paintBody() {
             dBM = toArray(bufScope.peek(6, 0, COLS));
             dBH = toArray(bufScope.peek(7, 0, COLS));
             if (dBL.length < COLS || dBM.length < COLS || dBH.length < COLS) dNeedBands = false;
+        }
+        if (drawMode !== 1) {                                // 3c fix 2: break flag (gen~ 0-based ch 11 = 1-based 12)
+            dBrk = toArray(bufScope.peek(12, 0, COLS));
+            if (dBrk.length < COLS) dBrk = null;
         }
         if (drawMode === 0) {
             dFirsts = toArray(bufScope.peek(9, 0, COLS));    // first / last mono sample, order flag (ch 9-11)
@@ -855,6 +865,8 @@ function computeAllFull(w, h) {
         if (dBL.length < COLS || dBM.length < COLS || dBH.length < COLS) dNeedBands = false;
     }
     dHaveLine = false;
+    dBrk = null;
+    if (drawMode !== 1) { dBrk = toArray(bufScope.peek(12, 0, COLS)); if (dBrk.length < COLS) dBrk = null; }
     if (drawMode === 0) {
         dFirsts = toArray(bufScope.peek(9, 0, COLS)); dLasts = toArray(bufScope.peek(10, 0, COLS)); dOrds = toArray(bufScope.peek(11, 0, COLS));
         dHaveLine = dFirsts.length >= COLS && dLasts.length >= COLS && dOrds.length >= COLS;
@@ -863,10 +875,10 @@ function computeAllFull(w, h) {
 }
 
 // drawFull(w, px): full-redraw path, the whole waveform straight onto the main canvas:
-// fresh part 0..px at alpha 1, ghost part px..w at alpha 0.35 (if Ghost is on).
+// pixels 0..px (current sweep), plus px..w (previous sweep) if Ghost is on; all at alpha 1.
 function drawFull(w, px) {
-    drawWave(mgraphics, 0, 0, px, 0, 1);
-    if (showGhost) drawWave(mgraphics, 0, px, w, 0, 0.35);
+    drawWave(mgraphics, 0, 0, showGhost ? w : px, 0, 1);
+    // 3c fix 2 (user request): ghost no longer dimmed -> one call, alpha 1, no split at the playhead
 }
 
 // Repaint when the device is resized.
