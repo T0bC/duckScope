@@ -1,13 +1,13 @@
 /*
  ramps.js  --  duckScope color ramps (hue = frequency position); loaded by scope_view.js
-               (Phase 3d: was colormaps.js at the device root; the Signalizer band mix moved
-               to js/color/signalizer.js)
+               (Phase 3d: was colormaps.js at the device root; the band mix moved
+               to js/color/band_mix.js)
 
  WHAT   The ramp tables and the interpolation `ramp(index, t, sc)`. A ramp maps t (0 = bass ...
         1 = highs) to an RGB color. Ramp enum order = the Ramp parameter (live.menu):
-        0 Signalizer, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu, 5 Viridis, 6 Heatmap, 7 Magma,
-        8 Inferno, 9 Mono. Index 0 (Signalizer) is NOT a ramp (it is an additive band mix, see
-        signalizer.js); ramp(0, ...) returns the Mono grey.
+        0 Band Mix, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu, 5 Viridis, 6 Heatmap, 7 Magma,
+        8 Inferno, 9 Mono. Index 0 (Band Mix) is NOT a ramp (it is an additive band mix, see
+        band_mix.js); ramp(0, ...) returns the Mono grey.
  WHY    Separate file because the tables are long, generated (tools/ramps.py) and never change
         with the drawing code.
  COLOR MODEL (docs/PLAN.md 3.7)
@@ -29,10 +29,10 @@
                                sc (0..2, sidechain number, Phase 4) = cyan/magenta/orange.
    isConstant(index)           true if the color does not depend on t (Mono)
 
- PHASES  3 (created as colormaps.js), 3b (8 ramps + Mono), 3c (Signalizer entry), 3d (renamed, split)
+ PHASES  3 (created as colormaps.js), 3b (8 ramps + Mono), 3c (band mix entry, menu "Band Mix" since 2026-11-17), 3d (renamed, split)
 */
 
-var NAMES = ["Signalizer", "Spectral", "RdYlBu", "PuOr", "RdBu", "Viridis", "Heatmap", "Magma", "Inferno", "Mono"];
+var NAMES = ["Band Mix", "Spectral", "RdYlBu", "PuOr", "RdBu", "Viridis", "Heatmap", "Magma", "Inferno", "Mono"];
 
 // 16 hex stops per ramp, copied verbatim from PLAN 3.7 (order = Ramp enum order)
 var HEX = [
@@ -59,7 +59,7 @@ function hexToRgb(hex) {
 var STOPS = HEX.map(function (row) { return row.split(" ").map(hexToRgb); });
 var MONO_RGB = MONO.map(hexToRgb);
 
-// Ramp enum layout: 0 = Signalizer, 1..HEX.length = the tables above, HEX.length + 1 = Mono.
+// Ramp enum layout: 0 = Band Mix, 1..HEX.length = the tables above, HEX.length + 1 = Mono.
 var MONO_INDEX = HEX.length + 1;
 
 // isConstant(index): Mono has one color regardless of t
