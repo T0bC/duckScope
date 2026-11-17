@@ -22,6 +22,11 @@
 // INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)
 // CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope "spectral energy" mode
 //        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.
+// PHASE 4a INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on
+//        input monoS. Names carrying the two-at-sign token (filter states, op* states, pL / pM / pH, mono) are
+//        per-instance (token -> "" for main, "S" for side); the coefficients (srPrev, cw300 ... G3k) are shared and
+//        only computed by the main instance (the lines between the if-main / endif markers). The side instance
+//        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.
 // PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;
 //        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)
 
@@ -31,6 +36,7 @@
 //
 // Coefficients depend only on samplerate: recomputed when it changes (first sample too).
 bq = 0.70710678;
+// @if main
 if (srPrev != samplerate) {
     srPrev = samplerate;
     w300 = 6.283185307 * 300 / samplerate;
@@ -44,6 +50,7 @@ if (srPrev != samplerate) {
     G3k = tan(3.141592654 * 3000 / samplerate);
     G3k = G3k / (1 + G3k);
 }
+// @endif
 
 bandL = 0;
 bandM = 0;
@@ -70,77 +77,77 @@ if (slopeSel == 2) {
 
     // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)
     // LOW = LP300 twice
-    sx = mono;
-    sy = lpb0_300 * sx + lo_a_z1;
-    lo_a_z1 = lpb1_300 * sx - a1_300 * sy + lo_a_z2;
-    lo_a_z2 = lpb0_300 * sx - a2_300 * sy;
+    sx = mono@@;
+    sy = lpb0_300 * sx + lo_a_z1@@;
+    lo_a_z1@@ = lpb1_300 * sx - a1_300 * sy + lo_a_z2@@;
+    lo_a_z2@@ = lpb0_300 * sx - a2_300 * sy;
     sx = sy;
-    sy = lpb0_300 * sx + lo_b_z1;
-    lo_b_z1 = lpb1_300 * sx - a1_300 * sy + lo_b_z2;
-    lo_b_z2 = lpb0_300 * sx - a2_300 * sy;
+    sy = lpb0_300 * sx + lo_b_z1@@;
+    lo_b_z1@@ = lpb1_300 * sx - a1_300 * sy + lo_b_z2@@;
+    lo_b_z2@@ = lpb0_300 * sx - a2_300 * sy;
     bandL = sy;
     // REST = HP300 twice
-    sx = mono;
-    sy = hpb0_300 * sx + hi3_a_z1;
-    hi3_a_z1 = hpb1_300 * sx - a1_300 * sy + hi3_a_z2;
-    hi3_a_z2 = hpb0_300 * sx - a2_300 * sy;
+    sx = mono@@;
+    sy = hpb0_300 * sx + hi3_a_z1@@;
+    hi3_a_z1@@ = hpb1_300 * sx - a1_300 * sy + hi3_a_z2@@;
+    hi3_a_z2@@ = hpb0_300 * sx - a2_300 * sy;
     sx = sy;
-    sy = hpb0_300 * sx + hi3_b_z1;
-    hi3_b_z1 = hpb1_300 * sx - a1_300 * sy + hi3_b_z2;
-    hi3_b_z2 = hpb0_300 * sx - a2_300 * sy;
+    sy = hpb0_300 * sx + hi3_b_z1@@;
+    hi3_b_z1@@ = hpb1_300 * sx - a1_300 * sy + hi3_b_z2@@;
+    hi3_b_z2@@ = hpb0_300 * sx - a2_300 * sy;
     rest = sy;
     // MID = LP3000 twice on REST
     sx = rest;
-    sy = lpb0_3k * sx + md_a_z1;
-    md_a_z1 = lpb1_3k * sx - a1_3k * sy + md_a_z2;
-    md_a_z2 = lpb0_3k * sx - a2_3k * sy;
+    sy = lpb0_3k * sx + md_a_z1@@;
+    md_a_z1@@ = lpb1_3k * sx - a1_3k * sy + md_a_z2@@;
+    md_a_z2@@ = lpb0_3k * sx - a2_3k * sy;
     sx = sy;
-    sy = lpb0_3k * sx + md_b_z1;
-    md_b_z1 = lpb1_3k * sx - a1_3k * sy + md_b_z2;
-    md_b_z2 = lpb0_3k * sx - a2_3k * sy;
+    sy = lpb0_3k * sx + md_b_z1@@;
+    md_b_z1@@ = lpb1_3k * sx - a1_3k * sy + md_b_z2@@;
+    md_b_z2@@ = lpb0_3k * sx - a2_3k * sy;
     bandM = sy;
     // HIGH = HP3000 twice on REST
     sx = rest;
-    sy = hpb0_3k * sx + hg_a_z1;
-    hg_a_z1 = hpb1_3k * sx - a1_3k * sy + hg_a_z2;
-    hg_a_z2 = hpb0_3k * sx - a2_3k * sy;
+    sy = hpb0_3k * sx + hg_a_z1@@;
+    hg_a_z1@@ = hpb1_3k * sx - a1_3k * sy + hg_a_z2@@;
+    hg_a_z2@@ = hpb0_3k * sx - a2_3k * sy;
     sx = sy;
-    sy = hpb0_3k * sx + hg_b_z1;
-    hg_b_z1 = hpb1_3k * sx - a1_3k * sy + hg_b_z2;
-    hg_b_z2 = hpb0_3k * sx - a2_3k * sy;
+    sy = hpb0_3k * sx + hg_b_z1@@;
+    hg_b_z1@@ = hpb1_3k * sx - a1_3k * sy + hg_b_z2@@;
+    hg_b_z2@@ = hpb0_3k * sx - a2_3k * sy;
     bandH = sy;
 } else {
     // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:
     //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series
     //      on each side (LP of LP, HP of HP) = LR2. ----
-    opV = (mono - op300a) * G300;           // 300 Hz, section 1 (shared by low and rest)
-    opLp = opV + op300a;
-    op300a = opLp + opV;
+    opV = (mono@@ - op300a@@) * G300;           // 300 Hz, section 1 (shared by low and rest)
+    opLp = opV + op300a@@;
+    op300a@@ = opLp + opV;
     xLo = opLp;
-    xRs = mono - opLp;
+    xRs = mono@@ - opLp;
     if (slopeSel == 1) {
-        opV = (xLo - op300b) * G300;        // low: second LP section
-        opLp = opV + op300b;
-        op300b = opLp + opV;
+        opV = (xLo - op300b@@) * G300;        // low: second LP section
+        opLp = opV + op300b@@;
+        op300b@@ = opLp + opV;
         xLo = opLp;
-        opV = (xRs - op300c) * G300;        // rest: second HP section
-        opLp = opV + op300c;
-        op300c = opLp + opV;
+        opV = (xRs - op300c@@) * G300;        // rest: second HP section
+        opLp = opV + op300c@@;
+        op300c@@ = opLp + opV;
         xRs = xRs - opLp;
     }
-    opV = (xRs - op3ka) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)
-    opLp = opV + op3ka;
-    op3ka = opLp + opV;
+    opV = (xRs - op3ka@@) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)
+    opLp = opV + op3ka@@;
+    op3ka@@ = opLp + opV;
     xMd = opLp;
     xHg = xRs - opLp;
     if (slopeSel == 1) {
-        opV = (xMd - op3kb) * G3k;          // mid: second LP section
-        opLp = opV + op3kb;
-        op3kb = opLp + opV;
+        opV = (xMd - op3kb@@) * G3k;          // mid: second LP section
+        opLp = opV + op3kb@@;
+        op3kb@@ = opLp + opV;
         xMd = opLp;
-        opV = (xHg - op3kc) * G3k;          // high: second HP section
-        opLp = opV + op3kc;
-        op3kc = opLp + opV;
+        opV = (xHg - op3kc@@) * G3k;          // high: second HP section
+        opLp = opV + op3kc@@;
+        op3kc@@ = opLp + opV;
         xHg = xHg - opLp;
     }
     bandL = xLo;
@@ -153,6 +160,6 @@ if (slopeSel == 2) {
 // sample, so at a column flush it still holds the value of the column's last sample
 // = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).
 pole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));
-pL = bandL * bandL + pole * (pL - bandL * bandL);
-pM = bandM * bandM + pole * (pM - bandM * bandM);
-pH = bandH * bandH + pole * (pH - bandH * bandH);
+pL@@ = bandL * bandL + pole * (pL@@ - bandL * bandL);
+pM@@ = bandM * bandM + pole * (pM@@ - bandM * bandM);
+pH@@ = bandH * bandH + pole * (pH@@ - bandH * bandH);
