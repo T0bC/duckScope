@@ -393,7 +393,8 @@ function setShape(pts) {
 // ---- PRESET MENU + USER LIBRARY (Phase 6 fix 3) ----------------------------------------------------------------
 // Library file: {"version": 1, "slots": [null | flat point list, x8]}, one GLOBAL file for all sets / instances.
 // File API: Max `Dict` (import_json / export_json, documented in C74/help/max/dict_test.js; the JS docs folder has
-// no Dict page). Chosen over `File` because it parses / writes JSON itself and takes a plain path.
+// no Dict page). Chosen because it parses / writes JSON itself and takes a plain path. Reads first check the file
+// with libExists() (Max `File`), because Dict prints "dictwrap: file not found" to the Console even inside try/catch.
 var LIB_SLOTS = 8;
 var LIB_FILE = "duckScope-shapes.json";
 var menuLayout = [];         // one entry per umenu item (same order as appended): {t: label|sep|factory|user|save|clear, n}
@@ -413,6 +414,16 @@ function libPath() {
     return fp.substring(0, k + 1).replace(/^[^\/]*:(?=\/)/, "") + LIB_FILE;
 }
 
+// libExists(path): true when the file can be opened for reading (Max `File`); any exception = missing. Used so a
+// not-yet-created library never reaches Dict.import_json (which logs "file not found" itself, try/catch or not).
+function libExists(path) {
+    try {
+        var f = new File(path, "read"), ok = !!f.isopen;
+        f.close();
+        return ok;
+    } catch (e) { return false; }
+}
+
 // libRead(): the 8 slots (null | flat list) freshly read from the file; [] filled with null on a missing / bad file;
 // null when the library is disabled (no path).
 function libRead() {
@@ -422,6 +433,7 @@ function libRead() {
         return null;
     }
     for (i = 0; i < LIB_SLOTS; i++) slots.push(null);
+    if (!libExists(path)) return slots;   // no file yet = empty library, silently (no Dict call)
     try {
         var d = new Dict();
         d.import_json(path);
