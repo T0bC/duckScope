@@ -51,6 +51,9 @@ gen~ code includes (pack time only; Max never sees the part files):
         the main file; the line `// @instance-decls side` expands that block once more as the
         side instance (declarations must stay in one block at the top of the codebox).
     The main instance expands to exactly the pre-4a text (tokens -> "", markers dropped).
+    Phase 4b-2: a third instance "sc" (suffix "C", scope0 -> sc0) pastes the same parts for the sidechain audio
+    (`// @include gen/bands.genexpr as sc`, `// @instance-decls sc`). Pack fails if two declarations of one
+    codebox end up with the same name (check_instance_names), so a suffix collision cannot slip through.
 """
 
 import json
@@ -82,6 +85,9 @@ INST_DECLS = re.compile(r"^[ \t]*// @instance-decls (\w+)[ \t]*$")   # Phase 4a:
 INSTANCES = {
     "main": {"suffix": "", "words": {}},
     "side": {"suffix": "S", "words": {"scope0": "side0"}},
+    # Phase 4b-2: sidechain audio instance (suffix "C" is unused by any main / side name; checked at pack time by
+    # check_instance_names below). Writes buffer sc0 like main writes scope0.
+    "sc": {"suffix": "C", "words": {"scope0": "sc0"}},
 }
 SUFFIX_TOKEN = "@@"
 
@@ -182,6 +188,22 @@ def expand_genexpr(rel, stack=(), instance="main"):
     return "\n".join(out)
 
 
+DECL_PATTERN = re.compile(r"^\s*(?:History|Param|Buffer|Data|Delay)\s+(\w+)")
+
+
+def check_instance_names(code):
+    """Phase 4b-2: exit if a gen~ declaration (History / Param / Buffer ...) name occurs twice in the expanded
+    codebox text, e.g. because an instance suffix collides with a main name."""
+    seen = set()
+    for line in code.split("\n"):
+        for decl in re.split(r";\s*", line):
+            m = DECL_PATTERN.match(decl)
+            if m:
+                if m.group(1) in seen:
+                    sys.exit(f"gen~ declaration '{m.group(1)}' occurs twice after include expansion (instance suffix collision?)")
+                seen.add(m.group(1))
+
+
 def apply_includes(patch):
     """Replace codebox bodies that start with '// @include X.genexpr' with file X. Returns True if changed."""
     changed = False
@@ -193,6 +215,7 @@ def apply_includes(patch):
         if not m:
             continue
         new_code = m.group(0).rstrip("\n") + "\n" + expand_genexpr(m.group(1))
+        check_instance_names(new_code)
         if new_code != code:
             box["code"] = new_code
             changed = True
