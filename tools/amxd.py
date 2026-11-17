@@ -34,6 +34,23 @@ gen~ code includes (pack time only; Max never sees the part files):
     cycle is an error). genexpr has no includes of its own, so declarations (Param /
     Buffer / History) must stay in the main file; part files contain code only.
     (Phase 3d: before, only the single top-line include existed.)
+
+    Phase 4a: per-instance includes. The same part can be pasted twice for two signal paths
+    (main and side) without hand-duplicating the code:
+        // @include gen/bands.genexpr as side
+    expands the part as instance "side"; a bare include inherits the instance of the file it is in
+    (the top-level file = instance "main"). Inside a part file:
+      * the token  @@  marks a per-instance name suffix: it expands to "" for main and to the
+        instance suffix (side = "S") otherwise, e.g. `lo_a_z1@@` -> lo_a_z1 / lo_a_z1S, `mono@@`
+        -> mono / monoS. Names without the token are SHARED between the instances.
+      * instance word renames (side: scope0 -> side0) apply to whole words, so the column writer
+        can poke another buffer without a second copy of the code.
+      * `// @if main` ... `// @endif` (also `// @if side`): the enclosed lines are kept only for that
+        instance (e.g. the shared meta writes). The marker lines themselves never reach the output.
+      * `// @instance begin` ... `// @instance end` marks a block of declarations (History ...) in
+        the main file; the line `// @instance-decls side` expands that block once more as the
+        side instance (declarations must stay in one block at the top of the codebox).
+    The main instance expands to exactly the pre-4a text (tokens -> "", markers dropped).
 """
 
 import json
@@ -53,7 +70,20 @@ SRC_HEADER = ROOT / "src" / "header.json"
 TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
 
 INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")           # first line of a codebox
-NESTED_INCLUDE = re.compile(r"^[ \t]*// @include (\S+\.genexpr)[ \t]*$")           # a whole line inside a .genexpr
+# a whole line inside a .genexpr; optional "as <instance>" (Phase 4a)
+NESTED_INCLUDE = re.compile(r"^([ \t]*)// @include (\S+\.genexpr)(?:[ \t]+as[ \t]+(\w+))?[ \t]*$")
+IF_LINE = re.compile(r"^[ \t]*// @if (\w+)[ \t]*$")                  # Phase 4a: keep lines only for that instance
+ENDIF_LINE = re.compile(r"^[ \t]*// @endif[ \t]*$")
+INST_BEGIN = re.compile(r"^[ \t]*// @instance begin[ \t]*$")        # Phase 4a: declaration block to clone
+INST_END = re.compile(r"^[ \t]*// @instance end[ \t]*$")
+INST_DECLS = re.compile(r"^[ \t]*// @instance-decls (\w+)[ \t]*$")   # Phase 4a: emit the block as that instance
+
+# Phase 4a instances: token "@@" -> suffix; whole-word renames. "main" must expand to the pre-4a text.
+INSTANCES = {
+    "main": {"suffix": "", "words": {}},
+    "side": {"suffix": "S", "words": {"scope0": "side0"}},
+}
+SUFFIX_TOKEN = "@@"
 
 
 # ================================================================ binary I/O
@@ -91,22 +121,64 @@ def iter_boxes(patcher, prefix=""):
             yield from iter_boxes(box["patcher"], prefix + box["id"] + "::")
 
 
-def expand_genexpr(rel, stack=()):
-    """Return the text of project file `rel` with every '// @include X.genexpr' line replaced
-    (recursively, in place) by the expanded text of X. `stack` = files being expanded (cycle check)."""
+def rename_for(line, instance):
+    """Apply the per-instance renames of INSTANCES[instance] to one line: the token @@ -> suffix and
+    whole-word replacements (Phase 4a)."""
+    if instance not in INSTANCES:
+        sys.exit(f"unknown include instance '{instance}' (known: {', '.join(INSTANCES)})")
+    inst = INSTANCES[instance]
+    line = line.replace(SUFFIX_TOKEN, inst["suffix"])
+    for old, new in inst["words"].items():
+        line = re.sub(r"\b" + re.escape(old) + r"\b", new, line)
+    return line
+
+
+def expand_genexpr(rel, stack=(), instance="main"):
+    """Return the text of project file `rel` as instance `instance` ("main" = unchanged text) with every
+    '// @include X.genexpr [as inst]' line replaced (recursively, in place) by the expanded text of X.
+    `stack` = files being expanded (cycle check). See the module doc for @@, @if, @instance."""
     src = ROOT / rel
     if not src.exists():
         sys.exit(f"include not found: {src}")
     if rel in stack:
         sys.exit("include cycle: " + " -> ".join(stack + (rel,)))
-    out = []
-    for line in src.read_text().split("\n"):
+    lines = src.read_text().split("\n")
+    # pre-scan: the "@instance begin/end" declaration block (raw lines, renamed per use)
+    region, in_region = [], False
+    for line in lines:
+        if INST_BEGIN.match(line):
+            in_region = True
+        elif INST_END.match(line):
+            in_region = False
+        elif in_region:
+            region.append(line)
+    out, active = [], [True]            # active = stack of @if conditions
+    for line in lines:
+        m = IF_LINE.match(line)
+        if m:
+            active.append(active[-1] and m.group(1) == instance)
+            continue
+        if ENDIF_LINE.match(line):
+            if len(active) == 1:
+                sys.exit(f"{rel}: @endif without @if")
+            active.pop()
+            continue
+        if not active[-1] or INST_BEGIN.match(line) or INST_END.match(line):
+            continue
+        m = INST_DECLS.match(line)
+        if m:
+            out.extend(rename_for(r, m.group(1)) for r in region)
+            continue
         m = NESTED_INCLUDE.match(line)
         if m:
-            sub = expand_genexpr(m.group(1), stack + (rel,))
-            out.append(sub[:-1] if sub.endswith("\n") else sub)   # the include line is replaced by the part's lines
+            sub = expand_genexpr(m.group(2), stack + (rel,), m.group(3) or instance)
+            sub = sub[:-1] if sub.endswith("\n") else sub   # the include line is replaced by the part's lines
+            indent = m.group(1)
+            out.append("\n".join((indent + l if (indent and l) else l) for l in sub.split("\n")))
         else:
-            out.append(line)
+            out.append(rename_for(line, instance))
+    if len(active) != 1:
+        sys.exit(f"{rel}: @if without @endif")
     return "\n".join(out)
 
 
