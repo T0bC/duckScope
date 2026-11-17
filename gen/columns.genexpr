@@ -25,7 +25,9 @@
 //        on is neither flushed (stale accumulators) nor counted as a jump.
 // PHASE 4b-2  a third paste `as sc` (names + "C", scope0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr
 //        exactly like the side instance (lastColC parked at -1 while off).
-// PHASE 6  main instance only: ch 7 = min ducker gain in the column, ch 2 = duck trigger flag (dkMinG / dkTrigAcc, fed by gen/ducker.genexpr).
+// PHASE 6  main instance only: ch 7 = min ducker gain in the column (dkMinG, fed by gen/ducker.genexpr). Ch 2 (trigger flag, dkTrigAcc)
+//        was removed in 6d (the scope draws no ticks any more): ch 2 is unused again.
+// PHASE 6d  col now comes from the shifted phaseScope (analysis.genexpr), so it follows the delayed audio; dkK is already delayed-aligned.
 // PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)
 
 // --- 4. accumulate min/max, flush when the column changes -----------------
@@ -43,7 +45,6 @@ if (col != lastCol@@) {
         poke(scope0, accTv@@, lastCol@@, 12);                   // channel 12 = total variation of the column (screen-blend emulation)
         // @if main
         poke(scope0, dkMinG, lastCol, 7);       // Phase 6: channel 7 = minimum applied duck gain in the column (1 = Duck Off)
-        poke(scope0, dkTrigAcc, lastCol, 2);    // Phase 6: channel 2 = 1 if a duck trigger fired in the column
         // @endif
     }
     // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag
@@ -67,7 +68,6 @@ if (col != lastCol@@) {
     // @endif
     // @if main
     dkMinG = dkK;          // Phase 6: restart the duck accumulators with this sample (it belongs to the new column)
-    dkTrigAcc = dkTrig;
     // @endif
     accMin@@ = mono@@;
     accMax@@ = mono@@;
@@ -81,7 +81,6 @@ if (col != lastCol@@) {
 } else {
     // @if main
     dkMinG = min(dkMinG, dkK);          // Phase 6
-    dkTrigAcc = max(dkTrigAcc, dkTrig);
     // @endif
     cnt@@ = cnt@@ + 1;
     if (mono@@ < accMin@@) { tMin@@ = cnt@@; }   // strict: ties keep the earlier time
