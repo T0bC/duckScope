@@ -1,0 +1,13 @@
+{
+  "id": "obj-44",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 0,
+  "patching_rect": [
+    266.0,
+    191.0,
+    32.0,
+    22.0
+  ],
+  "text": "print"
+}
