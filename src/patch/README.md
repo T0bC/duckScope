@@ -40,7 +40,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 
 | Section | Concern |
 |---|---|
-| `audio_io` | `plugin~` / `plugout~`: main input passes straight to the output; sidechain enters here |
+| `audio_io` | `plugin~` / `plugout~`: main input -> gen~ -> ducked output (gen~ out2 / out3 into `plugout~`, Phase 6; equals the input while Duck is Off); sidechain enters here |
 | `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis |
 | `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
 | `buffers` | `buffer~` objects (scope columns, meta) + the load-time messages that bind their names |
@@ -52,6 +52,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `sidechain_source` | sidechain source (Off / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
 | `big_view` | the Big button -> `pcontrol` -> `p bigview` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
+| `ducker` | Phase 6: drawable ducker wiring: Duck button / SC Source tab / Depth dial -> gen~ + views, the Shape preset menu, `midiin -> midiparse -> counter` MIDI trigger, hidden `pattr duckShapePts` (Blob, stores the shape points), the Duck settings page controls (Threshold, Mix, Scope Src). The DSP is `gen/ducker.genexpr`; gen~ out2 / out3 feed `plugout~`. |
 
 ## Subpatchers
 
