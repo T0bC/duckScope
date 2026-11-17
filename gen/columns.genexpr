@@ -1,0 +1,62 @@
+// columns.genexpr  --  duckScope gen~ part: column accumulator + flush (incl. transport-jump break flag)
+//
+// WHAT   While the current column index (col, from the beat position) stays the same, track the
+//        mono min / max / first / last sample and the order of min vs max; when col changes, write the
+//        finished column to buffer scope0 (min, max, band RMS, first, last, order flag, break flag) and
+//        the playhead column / window / playing flag to metaBuf, then reset the accumulators.
+//        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on
+//        the column after the one left, so the scope does not connect across the seam.
+// WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the
+//        part Phase 4 extends with the Side channel and sidechain buffers.
+// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into
+//        gen/analysis.genexpr at the line "// @include gen/columns.genexpr" (Max never sees this file).
+//        Declarations (History accMin ... curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)
+//        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.
+// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr)
+
+// --- 4. accumulate min/max, flush when the column changes -----------------
+if (col != lastCol) {
+    if (lastCol >= 0 && frozen < 0.5) {
+        poke(scope0, accMin, lastCol, 0);   // channel 0 = min
+        poke(scope0, accMax, lastCol, 1);   // channel 1 = max
+        poke(scope0, rmsL, lastCol, 4);     // channel 4 = low band smoothed RMS (column end)
+        poke(scope0, rmsM, lastCol, 5);     // channel 5 = mid band smoothed RMS
+        poke(scope0, rmsH, lastCol, 6);     // channel 6 = high band smoothed RMS
+        poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample
+        poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample
+        poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max
+        poke(scope0, curBreak, lastCol, 11);                // channel 11 = break flag of THIS column (1 = jump before it)
+    }
+    // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag
+    // belongs to the column that starts now; it is written when that column is flushed (the
+    // block above, next time round), because only then are its other channels written too.
+    // Also mark the column right after the one we leave (old data, left behind by the jump):
+    // the join "last new column | old data" would otherwise stay as a stray connector.
+    // (A normal sweep always has such a join at the playhead; the next overwrite replaces the
+    // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.
+    isJump = (lastCol >= 0 && col != ((lastCol + 1) % 2048)) ? 1 : 0;
+    if (isJump > 0 && frozen < 0.5) {
+        poke(scope0, 1, (lastCol + 1) % 2048, 11);
+    }
+    curBreak = isJump;
+    if (frozen < 0.5) {
+        poke(metaBuf, col, 0, 0);           // playhead column
+        poke(metaBuf, win, 1, 0);           // window length in beats
+        poke(metaBuf, playing, 2, 0);       // transport flag
+    }
+    accMin = mono;
+    accMax = mono;
+    accFirst = mono;
+    accLast = mono;
+    cnt = 0;
+    tMin = 0;
+    tMax = 0;
+    lastCol = col;
+} else {
+    cnt = cnt + 1;
+    if (mono < accMin) { tMin = cnt; }   // strict: ties keep the earlier time
+    if (mono > accMax) { tMax = cnt; }
+    accMin = min(accMin, mono);
+    accMax = max(accMax, mono);
+    accLast = mono;
+}
