@@ -16,6 +16,8 @@
         GL blend ONE, ONE_MINUS_SRC_COLOR, so a colour channel c hit by N overlapping segments becomes
         1 - (1 - c)^N (dense noise gets lighter / whiter, a smooth bass sine N ~ 1 stays pure). key() takes the
         overlap N (columns.js: total variation / range of the pixel) and applies it before quantising.
+ PHASE 4b-2: scope_view.js makes TWO instances: `color` (Ramp, track layers) and `colorSC` (SC Ramp, the sidechain layer); a layer picks its
+        instance by its source, so no state in here changed.
  PHASES 3 (keyRgb / pixelKey in scope_view.js), 3d (own module)
 */
 
