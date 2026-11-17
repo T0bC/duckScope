@@ -16,7 +16,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Phases: 3d (created), 4a (Stereo scenarios; the loader-failure check now expects 10 modules = 10 error lines since js/scope/lanes.js).
+Phases: 3d (created), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 4a (Stereo scenarios; the loader-failure check now expects 10 modules = 10 error lines since js/scope/lanes.js).
 """
 
 import json
