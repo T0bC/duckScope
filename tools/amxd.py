@@ -29,7 +29,7 @@ gen~ code includes (pack time only; Max never sees the part files):
     appended below that line on every pack. The .genexpr file is the single source
     of truth; edit it, not the codebox text inside the JSON.
     Inside a .genexpr, a line consisting of
-        // @include gen/bands_lr4.genexpr
+        // @include gen/bands.genexpr
     is replaced by that file's content (textually, in place, recursively; an include
     cycle is an error). genexpr has no includes of its own, so declarations (Param /
     Buffer / History) must stay in the main file; part files contain code only.
