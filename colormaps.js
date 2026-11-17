@@ -2,7 +2,10 @@
  colormaps.js  --  duckScope color ramps (loaded by scope_view.js with require())
 
  COLOR MODEL (docs/PLAN.md 3.7)
-   Two independent channels:
+   Ramp 0 "Signalizer" (Phase 3c, default) is not a ramp but an additive band mix, see
+   signalizer() below (model after Signalizer, GPL-3, Janus Thorborg,
+   github.com/jthorborg/signalizer, re-implemented). Ramps 1..8 work like this -
+   two independent channels:
      hue        = frequency position t (0 = bass ... 1 = highs), see ramp()
      brightness = level of the column (done in scope_view.js, floor 0.5)
    Spectral, RdYlBu, PuOr, RdBu, Viridis, Heatmap are "lightness-banded": every stop has
@@ -15,14 +18,18 @@
    colorbrewer2.org), matplotlib viridis / magma / inferno, Google Turbo.
 
  API
-   NAMES                       ramp names in menu order (index = Ramp parameter value)
+   NAMES                       names in menu order (index = Ramp parameter value):
+                               0 Signalizer, 1 Spectral ... 8 Inferno, 9 Mono
    ramp(index, t, sc)          -> [r, g, b] each 0..1; t clamped to 0..1, 16 stops,
                                linear RGB interpolation. Mono ignores t: main = grey,
                                sc (0..2, sidechain number, Phase 4) = cyan/magenta/orange.
-   isConstant(index)           true if the ramp does not depend on t (Mono)
+                               index 0 (Signalizer) has no t: returns the Mono grey.
+   isConstant(index)           true if the color does not depend on t (Mono)
+   signalizer(L, M, H, out)    Signalizer band mix: fills out[0..2] (0..1, brightest channel
+                               = 1) from the low/mid/high band RMS; returns false if too quiet
 */
 
-var NAMES = ["Spectral", "RdYlBu", "PuOr", "RdBu", "Viridis", "Heatmap", "Magma", "Inferno", "Mono"];
+var NAMES = ["Signalizer", "Spectral", "RdYlBu", "PuOr", "RdBu", "Viridis", "Heatmap", "Magma", "Inferno", "Mono"];
 
 // 16 hex stops per ramp, copied verbatim from PLAN 3.7 (order = Ramp enum order)
 var HEX = [
@@ -49,23 +56,52 @@ function hexToRgb(hex) {
 var STOPS = HEX.map(function (row) { return row.split(" ").map(hexToRgb); });
 var MONO_RGB = MONO.map(hexToRgb);
 
-// isConstant(index): Mono (the last entry) has one color regardless of t
+// Ramp enum layout: 0 = Signalizer, 1..HEX.length = the tables above, HEX.length + 1 = Mono.
+var MONO_INDEX = HEX.length + 1;
+
+// isConstant(index): Mono has one color regardless of t
 function isConstant(index) {
-    return index >= HEX.length;
+    return index >= MONO_INDEX;
 }
 
 // ramp(index, t, sc): color for position t on ramp number index (see header)
 function ramp(index, t, sc) {
-    if (index >= HEX.length) return MONO_RGB[(sc === undefined || sc === null) ? 0 : Math.max(0, Math.min(2, sc | 0)) + 1];
-    var s = STOPS[Math.max(0, index | 0)];
-    if (!s) s = STOPS[0];
+    if (index >= MONO_INDEX || index < 1) return MONO_RGB[(index >= MONO_INDEX && sc !== undefined && sc !== null) ? Math.max(0, Math.min(2, sc | 0)) + 1 : 0];
+    var s = STOPS[index - 1];
     t = Math.max(0, Math.min(1, t)) * (s.length - 1);
     var i = Math.min(s.length - 2, Math.floor(t));
     var f = t - i, a = s[i], b = s[i + 1];
     return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f];
 }
 
+// Signalizer band colors (low / mid / high) = pure RGB primaries, taken from the user's
+// Signalizer preset "beats" (Spectral energy mode; stored there as ARGB 0xFFFF0000 /
+// 0xFF00FF00 / 0xFF0000FF). Preset also verified: colour smoothing 10 ms (colSmoothMs default
+// in gen~) and colour blend 100 % (= pure spectral colour, no static-colour mix, so none here).
+// Pure blue on #141414 has low contrast (~2.2:1); accepted, it matches the reference.
+var SIG_LOW = hexToRgb("#ff0000");
+var SIG_MID = hexToRgb("#00ff00");
+var SIG_HIGH = hexToRgb("#0000ff");
+var SIG_EPS = 1e-10;        // total energy below this (about -100 dB) -> no color, caller uses Mono
+
+// signalizer(L, M, H, out): Signalizer-style spectral-energy color. L, M, H = band RMS
+// (gen~ ch 5-7, LR4 split at 300 / 3000 Hz, ~10 ms power envelope). Energy E = RMS^2 per
+// band, rgb = sum(E_i * col_i), then divided by max(r, g, b) so the strongest channel is
+// always 1 -> the color depends on the band BALANCE only, never on the level (Signalizer
+// normalises the same way). Low only -> red, high only -> blue, low + high -> magenta,
+// all three equal -> white. Writes the color into out (reused array, no allocation); false if silent.
+function signalizer(L, M, H, out) {
+    var eL = L * L, eM = M * M, eH = H * H;
+    var r = eL * SIG_LOW[0] + eM * SIG_MID[0] + eH * SIG_HIGH[0];
+    var g = eL * SIG_LOW[1] + eM * SIG_MID[1] + eH * SIG_HIGH[1];
+    var b = eL * SIG_LOW[2] + eM * SIG_MID[2] + eH * SIG_HIGH[2];
+    var m = Math.max(r, g, b);
+    if (!(m > SIG_EPS)) return false;
+    out[0] = r / m; out[1] = g / m; out[2] = b / m;
+    return true;
+}
+
 // export for require(); harmless if this file is ever loaded another way
 if (typeof module !== "undefined") {
-    module.exports = { NAMES: NAMES, ramp: ramp, isConstant: isConstant };
+    module.exports = { NAMES: NAMES, ramp: ramp, isConstant: isConstant, signalizer: signalizer };
 }
