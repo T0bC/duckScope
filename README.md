@@ -45,7 +45,7 @@ python3 tools/run_tests.py         # regression test, must report 0 diffs
 python3 tools/amxd.py check        # split + merge + pack of the device must be byte-identical
 ```
 
-- The patch source is split by concern: `src/patch/sections/NN_<name>.json` hold the boxes and patchlines (one per line), `sections.json` says which box belongs to which section, `order.json` keeps the original box and line order. A new box goes into a section file and into `sections.json`. Details: header of `tools/amxd.py`.
+- The patch source is split by concern (start with `src/patch/README.md`): `src/patch/sections/NN_<name>.json` hold the boxes and patchlines (one per line), `sections.json` says which box belongs to which section, `order.json` keeps the original box and line order. A new box goes into a section file and into `sections.json`. Details: header of `tools/amxd.py`.
 - `python3 tools/patch.py show <id|varname>`, `find <text>`, `wires <id>`, `section [name]`, `next-id` query the patch source without opening whole files.
 - `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
 - `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json` and runs the sidechain menu test (`test/sc_routing_test.js`, mock Live API). Use `--update` only for intended visual changes.
