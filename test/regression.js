@@ -33,6 +33,8 @@ var ENTRY = "scope_view.js";
 var RESULTS = {};
 var LOADER = {};         // distinct "modules loaded via ..." Console lines seen (not part of the golden)
 var cur = null;          // current scenario record
+var patcher = { filepath: "/Users/tester/Music/Test Project/duckScope.amxd" };   // Phase 6 fix 3: global `this.patcher` of the loaded entry file; library -> /Users/tester/Music/duckScope-shapes.json
+var LIBP = "/Users/tester/Music/duckScope-shapes.json";
 
 // begin(kind): fresh buffers + a freshly loaded entry file, buffers bound, size 420x169
 function begin(kind) {
@@ -503,7 +505,7 @@ run("sc_console_full", function () {
 
 // ---- Phase 6: duck shape overlay + editing -------------------------------------------------
 // bindShape(): shapebuf message; sv(): record a few shape-buffer samples (device view) for the golden
-function bindShape() { shapebuf("shape"); }
+function bindShape() { shapebuf("shape"); TEST.out.length = 0; }   // menu build output is tested in duck_menu_* only
 function sv() {
     var d = TEST.store.shape.d[0], o = [];
     [0, 1, 100, 300, 512, 614, 800, 1023].forEach(function (i) { o.push(Math.round(d[i] * 1e4) / 1e4); });
@@ -584,7 +586,7 @@ run("duck_snap", function () {
 // presets / shape messages: device vs Big instance
 run("duck_presets_device", function () {
     duckBegin(0, 0, 0); duck(1); sv();
-    for (var i = 0; i < 4; i++) { preset(i); sv(); frame(); }
+    for (var i = 0; i < 8; i++) { preset(i); sv(); frame(); }
     shape(0, 1, 0, 0.5, 0.2, 0.3, 1, 0.5, 0);  sv(); frame();       // external shape: render, no emit
     shape(0, 1, 0); sv();                                           // malformed: fewer than 2 points
     shape(0, 1, 0, NaN, 1, 0); shape(0, 1, 0, 1, 1); sv();
@@ -606,6 +608,66 @@ run("duck_shapebuf_default", function () {
 run("duck_missing_data", function () {
     begin("kick"); bind(); duck(1); frames(2, 100); onidle(50, 50); frame();   // no side / sc / shape buffer; shapebuf not bound
     preset(1); TEST.out.push("--- end");
+});
+
+// Phase 6 fix 3: preset menu + user library (mocked Dict / file system in TEST.fs; menu messages in TEST.out)
+// menuBegin(): fresh device instance with an empty fake file system; the bind-time menu output is kept (not cleared)
+function menuBegin(fs) {
+    TEST.fs = fs || {}; TEST.failWrite = false;
+    begin("kick"); bind4(); shapebuf("shape");
+}
+function marker(t) { TEST.out.push("--- " + t); }
+run("duck_menu_build", function () {
+    menuBegin();                                        // empty library: 8 factory + 8 disabled user + 8 save items
+    marker("rebuild"); shapemenu("rebuild");
+});
+run("duck_menu_factory", function () {
+    menuBegin(); TEST.out.length = 0;
+    for (var i = 1; i <= 8; i++) { shapemenu(i); sv(); }   // item 0 = label, 1..8 = factory presets
+    shapemenu(0); shapemenu(99); shapemenu("x"); marker("label / unknown ignored");
+    preset(3); preset(99); marker("old preset msg");
+});
+run("duck_menu_user", function () {
+    menuBegin(); TEST.out.length = 0;
+    preset(3);                                          // Two-Stage as the shape to save
+    shapemenu(19 + 2); marker("saved to User 3 (item 21)");   // layout: 0 label, 1-8 factory, 9 sep, 10-17 user, 18 sep, 19-26 save
+    marker("file: " + TEST.fs[LIBP]);
+    preset(6); TEST.out.push("--- gate loaded, now load User 3");
+    shapemenu(10 + 2); sv(); marker("loaded User 3");
+    shapemenu(10 + 4); marker("empty User 5 ignored");
+    shapemenu(28); marker("clear User 3 (first clear item, 28)");
+    marker("file: " + TEST.fs[LIBP]);
+    TEST.failWrite = true; shapemenu(19); marker("save failure");
+});
+run("duck_menu_foreign_save", function () {
+    // another instance saved into User 2 meanwhile: loading re-reads the file
+    menuBegin();
+    TEST.fs[LIBP] = JSON.stringify({ version: 1, slots: [null, [0, 1, 0, 0.5, 0.2, 0.3, 1, 0, 0], null, null, null, null, null, null] });
+    TEST.out.length = 0;
+    shapemenu(11); sv(); marker("loaded User 2 saved by another instance");
+    TEST.fs[LIBP] = "not json"; shapemenu("rebuild"); marker("corrupt file = empty library");
+});
+run("duck_menu_big", function () {
+    box = { varname: "bigScopeView" };
+    begin("kick"); bind4(); bindShape();
+    box = undefined; TEST.out.length = 0;
+    shapemenu("rebuild"); shapemenu(1); shapemenu(20); shapebuf("shape");
+    TEST.out.push("--- end (no output expected)");
+});
+run("duck_menu_disabled", function () {
+    var keep = patcher; patcher = undefined;
+    try { begin("kick"); bind4(); shapebuf("shape"); shapemenu("rebuild"); shapemenu(1); sv(); }
+    finally { patcher = keep; }
+});
+run("duck_menu_path_forms", function () {
+    var keep = patcher.filepath, outp = [];
+    ["Macintosh HD:/Users/anna/Music/Live/Set/dev.amxd", "/Users/bob/Library/Application Support/x/duckScope.amxd", "/Volumes/Data/Devices/duckScope.amxd", "duckScope.amxd"].forEach(function (f) {
+        patcher.filepath = f; TEST.fs = {};
+        begin("kick"); bind4(); shapebuf("shape"); TEST.out.length = 0; shapemenu(19);
+        outp.push(f + " => " + Object.keys(TEST.fs).join(","));
+    });
+    patcher.filepath = keep;
+    TEST.out.length = 0; outp.forEach(function (l) { TEST.out.push(l); });
 });
 
 // output: one JSON document between markers (jsc prints everything to stdout)
