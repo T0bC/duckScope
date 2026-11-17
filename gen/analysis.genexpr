@@ -4,6 +4,12 @@
 // column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
 // screen-like additive blending (js/color/pixel_color.js, Band Mix only).
 //
+// Phase 4a (Stereo modes): a second, Side instance of the band split + column writer. tools/amxd.py pastes the SAME
+// part files again with `// @include <file> as side` (per-instance names carry a two-at-sign token in the parts:
+// "" for main, "S" for side; see the amxd.py header). The declarations of the per-instance History states are
+// cloned from the block marked `@instance begin / end` below by one `@instance-decls side` line, so there is
+// no hand-copied filter code. The Side instance runs only while Param sideOn = 1 (section 6 at the end).
+//
 // Phase 3d: split into parts. tools/amxd.py pack pastes the lines "// @include <file>" textually
 // (recursively, in order) before the code goes into the gen~ codebox:
 //   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes
@@ -20,7 +26,7 @@
 //   every beat always lands in the same column -> it appears at the same x.
 //
 // INPUTS  (gen~ inlets; inlet 1 also accepts messages)
-//   in1, in2  main audio left / right (from plugin~)
+//   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2 (Phase 4a)
 //   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
@@ -32,6 +38,8 @@
 //   bandSlope    crossover slope of the colour band split in dB/oct: 6, 12 (default) or 24
 //                (24 = LR4, the Phase 3c behaviour; 12 = LR2 as in the Signalizer source). To test
 //                another slope: send "bandSlope 6" to gen~ inlet 1, or change the default below + pack.
+//   sideOn       Phase 4a: 0 = Stereo mode Mid (Side analysis idle, no CPU), 1 = Side / M+S Overlay / M/S Stacked
+//                (sent from the Stereo menu); the Side analysis then writes buffer side0
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
@@ -49,6 +57,8 @@
 //            12 = total variation of the column = sum of |mono[n] - mono[n-1]| over its samples
 //            (incl. the step from the previous column's last sample into its first one). TV / (max - min)
 //            = how often the waveform sweeps over the column's range (overlap N for the screen-blend emulation)
+//   side0    Phase 4a: same layout as scope0 (2048 frames x 13 ch), analysis of Side = (L - R) / 2; written only
+//            while sideOn = 1, at the same column (shared column clock lastCol, shared meta). ch 2, 3, 7 stay 0.
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
@@ -60,33 +70,39 @@ Param offsetBeats(0);
 Param colSmoothMs(10);
 Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)
 Param freezeOnStop(0);
+Param sideOn(0);           // Phase 4a: 1 = analyse + write the Side channel (Stereo != Mid)
 Param playing(0);
 Param tempo(120);
 Param beatPos(0);
 
 Buffer scope0;
+Buffer side0;          // Phase 4a: Side = (L - R) / 2, same layout as scope0
 Buffer metaBuf;
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
 History pos(0);        // position in beats, including offset
-History lastCol(-1);   // column we were accumulating into
-History curBreak(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
-History accMin(0);     // lowest mono sample in the current column
-History accMax(0);     // highest mono sample in the current column
-History accFirst(0);   // first mono sample of the current column   (Phase 3b)
-History accLast(0);    // most recent mono sample of the current column
-History accTv(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)
-History prevMono(0);   // mono sample of the previous sample frame (for accTv)
-History cnt(0);        // sample counter inside the current column
-History tMin(0);       // counter value at which accMin was last lowered
-History tMax(0);       // counter value at which accMax was last raised
+// @instance begin
+History lastCol@@(-1);   // column we were accumulating into
+History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
+History accMin@@(0);     // lowest mono sample in the current column
+History accMax@@(0);     // highest mono sample in the current column
+History accFirst@@(0);   // first mono sample of the current column   (Phase 3b)
+History accLast@@(0);    // most recent mono sample of the current column
+History accTv@@(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)
+History prevMono@@(0);   // mono sample of the previous sample frame (for accTv)
+History cnt@@(0);        // sample counter inside the current column
+History tMin@@(0);       // counter value at which accMin was last lowered
+History tMax@@(0);       // counter value at which accMax was last raised
+// @instance end
 // Phase 3c band split state. Each biquad (transposed direct form II) has 2 state values.
 // Names: <filter>_<stage>_z<1|2>; filters: lo = LP300, hi3 = HP300, md = LP3000, hg = HP3000.
-History lo_a_z1(0);  History lo_a_z2(0);  History lo_b_z1(0);  History lo_b_z2(0);
-History hi3_a_z1(0); History hi3_a_z2(0); History hi3_b_z1(0); History hi3_b_z2(0);
-History md_a_z1(0);  History md_a_z2(0);  History md_b_z1(0);  History md_b_z2(0);
-History hg_a_z1(0);  History hg_a_z2(0);  History hg_b_z1(0);  History hg_b_z2(0);
+// @instance begin
+History lo_a_z1@@(0);  History lo_a_z2@@(0);  History lo_b_z1@@(0);  History lo_b_z2@@(0);
+History hi3_a_z1@@(0); History hi3_a_z2@@(0); History hi3_b_z1@@(0); History hi3_b_z2@@(0);
+History md_a_z1@@(0);  History md_a_z2@@(0);  History md_b_z1@@(0);  History md_b_z2@@(0);
+History hg_a_z1@@(0);  History hg_a_z2@@(0);  History hg_b_z1@@(0);  History hg_b_z2@@(0);
+// @instance end
 History srPrev(0);     // samplerate the coefficients below were computed for
 History cw300(1);      // cos(w0) of the 300 Hz crossover
 History al300(0);      // alpha = sin(w0) / (2 Q) of the 300 Hz crossover
@@ -95,16 +111,22 @@ History al3k(0);
 // 6 / 12 dB/oct split (bands.genexpr): 1st-order TPT one-pole states. op300a = 300 Hz section 1
 // (shared by low and rest), op300b = 2nd LP section of low, op300c = 2nd HP section of rest;
 // op3ka / op3kb / op3kc = the same at 3000 Hz (mid / high). G300 / G3k = one-pole gains.
-History op300a(0); History op300b(0); History op300c(0);
-History op3ka(0);  History op3kb(0);  History op3kc(0);
+// @instance begin
+History op300a@@(0); History op300b@@(0); History op300c@@(0);
+History op3ka@@(0);  History op3kb@@(0);  History op3kc@@(0);
+// @instance end
 History G300(0);
 History G3k(0);
-History pL(0);         // smoothed band POWER (one-pole of b^2): low / mid / high
-History pM(0);
-History pH(0);
-History rmsL(0);       // sqrt(power) of the previous sample = value written at column end
-History rmsM(0);
-History rmsH(0);
+// @instance begin
+History pL@@(0);         // smoothed band POWER (one-pole of b^2): low / mid / high
+History pM@@(0);
+History pH@@(0);
+History rmsL@@(0);       // sqrt(power) of the previous sample = value written at column end
+History rmsM@@(0);
+History rmsH@@(0);
+// @instance end
+// Phase 4a: the Side instance's per-instance states (same lines as above, names + "S"), generated by amxd.py
+// @instance-decls side
 
 ramp = in3;
 mono = (in1 + in2) * 0.5;
@@ -160,5 +182,25 @@ if (change(tempo) != 0) {
 rmsL = sqrt(pL);
 rmsM = sqrt(pM);
 rmsH = sqrt(pH);
+
+// --- 6. Side channel (Phase 4a) ---------------------------------------------
+// Side = (L - R) / 2 gets its own band split, power envelopes and column accumulator = the very same
+// part files as the main path, pasted a second time `as side` (per-instance names get the suffix "S",
+// the buffer scope0 becomes side0, the meta writes stay with the main instance). Runs ONLY while
+// sideOn = 1 (Stereo != Mid), so Mid mode spends no CPU on it. The column clock (col, lastCol, win,
+// frozen) is shared. While off, lastColS is parked at -1: the first column after switching on is then not
+// flushed (its accumulators are stale) and not taken for a jump. Order as in the main path:
+// band split, column accumulate / flush (uses the band RMS of the previous sample), then the RMS update.
+if (sideOn < 0.5) {
+    lastColS = -1;
+}
+if (sideOn > 0.5) {
+    monoS = (in1 - in2) * 0.5;
+    // @include gen/bands.genexpr as side
+    // @include gen/columns.genexpr as side
+    rmsLS = sqrt(pLS);
+    rmsMS = sqrt(pMS);
+    rmsHS = sqrt(pHS);
+}
 
 out1 = col;
