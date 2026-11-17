@@ -34,6 +34,10 @@ var TEST = {
 };
 
 var autowatch = 0;
+var outlets = 0;
+// outlet(n, ...): Max outlet; recorded as "n:arg arg ..." in TEST.out (Phase 6: shapeedit messages)
+TEST.out = [];
+function outlet() { TEST.out.push(Array.prototype.join.call(arguments, " ")); }
 Date.now = function () { return 1000000; };   // constant: paint timings are all 0.00, runs are deterministic
 
 // post(...): Max Console line; recorded (trailing newline removed).
@@ -60,7 +64,7 @@ function makeCtx(w, h) {
         init: function () {}, redraw: function () {},
         text_measure: function (s) { return [String(s).length * 5, 10]; } };
     ["set_source_rgba", "set_line_width", "set_line_cap", "set_line_join", "move_to", "line_to", "stroke", "fill",
-     "rectangle", "select_font_face", "set_font_size", "show_text"].forEach(function (name) {
+     "rectangle", "arc", "select_font_face", "set_font_size", "show_text"].forEach(function (name) {
         ctx[name] = function () {
             var a = [name];
             for (var i = 0; i < arguments.length; i++) a.push(r6(arguments[i]));
@@ -134,7 +138,7 @@ function resolve(n) {
     }
     if (mode === "bare") {
         if (!isRootBare) return null;
-        var dirs = ["", "js/scope/", "js/color/"];
+        var dirs = ["", "js/scope/", "js/color/", "js/shape/"];
         for (var i = 0; i < dirs.length; i++) if (fileExists(root + dirs[i] + n)) return root + dirs[i] + n;
         return null;
     }
