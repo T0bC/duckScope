@@ -17,14 +17,17 @@
 //   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)
 //   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
 //                so the last picture stays on screen (0 = sweep keeps free-running)
+//   colSmoothMs  time constant (ms) of the band power envelope, default 10 (Phase 3c)
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
 //   scope0   2048 frames x 12 ch. 0-based channels: 0 = min, 1 = max (mono sum),
-//            4 = low band peak, 5 = mid band peak, 6 = high band peak (Phase 3, for the
-//            scope's frequency colors; peak = max |band| of the mono signal in the column),
+//            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the
+//            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the
+//            Linkwitz-Riley 300 Hz / 3 kHz split of the mono signal, sampled at the END of
+//            the column; before 3c these channels held band peaks),
 //            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag
 //            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope
 //            draw ONE continuous line first -> (min,max in time order) -> last
@@ -36,6 +39,7 @@
 
 Param windowIdx(1);
 Param offsetBeats(0);
+Param colSmoothMs(10);
 Param freezeOnStop(0);
 Param playing(0);
 Param tempo(120);
@@ -50,35 +54,118 @@ History pos(0);        // position in beats, including offset
 History lastCol(-1);   // column we were accumulating into
 History accMin(0);     // lowest mono sample in the current column
 History accMax(0);     // highest mono sample in the current column
-History accL(0);       // largest |low band| in the current column   (Phase 3)
-History accM(0);       // largest |mid band| in the current column
-History accH(0);       // largest |high band| in the current column
 History accFirst(0);   // first mono sample of the current column   (Phase 3b)
 History accLast(0);    // most recent mono sample of the current column
 History cnt(0);        // sample counter inside the current column
 History tMin(0);       // counter value at which accMin was last lowered
 History tMax(0);       // counter value at which accMax was last raised
-History lp1(0);        // one-pole low-pass states: 2 cascaded at 200 Hz -> low band
-History lp2(0);
-History hp1(0);        // 2 cascaded at 2500 Hz -> everything below 2.5 kHz, high = mono - that
-History hp2(0);
+// Phase 3c band split state. Each biquad (transposed direct form II) has 2 state values.
+// Names: <filter>_<stage>_z<1|2>; filters: lo = LP300, hi3 = HP300, md = LP3000, hg = HP3000.
+History lo_a_z1(0);  History lo_a_z2(0);  History lo_b_z1(0);  History lo_b_z2(0);
+History hi3_a_z1(0); History hi3_a_z2(0); History hi3_b_z1(0); History hi3_b_z2(0);
+History md_a_z1(0);  History md_a_z2(0);  History md_b_z1(0);  History md_b_z2(0);
+History hg_a_z1(0);  History hg_a_z2(0);  History hg_b_z1(0);  History hg_b_z2(0);
+History srPrev(0);     // samplerate the coefficients below were computed for
+History cw300(1);      // cos(w0) of the 300 Hz crossover
+History al300(0);      // alpha = sin(w0) / (2 Q) of the 300 Hz crossover
+History cw3k(1);       // same for 3000 Hz
+History al3k(0);
+History pL(0);         // smoothed band POWER (one-pole of b^2): low / mid / high
+History pM(0);
+History pH(0);
+History rmsL(0);       // sqrt(power) of the previous sample = value written at column end
+History rmsM(0);
+History rmsH(0);
 
 ramp = in3;
 mono = (in1 + in2) * 0.5;
 
-// --- 0. band split (Phase 3) -----------------------------------------------
-// Crude crossover used only for coloring: low = 2x one-pole LP at 200 Hz,
-// high = mono - 2x one-pole LP at 2500 Hz, mid = mono - low - high.
-// One-pole: y += a * (x - y), a = 1 - exp(-2 pi f / samplerate).
-aLo = 1 - exp(-6.283185307 * 200 / samplerate);
-aHi = 1 - exp(-6.283185307 * 2500 / samplerate);
-lp1 = lp1 + aLo * (mono - lp1);
-lp2 = lp2 + aLo * (lp1 - lp2);
-hp1 = hp1 + aHi * (mono - hp1);
-hp2 = hp2 + aHi * (hp1 - hp2);
-bandL = lp2;
-bandH = mono - hp2;
-bandM = mono - bandL - bandH;
+// --- 0. band split (Phase 3c) ----------------------------------------------
+// Signalizer-style colour analysis (the model is re-implemented, not copied, from
+// Signalizer's oscilloscope "spectral energy" mode, GPL-3, Janus Thorborg,
+// github.com/jthorborg/signalizer): 3-band Linkwitz-Riley LR4 split of the mono sum at
+// 300 Hz and 3000 Hz. LR4 = two cascaded 2nd-order Butterworth biquads (RBJ cookbook,
+// bq = 0.7071). low = LP300; rest = HP300; mid = LP3000(rest); high = HP3000(rest).
+// genexpr functions cannot own History state, so each biquad is written out inline.
+//
+// Coefficients depend only on samplerate: cos/sin are recomputed when it changes (first sample too).
+bq = 0.70710678;
+if (srPrev != samplerate) {
+    srPrev = samplerate;
+    w300 = 6.283185307 * 300 / samplerate;
+    w3k = 6.283185307 * 3000 / samplerate;
+    cw300 = cos(w300);
+    al300 = sin(w300) / (2 * bq);
+    cw3k = cos(w3k);
+    al3k = sin(w3k) / (2 * bq);
+}
+// 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)
+n300 = 1 / (1 + al300);
+a1_300 = -2 * cw300 * n300;
+a2_300 = (1 - al300) * n300;
+lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos
+lpb1_300 = (1 - cw300) * n300;
+hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)
+hpb1_300 = -(1 + cw300) * n300;
+// 3000 Hz
+n3k = 1 / (1 + al3k);
+a1_3k = -2 * cw3k * n3k;
+a2_3k = (1 - al3k) * n3k;
+lpb0_3k = (1 - cw3k) * 0.5 * n3k;
+lpb1_3k = (1 - cw3k) * n3k;
+hpb0_3k = (1 + cw3k) * 0.5 * n3k;
+hpb1_3k = -(1 + cw3k) * n3k;
+
+// Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)
+// LOW = LP300 twice
+sx = mono;
+sy = lpb0_300 * sx + lo_a_z1;
+lo_a_z1 = lpb1_300 * sx - a1_300 * sy + lo_a_z2;
+lo_a_z2 = lpb0_300 * sx - a2_300 * sy;
+sx = sy;
+sy = lpb0_300 * sx + lo_b_z1;
+lo_b_z1 = lpb1_300 * sx - a1_300 * sy + lo_b_z2;
+lo_b_z2 = lpb0_300 * sx - a2_300 * sy;
+bandL = sy;
+// REST = HP300 twice
+sx = mono;
+sy = hpb0_300 * sx + hi3_a_z1;
+hi3_a_z1 = hpb1_300 * sx - a1_300 * sy + hi3_a_z2;
+hi3_a_z2 = hpb0_300 * sx - a2_300 * sy;
+sx = sy;
+sy = hpb0_300 * sx + hi3_b_z1;
+hi3_b_z1 = hpb1_300 * sx - a1_300 * sy + hi3_b_z2;
+hi3_b_z2 = hpb0_300 * sx - a2_300 * sy;
+rest = sy;
+// MID = LP3000 twice on REST
+sx = rest;
+sy = lpb0_3k * sx + md_a_z1;
+md_a_z1 = lpb1_3k * sx - a1_3k * sy + md_a_z2;
+md_a_z2 = lpb0_3k * sx - a2_3k * sy;
+sx = sy;
+sy = lpb0_3k * sx + md_b_z1;
+md_b_z1 = lpb1_3k * sx - a1_3k * sy + md_b_z2;
+md_b_z2 = lpb0_3k * sx - a2_3k * sy;
+bandM = sy;
+// HIGH = HP3000 twice on REST
+sx = rest;
+sy = hpb0_3k * sx + hg_a_z1;
+hg_a_z1 = hpb1_3k * sx - a1_3k * sy + hg_a_z2;
+hg_a_z2 = hpb0_3k * sx - a2_3k * sy;
+sx = sy;
+sy = hpb0_3k * sx + hg_b_z1;
+hg_b_z1 = hpb1_3k * sx - a1_3k * sy + hg_b_z2;
+hg_b_z2 = hpb0_3k * sx - a2_3k * sy;
+bandH = sy;
+
+// Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).
+// colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the
+// sample, so at a column flush it still holds the value of the column's last sample
+// = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).
+pole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));
+pL = bandL * bandL + pole * (pL - bandL * bandL);
+pM = bandM * bandM + pole * (pM - bandM * bandM);
+pH = bandH * bandH + pole * (pH - bandH * bandH);
 
 // --- 1. beat counter ------------------------------------------------------
 // The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.
@@ -128,9 +215,9 @@ if (col != lastCol) {
     if (lastCol >= 0 && frozen < 0.5) {
         poke(scope0, accMin, lastCol, 0);   // channel 0 = min
         poke(scope0, accMax, lastCol, 1);   // channel 1 = max
-        poke(scope0, accL, lastCol, 4);     // channel 4 = low band peak
-        poke(scope0, accM, lastCol, 5);     // channel 5 = mid band peak
-        poke(scope0, accH, lastCol, 6);     // channel 6 = high band peak
+        poke(scope0, rmsL, lastCol, 4);     // channel 4 = low band smoothed RMS (column end)
+        poke(scope0, rmsM, lastCol, 5);     // channel 5 = mid band smoothed RMS
+        poke(scope0, rmsH, lastCol, 6);     // channel 6 = high band smoothed RMS
         poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample
         poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample
         poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max
@@ -142,9 +229,6 @@ if (col != lastCol) {
     }
     accMin = mono;
     accMax = mono;
-    accL = abs(bandL);
-    accM = abs(bandM);
-    accH = abs(bandH);
     accFirst = mono;
     accLast = mono;
     cnt = 0;
@@ -158,9 +242,11 @@ if (col != lastCol) {
     accMin = min(accMin, mono);
     accMax = max(accMax, mono);
     accLast = mono;
-    accL = max(accL, abs(bandL));
-    accM = max(accM, abs(bandM));
-    accH = max(accH, abs(bandH));
 }
+
+// --- 5. remember this sample's band RMS (read at the next column flush) -----
+rmsL = sqrt(pL);
+rmsM = sqrt(pM);
+rmsH = sqrt(pH);
 
 out1 = col;
