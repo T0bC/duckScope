@@ -1309,6 +1309,792 @@
   "strokes": 11647,
   "surfaces": 0
  },
+ "duck_gestures": {
+  "blits": 120,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "89fbf980",
+    "n": 786
+   },
+   {
+    "h": "d7a27bf0",
+    "n": 786
+   },
+   {
+    "h": "e7298634",
+    "n": 792
+   },
+   {
+    "h": "1196bc38",
+    "n": 801
+   },
+   {
+    "h": "21ebdca8",
+    "n": 806
+   },
+   {
+    "h": "1d25a478",
+    "n": 806
+   },
+   {
+    "h": "32e5c963",
+    "n": 801
+   },
+   {
+    "h": "32e5c963",
+    "n": 801
+   },
+   {
+    "h": "58bffcb0",
+    "n": 793
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 -0.48 0.598 0.7633 0 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.598 0.7633 0 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.598 0.7633 0 0.6 1 0 0.6875 0.4083 0 1 1 0",
+   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.3125 0.1716 0 0.598 0.7633 0 0.6 1 0 0.6875 0.4083 0 1 1 0",
+   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.3125 0.1716 0 0.6 1 0 0.6875 0.4083 0 1 1 0"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 407,
+  "surfaces": 12
+ },
+ "duck_handle_priority": {
+  "blits": 36,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "286e2038",
+    "n": 789
+   },
+   {
+    "h": "db028f74",
+    "n": 789
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 0 0.5 0.2 0 0.52 0.52 0 1 1 0",
+   "--- point",
+   "0 shapeedit 0 0 -1 0.5 0.2 0 0.52 0.52 0 1 1 0",
+   "--- handle"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 191,
+  "surfaces": 12
+ },
+ "duck_handles": {
+  "blits": 84,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "00b1d76a",
+    "n": 780
+   },
+   {
+    "h": "63260264",
+    "n": 780
+   },
+   {
+    "h": "d3e5018c",
+    "n": 780
+   },
+   {
+    "h": "d2735d74",
+    "n": 780
+   },
+   {
+    "h": "65e1d684",
+    "n": 780
+   },
+   {
+    "h": "ff394394",
+    "n": 783
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 0.3983 0.6 1 0 1 1 0",
+   "--- bent",
+   "0 shapeedit 0 0 0 0.6 1 0 1 1 0",
+   "--- straightened",
+   "0 shapeedit 0 0 0 0.6 1 0 0.6875 1 0 1 1 0",
+   "--- flat"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "shapeVals": [
+   [
+    0,
+    0.0054,
+    0.4461,
+    0.8923,
+    0.9974,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0,
+    0.0428,
+    0.2884,
+    0.7298,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.0016,
+    0.1629,
+    0.4888,
+    0.8341,
+    1,
+    1,
+    1
+   ]
+  ],
+  "strokes": 293,
+  "surfaces": 12
+ },
+ "duck_missing_data": {
+  "blits": 8,
+  "colors": 25,
+  "frames": [
+   {
+    "h": "bab85963",
+    "n": 752
+   },
+   {
+    "h": "f0047418",
+    "n": 754
+   },
+   {
+    "h": "02bf0138",
+    "n": 760
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 0 0.25 0 0 0.26 1 0 1 1 0",
+   "--- end"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 100) OK"
+  ],
+  "strokes": 107,
+  "surfaces": 4
+ },
+ "duck_overlay_mid": {
+  "blits": 196,
+  "colors": 111,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "c544d284",
+    "n": 191
+   },
+   {
+    "h": "635d380c",
+    "n": 196
+   },
+   {
+    "h": "f9e1f88c",
+    "n": 788
+   },
+   {
+    "h": "5b04b828",
+    "n": 792
+   },
+   {
+    "h": "e415fa03",
+    "n": 795
+   },
+   {
+    "h": "6809efaf",
+    "n": 800
+   },
+   {
+    "h": "6809efaf",
+    "n": 800
+   },
+   {
+    "h": "6809efaf",
+    "n": 800
+   },
+   {
+    "h": "fd4ca9d8",
+    "n": 421
+   },
+   {
+    "h": "dc6889dc",
+    "n": 420
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 530,
+  "surfaces": 29
+ },
+ "duck_overlay_sc_above": {
+  "blits": 201,
+  "colors": 117,
+  "frames": [
+   {
+    "h": "57380464",
+    "n": 239
+   },
+   {
+    "h": "dc42e27d",
+    "n": 231
+   },
+   {
+    "h": "8a192fb8",
+    "n": 236
+   },
+   {
+    "h": "2bec9da4",
+    "n": 828
+   },
+   {
+    "h": "fe62a7b8",
+    "n": 832
+   },
+   {
+    "h": "4079fb44",
+    "n": 835
+   },
+   {
+    "h": "7a8144e0",
+    "n": 840
+   },
+   {
+    "h": "7a8144e0",
+    "n": 840
+   },
+   {
+    "h": "7a8144e0",
+    "n": 840
+   },
+   {
+    "h": "8f65238c",
+    "n": 463
+   },
+   {
+    "h": "accebef0",
+    "n": 465
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 664,
+  "surfaces": 34
+ },
+ "duck_overlay_sc_ontop": {
+  "blits": 201,
+  "colors": 117,
+  "frames": [
+   {
+    "h": "4ad1f2cb",
+    "n": 199
+   },
+   {
+    "h": "5cd336dc",
+    "n": 191
+   },
+   {
+    "h": "50e8720c",
+    "n": 196
+   },
+   {
+    "h": "9437ac54",
+    "n": 788
+   },
+   {
+    "h": "f3ee119c",
+    "n": 792
+   },
+   {
+    "h": "560ac4b3",
+    "n": 795
+   },
+   {
+    "h": "95b66688",
+    "n": 800
+   },
+   {
+    "h": "95b66688",
+    "n": 800
+   },
+   {
+    "h": "95b66688",
+    "n": 800
+   },
+   {
+    "h": "959991f4",
+    "n": 427
+   },
+   {
+    "h": "0989dd08",
+    "n": 429
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 622,
+  "surfaces": 34
+ },
+ "duck_overlay_stacked": {
+  "blits": 200,
+  "colors": 182,
+  "frames": [
+   {
+    "h": "54773d64",
+    "n": 239
+   },
+   {
+    "h": "a04d4bbc",
+    "n": 231
+   },
+   {
+    "h": "2430ab2b",
+    "n": 236
+   },
+   {
+    "h": "8fbf056c",
+    "n": 828
+   },
+   {
+    "h": "cc1cdec4",
+    "n": 832
+   },
+   {
+    "h": "e4d1d900",
+    "n": 835
+   },
+   {
+    "h": "61191d77",
+    "n": 840
+   },
+   {
+    "h": "61191d77",
+    "n": 840
+   },
+   {
+    "h": "61191d77",
+    "n": 840
+   },
+   {
+    "h": "d451a7e8",
+    "n": 467
+   },
+   {
+    "h": "e961728c",
+    "n": 466
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 875,
+  "surfaces": 33
+ },
+ "duck_overlay_stacked_sc_above": {
+  "blits": 201,
+  "colors": 188,
+  "frames": [
+   {
+    "h": "50b91da4",
+    "n": 289
+   },
+   {
+    "h": "23c3aeec",
+    "n": 281
+   },
+   {
+    "h": "5cf7fe94",
+    "n": 286
+   },
+   {
+    "h": "bea325fc",
+    "n": 878
+   },
+   {
+    "h": "974b135c",
+    "n": 882
+   },
+   {
+    "h": "b273a0d0",
+    "n": 885
+   },
+   {
+    "h": "8ef84553",
+    "n": 890
+   },
+   {
+    "h": "8ef84553",
+    "n": 890
+   },
+   {
+    "h": "8ef84553",
+    "n": 890
+   },
+   {
+    "h": "1c7ab5c0",
+    "n": 517
+   },
+   {
+    "h": "5c99b300",
+    "n": 519
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 1011,
+  "surfaces": 34
+ },
+ "duck_pin_disabled": {
+  "blits": 60,
+  "colors": 75,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "62b71c58",
+    "n": 424
+   },
+   {
+    "h": "dd349888",
+    "n": 404
+   },
+   {
+    "h": "1986867c",
+    "n": 786
+   },
+   {
+    "h": "8ab9e278",
+    "n": 404
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 -0.48 0.125 0.5266 0 0.6 1 0 1 1 0"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 239,
+  "surfaces": 12
+ },
+ "duck_presets_big": {
+  "blits": 36,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "665e7f70",
+    "n": 775
+   },
+   {
+    "h": "150c9b5c",
+    "n": 789
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 1 0 0.375 0.5858 0 0.5 0.2 0 1 1 0"
+  ],
+  "posts": [
+   "duckScope[big]: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope[big]: VERIFY JS buffer peek/poke OK",
+   "duckScope[big]: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "shapeVals": [
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+   ]
+  ],
+  "strokes": 191,
+  "surfaces": 12
+ },
+ "duck_presets_device": {
+  "blits": 84,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "c71e51a7",
+    "n": 772
+   },
+   {
+    "h": "24ec9b44",
+    "n": 775
+   },
+   {
+    "h": "32e89290",
+    "n": 772
+   },
+   {
+    "h": "2a1b79bc",
+    "n": 775
+   },
+   {
+    "h": "4a1ffd1c",
+    "n": 775
+   },
+   {
+    "h": "6e2131d4",
+    "n": 770
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 -0.48 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 0 0.25 0 0 0.26 1 0 1 1 0",
+   "0 shapeedit 0 0.4 -0.34 0.5 1 0 1 1 0",
+   "0 shapeedit 0 1 0 0.5 1 0 0.51 0 0 1 0 0",
+   "--- end"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "shapeVals": [
+   [
+    0,
+    0.0032,
+    0.2924,
+    0.7289,
+    0.9697,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.0032,
+    0.2924,
+    0.7289,
+    0.9697,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    1,
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    0.4,
+    0.4019,
+    0.5766,
+    0.8542,
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    1,
+    1,
+    1,
+    1,
+    0.9511,
+    0,
+    0,
+    0
+   ],
+   [
+    1,
+    0.9984,
+    0.8436,
+    0.5308,
+    0.2,
+    0.2262,
+    0.3259,
+    0.5
+   ],
+   [
+    1,
+    0.9984,
+    0.8436,
+    0.5308,
+    0.2,
+    0.2262,
+    0.3259,
+    0.5
+   ],
+   [
+    1,
+    0.9984,
+    0.8436,
+    0.5308,
+    0.2,
+    0.2262,
+    0.3259,
+    0.5
+   ],
+   [
+    1,
+    0.999,
+    0.9022,
+    0.7067,
+    0.4995,
+    0.3998,
+    0.218,
+    0
+   ]
+  ],
+  "strokes": 297,
+  "surfaces": 12
+ },
+ "duck_shapebuf_default": {
+  "blits": 12,
+  "colors": 69,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "shapeVals": [
+   [
+    0,
+    0.0032,
+    0.2924,
+    0.7289,
+    0.9697,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.001,
+    0.0978,
+    0.2933,
+    0.5005,
+    0.6002,
+    0.782,
+    1
+   ]
+  ],
+  "strokes": 134,
+  "surfaces": 12
+ },
+ "duck_snap": {
+  "blits": 24,
+  "colors": 72,
+  "frames": [
+   {
+    "h": "2a415474",
+    "n": 199
+   },
+   {
+    "h": "659a7fbf",
+    "n": 788
+   }
+  ],
+  "out": [
+   "0 shapeedit 0 0 -0.48 0.25 0.8225 0 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 -0.48 0.25 0.8225 0 0.381 0.8225 0 0.6 1 0 1 1 0"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 162,
+  "surfaces": 12
+ },
  "fixtures_noise_m0": {
   "blits": 374,
   "colors": 230,
