@@ -52,6 +52,7 @@ History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
 History pos(0);        // position in beats, including offset
 History lastCol(-1);   // column we were accumulating into
+History curBreak(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
 History accMin(0);     // lowest mono sample in the current column
 History accMax(0);     // highest mono sample in the current column
 History accFirst(0);   // first mono sample of the current column   (Phase 3b)
@@ -221,7 +222,20 @@ if (col != lastCol) {
         poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample
         poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample
         poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max
+        poke(scope0, curBreak, lastCol, 11);                // channel 11 = break flag of THIS column (1 = jump before it)
     }
+    // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag
+    // belongs to the column that starts now; it is written when that column is flushed (the
+    // block above, next time round), because only then are its other channels written too.
+    // Also mark the column right after the one we leave (old data, left behind by the jump):
+    // the join "last new column | old data" would otherwise stay as a stray connector.
+    // (A normal sweep always has such a join at the playhead; the next overwrite replaces the
+    // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.
+    isJump = (lastCol >= 0 && col != ((lastCol + 1) % 2048)) ? 1 : 0;
+    if (isJump > 0 && frozen < 0.5) {
+        poke(scope0, 1, (lastCol + 1) % 2048, 11);
+    }
+    curBreak = isJump;
     if (frozen < 0.5) {
         poke(metaBuf, col, 0, 0);           // playhead column
         poke(metaBuf, win, 1, 0);           // window length in beats
