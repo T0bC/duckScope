@@ -1,0 +1,96 @@
+// ducker.genexpr  --  duckScope gen~ part: drawable ducker (Phase 6)
+//
+// WHAT   Applies a user-drawn gain shape (buffer duckShape, 1024 points, 0..1, 1 = no ducking) to the main audio:
+//          g   = 1 - depth * (1 - shape(pos))      (duckOn = 0 -> g = 1)
+//          out = dry * (1 - duckMix) + dry * g * duckMix   = dry * (1 + duckMix * (g - 1)), per channel
+//        Where the shape is read ("pos", 0..1 across the shape = one scope Window) depends on Param srcMode:
+//          0 Beat  pos = phase, the scope's own beat phase -> the gain at a scope position is exactly the drawn
+//                  curve at that position (WYSIWYG with the scope, offset included).
+//          1 Audio pos = tpos: restarted at 0 by every trigger of the sidechain detector (in4 / in5), then runs one
+//                  Window long at the current tempo (tempo / (60 * samplerate * win) per sample), clamped at 1.
+//          2 MIDI  same as Audio, the trigger is a MIDI note-on (Param midiTrig = counter, every change = one note-on).
+//        After a triggered shape ends (tpos = 1) the gain holds the shape's end value; before the very first trigger
+//        tpos = 1 as well. The gain g is smoothed by a 3 ms one-pole (no clicks on steps; was 1 ms
+//        until the Phase 6 Live test 2026-11-17: audible clicks at the window wrap 100 % -> 0 %, user chose a fixed 3 ms, no dial).
+// AUDIO DETECTOR (srcMode 1)  SC mono = (in4 + in5) / 2; ONSET trigger (Phase 6 fix 2: onset trigger): fast envelope
+//        (instant attack, 100 ms release) and slow envelope (10 ms attack, 100 ms release); trigger when fast > dbtoa(threshDb)
+//        AND fast > slow * 2 (+6 dB sudden rise) AND armed AND >= 50 ms since the last trigger; re-armed when fast < slow * 1.41
+//        (rise over). WHY: the old 10 ms release let a long bass kick fall ~17 dB between wave peaks, re-armed in the tail and
+//        re-triggered on the next peak (shape restarted mid-tail). Now a decaying tail never rises -> no re-trigger, while the
+//        next kick jumps up from the tail level and fires.
+// SHAPE LOOKUP  peek() (no interpolation, index in samples, out of range = 0) with a hand-written linear
+//        interpolation: index = pos * 1023 (point 0 at pos 0, point 1023 at pos 1), so the JS side writes
+//        shape(x) at x = i / 1023. Chosen over sample() because the index convention is then explicit and testable.
+// DUCK OFF  while duckOn = 0 and the smoothed gain has settled at 1 the outputs are the input samples themselves
+//        (k = 1 exactly) -> the main analysis is bit-identical to the pre-Phase-6 device.
+// OUTPUTS  dkL / dkR (-> out2 / out3 -> plugout~). scL / scR = the stereo pair the scope analysis sees
+//        (Param scopePost = 1: the ducked signal, 0: the dry input). dkK = applied gain of this sample
+//        (per channel factor incl. mix), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns these
+//        into scope0 ch 7 (min dkK in the column) and ch 2 (trigger flag).
+// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it into gen/analysis.genexpr at the line
+//        "// @include gen/ducker.genexpr", AFTER the beat clock (phase, win) and BEFORE mono is computed.
+//        Declarations (Param duckOn ... midiTrig, Buffer duckShape, History dk*) live in analysis.genexpr.
+// PHASE 6  new file; fix 2: onset trigger (fast/slow envelope). Main path only (no side / sc instance); zero latency.
+
+// --- 6a. trigger detection ---------------------------------------------------
+dkTrig = 0;
+dkMidiChg = (change(midiTrig) != 0) ? 1 : 0;       // called every sample so change() tracks the counter
+if (srcMode > 0.5 && srcMode < 1.5) {
+    // audio: rectified sidechain mono sum and the two envelopes (constants: see header)
+    dkRect = abs((in4 + in5) * 0.5);
+    dkEnv = max(dkRect, dkEnv * exp(-1 / (0.100 * samplerate)));          // fast: instant attack, 100 ms release
+    if (dkRect > dkSlow) {
+        dkSlow = dkSlow + (1 - exp(-1 / (0.010 * samplerate))) * (dkRect - dkSlow);   // slow: 10 ms attack
+    } else {
+        dkSlow = dkSlow * exp(-1 / (0.100 * samplerate));                 // slow: 100 ms release
+    }
+    dkSince = min(dkSince + 1, 1000000000);
+    if (dkArmed < 0.5) {
+        // re-arm when the rise is over: fast envelope within 3 dB (x 1.41) of the slow one
+        if (dkEnv < dkSlow * 1.41) {
+            dkArmed = 1;
+        }
+    } else if (dkEnv > dbtoa(threshDb) && dkEnv > dkSlow * 2 && dkSince >= 0.050 * samplerate) {
+        // onset: above threshold, +6 dB rise, 50 ms hold-off since the last trigger
+        dkTrig = 1;
+        dkArmed = 0;
+        dkSince = 0;
+    }
+} else {
+    dkEnv = 0;
+    dkSlow = 0;         // detector idle: start clean when Audio is selected again
+    dkArmed = 1;
+    dkSince = 1000000000;
+}
+if (srcMode > 1.5 && dkMidiChg > 0.5) {
+    dkTrig = 1;         // MIDI note-on
+}
+
+// --- 6b. triggered shape position (srcMode 1 / 2) ---------------------------
+if (dkTrig > 0.5) {
+    dkTpos = 0;
+} else {
+    dkTpos = min(dkTpos + tempo / (60 * samplerate * win), 1);
+}
+dkPos = (srcMode < 0.5) ? phase : dkTpos;
+
+// --- 6c. read the shape (linear interpolation) ------------------------------
+dkIdx = clamp(dkPos, 0, 1) * 1023;
+dkI0 = floor(dkIdx);
+dkFr = dkIdx - dkI0;
+dkI1 = min(dkI0 + 1, 1023);
+dkShape = clamp(peek(duckShape, dkI0, 0) * (1 - dkFr) + peek(duckShape, dkI1, 0) * dkFr, 0, 1);
+
+// --- 6d. gain, 3 ms smoothing, mix, bypass ----------------------------------
+dkGt = (duckOn > 0.5) ? (1 - clamp(depth, 0, 1) * (1 - dkShape)) : 1;
+dkGs = dkGs + (1 - exp(-1 / (0.003 * samplerate))) * (dkGt - dkGs);
+dkK = 1 + clamp(duckMix, 0, 1) * (dkGs - 1);
+if (duckOn < 0.5 && dkGs > 0.99999) {
+    dkK = 1;            // settled Off: the exact dry samples
+}
+dkL = in1 * dkK;
+dkR = in2 * dkK;
+
+// --- 6e. what the scope analysis sees (Param scopePost) ---------------------
+scL = (scopePost > 0.5) ? dkL : in1;
+scR = (scopePost > 0.5) ? dkR : in2;
