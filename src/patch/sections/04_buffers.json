@@ -18,9 +18,9 @@
   "lines": [
     {"patchline": {"source": ["obj-32", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-33", 0], "destination": ["obj-11", 0]}},
-    {"patchline": {"source": ["obj-34", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-219", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-311", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-34", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-350", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-351", 0], "destination": ["obj-345", 0]}}
   ]
