@@ -2,7 +2,7 @@
 //
 // Phase 3d: split into parts. tools/amxd.py pack pastes the lines "// @include <file>" textually
 // (recursively, in order) before the code goes into the gen~ codebox:
-//   gen/bands_lr4.genexpr   section 0: LR4 3-band split + band power envelopes
+//   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes
 //   gen/columns.genexpr     section 4: column accumulator + flush (min / max / bands / first / last / order / break flag)
 // Declarations (Param / Buffer / History) stay HERE at the top (one block, as gen wants them); the parts
 // contain code only. Dependencies are listed in each part's header.
@@ -25,6 +25,9 @@
 //   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
 //                so the last picture stays on screen (0 = sweep keeps free-running)
 //   colSmoothMs  time constant (ms) of the band power envelope, default 10 (Phase 3c)
+//   bandSlope    crossover slope of the colour band split in dB/oct: 6, 12 (default) or 24
+//                (24 = LR4, the Phase 3c behaviour; 12 = LR2 as in the Signalizer source). To test
+//                another slope: send "bandSlope 6" to gen~ inlet 1, or change the default below + pack.
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
@@ -33,7 +36,7 @@
 //   scope0   2048 frames x 12 ch. 0-based channels: 0 = min, 1 = max (mono sum),
 //            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the
 //            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the
-//            Linkwitz-Riley 300 Hz / 3 kHz split of the mono signal, sampled at the END of
+//            300 Hz / 3 kHz crossover split (slope = bandSlope) of the mono signal, sampled at the END of
 //            the column; before 3c these channels held band peaks),
 //            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag
 //            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope
@@ -47,6 +50,7 @@
 Param windowIdx(1);
 Param offsetBeats(0);
 Param colSmoothMs(10);
+Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)
 Param freezeOnStop(0);
 Param playing(0);
 Param tempo(120);
@@ -78,6 +82,13 @@ History cw300(1);      // cos(w0) of the 300 Hz crossover
 History al300(0);      // alpha = sin(w0) / (2 Q) of the 300 Hz crossover
 History cw3k(1);       // same for 3000 Hz
 History al3k(0);
+// 6 / 12 dB/oct split (bands.genexpr): 1st-order TPT one-pole states. op300a = 300 Hz section 1
+// (shared by low and rest), op300b = 2nd LP section of low, op300c = 2nd HP section of rest;
+// op3ka / op3kb / op3kc = the same at 3000 Hz (mid / high). G300 / G3k = one-pole gains.
+History op300a(0); History op300b(0); History op300c(0);
+History op3ka(0);  History op3kb(0);  History op3kc(0);
+History G300(0);
+History G3k(0);
 History pL(0);         // smoothed band POWER (one-pole of b^2): low / mid / high
 History pM(0);
 History pH(0);
@@ -88,7 +99,7 @@ History rmsH(0);
 ramp = in3;
 mono = (in1 + in2) * 0.5;
 
-// @include gen/bands_lr4.genexpr
+// @include gen/bands.genexpr
 
 // --- 1. beat counter ------------------------------------------------------
 // The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.
