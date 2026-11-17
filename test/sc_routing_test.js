@@ -34,13 +34,14 @@ var writes = [];          // [id, prop, identifier] of every accepted set
 var rejected = 0;         // set calls in a form the mock does not accept
 var ACCEPT_FORM = "json"; // the mock Live accepts only JSON-string dicts (exercises the fallback)
 var observerCount = 0;
+var OWN_ID = 103;         // this_device canonical_parent = track "Bass" (in the set)
 
 // LiveAPI mock: new LiveAPI(path) or new LiveAPI(callback, path); get / set / property.
 function LiveAPI(a, b) {
     var path = typeof a === "function" ? b : a;
     if (typeof a === "function") observerCount++;
     this.path = path;
-    this.id = path === "this_device" ? 26 : parseInt(String(path).replace("id ", ""), 10);
+    this.id = path === "this_device" ? 26 : path === "this_device canonical_parent" ? OWN_ID : parseInt(String(path).replace("id ", ""), 10);
 }
 var TRACK_NAMES = { 101: "Aviate", 102: "Kick", 103: "Bass", 104: "4-Audio", 201: "Ambience Medium" };
 LiveAPI.prototype.get = function (prop) {
@@ -108,8 +109,8 @@ check(outs[0].length === 0 && writes.length === 0, "nothing before bang");
 // 2. live.thisdevice -> audio SC list in From, selection No Input
 bang();
 var m = lastMenu(0);
-check(m.items.join("|") === "Aviate|Kick|Bass|4-Audio|A-Ambience Medium|Main|No Input", "audio types in From (Ext. In hidden)");
-check(m.sel === 6, "No Input selected");
+check(m.items.join("|") === "Aviate|Kick|4-Audio|A-Ambience Medium|Main|No Input", "audio types in From (Ext. In + own track Bass hidden)");
+check(m.sel === 5, "No Input selected");
 check(observerCount === 8, "8 observers (4 props x 2 Device I/O), got " + observerCount);
 
 // 3. pick Kick -> written to the SIDECHAIN input (id 29) only; Tap gets Pre FX / Post FX / Post Mixer
@@ -126,12 +127,12 @@ check(writes[1][0] === 29 && writes[1][1] === "routing_channel" && writes[1][2] 
 // 5. MIDI -> MIDI list (the live.routing bug: it showed <none>)
 source(2);
 m = lastMenu(0);
-check(m.items.join("|") === "Kick|Bass|No Input" && m.sel === 2, "MIDI types in From (hardware hidden)");
+check(m.items.join("|") === "Kick|No Input" && m.sel === 1, "MIDI types in From (hardware + own track hidden)");
 type(0);
 check(writes[2][0] === 30 && writes[2][2] === 24, "MIDI Kick -> id 30");
 var rejBefore = rejected;
 type(1);
-check(writes[3][0] === 30 && writes[3][2] === 25, "MIDI Bass -> id 30");
+check(writes[3][0] === 30 && writes[3][2] === 26, "MIDI No Input -> id 30");
 check(rejected === rejBefore, "known form used first (no rejected attempts)");
 
 // 6. back to Audio keeps the audio choice
@@ -147,5 +148,28 @@ check(writes.length === n, "out-of-range pick ignored");
 // 8. never touched main input / output
 for (var w = 0; w < writes.length; w++) check(writes[w][0] === 29 || writes[w][0] === 30, "write only to 29 / 30");
 check(posts.join("").indexOf("could not") < 0 && posts.join("").indexOf("failed") < 0, "no error posts");
+
+// 9. own track current (old saved set): routing unchanged, no selection, one log line
+source(1);
+IO[29].type = { display_name: "Bass", identifier: 35 };
+posts.length = 0; var nw = writes.length;
+bang(); bang();
+check(writes.length === nw && IO[29].type.identifier === 35, "own-track routing not changed");
+check(lastMenu(0).sel === -1, "no selection when own track is current");
+var ownLines = posts.join("").split("own track selected as sidechain - choose another track").length - 1;
+check(ownLines === 1, "own-track-current logged once, got " + ownLines);
+IO[29].type = { display_name: "No Input", identifier: 18 };
+
+// 10. duplicate name: another track also called Bass -> entry kept, one log line, ids decide
+TRACK_NAMES[104] = "Bass";
+posts.length = 0; bang(); bang();
+check(lastMenu(0).items.indexOf("Bass") >= 0, "duplicate-name own track kept");
+check(posts.join("").split("could not be hidden").length - 1 === 1, "duplicate name logged once");
+TRACK_NAMES[104] = "4-Audio";
+
+// 11. renamed own track: hidden by id under the new name
+TRACK_NAMES[103] = "Bass 2"; AUDIO_TYPES[3][0] = "Bass 2";
+IO[29].types = mkList(AUDIO_TYPES); onLiveChange();
+check(lastMenu(0).items.indexOf("Bass 2") < 0, "renamed own track still hidden");
 
 print("SC ROUTING TEST OK (" + writes.length + " writes, " + outs[0].length + " From msgs, " + outs[1].length + " Tap msgs)");
