@@ -1,0 +1,10 @@
+{
+  "boxes": [
+    {"box": {"id": "obj-50", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [560, 260, 420, 20.0], "text": "SCOPE VIEW: v8ui draws buffer columns, redrawn ~30 fps by qmetro", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-51", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [560, 290, 70, 22.0], "text": "qmetro 33", "outlettype": ["bang"]}},
+    {"box": {"filename": "scope_view.js", "id": "obj-52", "maxclass": "v8ui", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "parameter_enable": 0, "patching_rect": [560.0, 330.0, 210.0, 84.0], "presentation": 1, "presentation_rect": [0.0, 0.0, 420.0, 169.0], "textfile": {"filename": "scope_view.js", "flags": 0, "embed": 0, "autowatch": 1}, "varname": "scopeView"}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-51", 0], "destination": ["obj-52", 0]}}
+  ]
+}
