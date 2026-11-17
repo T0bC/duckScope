@@ -1,0 +1,19 @@
+{
+  "fontname": "Arial",
+  "fontsize": 12.0,
+  "id": "obj-6",
+  "maxclass": "newobj",
+  "numinlets": 2,
+  "numoutlets": 1,
+  "outlettype": [
+    "float"
+  ],
+  "patching_rect": [
+    136.0,
+    62.0,
+    95.0,
+    22.0
+  ],
+  "style": "",
+  "text": "peakamp~ 100"
+}
