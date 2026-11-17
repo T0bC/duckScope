@@ -21,7 +21,7 @@
           js/scope/grid.js         dB + beat / ms grid
           js/scope/hover.js        hover readout, peak tick, pinned line
           js/scope/lanes.js        (4a) lane geometry + layer plan of the Stereo modes
-          js/scope/duck_overlay.js (6) shape line, applied gain, trigger ticks, gain readout
+          js/scope/duck_overlay.js (6) shape line, applied gain, gain readout
           js/shape/shape_model.js  (6) pure duck-shape model (points, eval, render, edit helpers, presets)
  INCREMENTAL DRAWING (3c): per frame only the tiles touched by newly written columns are redrawn offscreen,
         then all tiles are composited between the cheap grid layer and the cheap playhead / pin / hover layer.
@@ -79,7 +79,7 @@
  Outlet 0 (outlets = 1): `shapeedit x0 y0 c0 ...` on mouse-up after an edit (add / move / curve / delete) and after a
         preset. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
         During a drag the device view re-renders the buffer live, the Big view redraws locally until mouse-up.
- Buffer channels used by the overlay (1-based peek): 8 = minimum applied duck gain per column (0..1), 3 = trigger flag.
+ Buffer channels used by the overlay (1-based peek): 8 = minimum applied duck gain per column (0..1).
 
  Mouse (v8ui/jsui event handlers; args x, y, but, cmd, shift, capslock, option, ctrl): onidle/onidleout = hover
  readout, onclick = pin / unpin reference line, ondrag = readout keeps following while the button is held
@@ -719,15 +719,15 @@ function colorOf(layer) {
     return layer.src === mLanes.SRC_SC ? colorSC : color;
 }
 
-// drawDuck(w, h, applied, trig): the shape overlay over the track area; applied / trig = peeked channels 8 / 3 or null.
-function drawDuck(w, h, applied, trig) {
+// drawDuck(w, h, applied): the shape overlay over the track area; applied = peeked channel 8 or null.
+function drawDuck(w, h, applied) {
     var a = trackArea(h), hot = -1, hotH = -1;
     if (drag) { if (drag.mode === "point") hot = drag.idx; else if (drag.mode === "bend") hotH = drag.idx; }
     else if (hover) {
         hot = mShape.hitPoint(duckPts, hover.x, hover.y - a.top, w, a.h, 8);
         if (hot < 0) hotH = mShape.hitHandle(duckPts, hover.x, hover.y - a.top, w, a.h, 7);
     }
-    duckDraw.draw(mgraphics, { w: w, top: a.top, h: a.h, pts: duckPts, applied: applied, trig: trig, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
+    duckDraw.draw(mgraphics, { w: w, top: a.top, h: a.h, pts: duckPts, applied: applied, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -904,12 +904,11 @@ function paintBody() {
 
     // duck shape overlay (Phase 6): after the waveform, never cached in tiles
     if (duckOn) {
-        var dApplied = null, dTrig = null;
+        var dApplied = null;
         try {
             dApplied = toArray(bufScope.peek(8, 0, COLS));
-            dTrig = toArray(bufScope.peek(3, 0, COLS));
-        } catch (eDuck) { dApplied = dTrig = null; }
-        drawDuck(w, h, dApplied, dTrig);
+        } catch (eDuck) { dApplied = null; }
+        drawDuck(w, h, dApplied);
     }
 
     // playhead: white 1 px line at the column being written (only if enabled)
