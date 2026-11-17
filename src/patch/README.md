@@ -1,0 +1,62 @@
+# src/patch — the device patch, split by concern
+
+`duckScope.amxd` is a Max patch (JSON) with a small binary header. This folder is that patch, split into
+files you can read, diff and grep. `python3 tools/amxd.py pack` merges it back into the device;
+`python3 tools/amxd.py unpack` splits the device into it again (only needed after saving in the Max editor).
+
+## Max basics in 30 seconds
+
+- A patch is a list of **boxes** (objects like `metro 50`, UI controls, comments) and **patchlines**
+  (wires from an outlet of one box to an inlet of another).
+- Every box has an **id** like `obj-91`. Max assigns it when the box is created. It has **no meaning**:
+  it is just how patchlines name their ends. `obj-22:0 -> obj-23:0` = outlet 0 of `obj-22` into inlet 0 of
+  `obj-23`.
+- Boxes that are scripted or are UI controls also have a **varname** (`scopeView`, `Window`, `ovToggle`).
+  That is the readable name; use it where you can.
+- To find out what an id is, don't search the files by hand:
+
+```sh
+python3 tools/patch.py show obj-91       # section + full box JSON (also: show scopeView)
+python3 tools/patch.py wires obj-91      # what goes in and out, with the box at the other end
+python3 tools/patch.py find "prepend"    # boxes containing a text
+python3 tools/patch.py section           # all sections with box / line counts
+python3 tools/patch.py section buffers   # the boxes and lines of one section
+python3 tools/patch.py next-id           # free id for a new box
+```
+
+## Files
+
+| File | What it is | Edit it? |
+|---|---|---|
+| `sections/NN_<name>.json` | the boxes and patchlines of one concern, **one per line** (a box = one grep hit). A patchline sits in the section of its **source** box. Each section starts with a Max comment box that says what it does. | **yes** — this is where patch changes happen |
+| `sections.json` | manifest: which box id belongs to which section. Section order = file number `NN`. | yes, when you add / move / delete a box |
+| `order.json` | **generated** by `unpack`: the box order (= z-order, which box is drawn on top) and the patchline order of the device, so `pack` rebuilds it byte for byte. | **no** — new boxes / lines need no entry, deleted ones are ignored |
+| `patcher.json` | patcher-level settings (window size, latency, fonts, ...). `"@sections"` / `"@parameters.json"` mark where boxes, lines and the parameter table are put back. | rarely |
+| `parameters.json` | Live parameter table (box id -> parameter names) and `parameterbanks` (Push / control surface pages). | when you add a Live parameter |
+
+The `"_about"` key at the top of `sections.json` and `order.json` is a note for readers; the tools ignore it.
+
+## Sections
+
+| Section | Concern |
+|---|---|
+| `audio_io` | `plugin~` / `plugout~`: main input passes straight to the output; sidechain enters here |
+| `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis |
+| `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
+| `buffers` | `buffer~` objects (scope columns, meta) + the load-time messages that bind their names |
+| `scope_view` | the `v8ui` scope (`scope_view.js`) and its redraw timer |
+| `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
+| `settings_toggle` | the Set button: opens / closes the settings area and resizes the scope |
+| `settings_pages` | the settings page tab and which controls each page shows |
+| `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
+| `sidechain_source` | sidechain source (Off / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
+| `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
+
+## Adding a box
+
+1. Copy a similar box line (or one from `templates/`) into the right section file. Never write Max JSON
+   from memory.
+2. Give it the id from `python3 tools/patch.py next-id` and add that id to `sections.json` under the same section.
+3. Add its patchlines to the section of their source box.
+4. `python3 tools/amxd.py pack` — it refuses ids missing from `sections.json`, lines in the wrong section and
+   duplicates, and runs lint. Then `python3 tools/run_tests.py`.
