@@ -10,8 +10,22 @@
 //                  Window long at the current tempo (tempo / (60 * samplerate * win) per sample), clamped at 1.
 //          2 MIDI  same as Audio, the trigger is a MIDI note-on (Param midiTrig = counter, every change = one note-on).
 //        After a triggered shape ends (tpos = 1) the gain holds the shape's end value; before the very first trigger
-//        tpos = 1 as well. The gain g is smoothed by a 3 ms one-pole (no clicks on steps; was 1 ms
-//        until the Phase 6 Live test 2026-11-17: audible clicks at the window wrap 100 % -> 0 %, user chose a fixed 3 ms, no dial).
+//        tpos = 1 as well.
+// PHASE 6d  CLEAN DUCK ONSET (lookahead limiter style, O(1) per sample). The old 3 ms one-pole let the transient of
+//        a kick through (~14 ms to -40 dB; the audio trigger is reactive; in Beat mode the wrap 100 % -> 0 % at the
+//        beat was late). Now: the audio is DELAYED by dkLA = 256 samples (device latency, patcher.json "latency" must
+//        equal it) while the gain target is computed on the UNDELAYED timeline (shape at phase / tpos, detector on the
+//        undelayed sidechain). So the gain knows about a duck dkLA samples before the delayed audio arrives:
+//          1. work in REDUCTION r = 1 - gain (0 = no ducking): every delay line / sum starts at 0 -> no duck at load.
+//          2. max-hold of r over dkLA - dkHoldM samples (= min-hold of the gain),
+//          3. two cascaded moving averages of dkN = (dkLA - dkHoldM) / 2 samples = a triangular-kernel S-curve ramp of
+//             dkLA - dkHoldM samples. A drop of the gain at undelayed time t0 is fully reached at t0 + 224, BEFORE the
+//             delayed transient (t0 + 256); the 32 samples margin cover the detector delay. Rises begin when the
+//             hold ends, i.e. around the delayed rise, and finish within dkLA after it.
+//          4. running sums can leave float residue: when a box input was exactly 0 for dkN samples its sum is forced to 0,
+//             so Duck Off settles at exactly r = 0 -> k = 1 -> output = input delayed by exactly dkLA samples.
+//        scL / scR (and the sidechain lane input dkScDel) are the delayed signals: everything the scope sees lives on the
+//        delayed timeline; analysis.genexpr shifts the scope column by scopeShift to match.
 // AUDIO DETECTOR (srcMode 1)  SC mono = (in4 + in5) / 2; ONSET trigger (Phase 6 fix 2: onset trigger): fast envelope
 //        (instant attack, 100 ms release) and slow envelope (10 ms attack, 100 ms release); trigger when fast > dbtoa(threshDb)
 //        AND fast > slow * 2 (+6 dB sudden rise) AND armed AND >= 50 ms since the last trigger; re-armed when fast < slow * 1.41
@@ -21,16 +35,20 @@
 // SHAPE LOOKUP  peek() (no interpolation, index in samples, out of range = 0) with a hand-written linear
 //        interpolation: index = pos * 1023 (point 0 at pos 0, point 1023 at pos 1), so the JS side writes
 //        shape(x) at x = i / 1023. Chosen over sample() because the index convention is then explicit and testable.
-// DUCK OFF  while duckOn = 0 and the smoothed gain has settled at 1 the outputs are the input samples themselves
-//        (k = 1 exactly) -> the main analysis is bit-identical to the pre-Phase-6 device.
+// DUCK OFF  while duckOn = 0 and the smoothed reduction has settled at 0 the outputs are the input samples themselves
+//        delayed by dkLA (k = 1 exactly) -> bit-identical apart from the fixed latency.
 // OUTPUTS  dkL / dkR (-> out2 / out3 -> plugout~). scL / scR = the stereo pair the scope analysis sees
 //        (Param scopePost = 1: the ducked signal, 0: the dry input). dkK = applied gain of this sample
-//        (per channel factor incl. mix), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns these
-//        into scope0 ch 7 (min dkK in the column) and ch 2 (trigger flag).
+//        (per channel factor incl. mix), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns dkK
+//        into scope0 ch 7 (min dkK in the column; scope0 ch 2, the trigger flag, is unused since 6d).
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it into gen/analysis.genexpr at the line
 //        "// @include gen/ducker.genexpr", AFTER the beat clock (phase, win) and BEFORE mono is computed.
-//        Declarations (Param duckOn ... midiTrig, Buffer duckShape, History dk*) live in analysis.genexpr.
-// PHASE 6  new file; fix 2: onset trigger (fast/slow envelope). Main path only (no side / sc instance); zero latency.
+//        Declarations (Param duckOn ... midiTrig, Buffer duckShape, History dk*, Delay dkDly*) and the constants
+//        dkLA / dkHoldM / dkN / scopeShift live in analysis.genexpr.
+// DUCK CH  Param duckCh (Duck Ch menu): 0 Mid+Side = dry * k per channel (original formula); 1 Mid: m = (L+R)/2 * k,
+//        s = (L-R)/2, out = m +/- s; 2 Side: m = (L+R)/2, s = (L-R)/2 * k. Duck Off with k == 1 -> outputs = dkInL / dkInR exactly.
+// PHASE 6  new file; fix 2: onset trigger (fast/slow envelope). Main path only (no side / sc instance).
+// PHASE 6d  lookahead (latency 256), reduction max-hold + 2 moving averages replace the 3 ms one-pole, delayed scope inputs.
 
 // --- 6a. trigger detection ---------------------------------------------------
 dkTrig = 0;
@@ -81,16 +99,64 @@ dkFr = dkIdx - dkI0;
 dkI1 = min(dkI0 + 1, 1023);
 dkShape = clamp(peek(duckShape, dkI0, 0) * (1 - dkFr) + peek(duckShape, dkI1, 0) * dkFr, 0, 1);
 
-// --- 6d. gain, 3 ms smoothing, mix, bypass ----------------------------------
+// --- 6d. clean onset: reduction, max-hold, 2 moving averages, delayed audio ---
+// target gain on the UNDELAYED timeline (unchanged: shape at phase / tpos), as reduction r (0 = no ducking)
 dkGt = (duckOn > 0.5) ? (1 - clamp(depth, 0, 1) * (1 - dkShape)) : 1;
-dkGs = dkGs + (1 - exp(-1 / (0.003 * samplerate))) * (dkGt - dkGs);
-dkK = 1 + clamp(duckMix, 0, 1) * (dkGs - 1);
-if (duckOn < 0.5 && dkGs > 0.99999) {
-    dkK = 1;            // settled Off: the exact dry samples
+dkRt = 1 - dkGt;
+// max-hold of r over dkLA - dkHoldM samples: a deeper (or equal) target is taken at once and restarts the hold,
+// a shallower one only after the hold ran out
+if (dkRt >= dkHeld) {
+    dkHeld = dkRt;
+    dkHoldCnt = dkLA - dkHoldM;
+} else if (dkHoldCnt > 0) {
+    dkHoldCnt = dkHoldCnt - 1;
+} else {
+    dkHeld = dkRt;
 }
-dkL = in1 * dkK;
-dkR = in2 * dkK;
+// moving average A of dkN samples on the held reduction: sum += x - x(t - dkN)  (read BEFORE write -> read(dkN) = x(t - dkN))
+dkSumA = dkSumA + dkHeld - dkDlyA.read(dkN);
+dkDlyA.write(dkHeld);
+if (dkHeld == 0) { dkZA = dkZA + 1; } else { dkZA = 0; }
+if (dkZA >= dkN) { dkSumA = 0; }          // window all zero: drop float residue
+dkOutA = dkSumA / dkN;
+// moving average B on A's output -> triangular kernel = S-curve ramp of dkLA - dkHoldM samples
+dkSumB = dkSumB + dkOutA - dkDlyB.read(dkN);
+dkDlyB.write(dkOutA);
+if (dkOutA == 0) { dkZB = dkZB + 1; } else { dkZB = 0; }
+if (dkZB >= dkN) { dkSumB = 0; }
+dkSm = clamp(dkSumB / dkN, 0, 1);          // smoothed reduction, aligned with the DELAYED audio
+// per channel factor incl. mix; settled Off (reduction exactly 0): k = 1 -> output = delayed input, bit-identical
+dkK = 1 + clamp(duckMix, 0, 1) * ((1 - dkSm) - 1);
+if (duckOn < 0.5 && dkSm == 0) {
+    dkK = 1;
+}
+// delayed audio: read BEFORE write so read(dkLA) = x(t - dkLA); the same delayed samples feed the scope (6e)
+dkInL = dkDlyL.read(dkLA);
+dkInR = dkDlyR.read(dkLA);
+dkDlyL.write(in1);
+dkDlyR.write(in2);
+if (duckCh < 0.5) {
+    dkL = dkInL * dkK;                       // Mid+Side: unchanged formula
+    dkR = dkInR * dkK;
+} else if (duckCh < 1.5) {
+    dkM = (dkInL + dkInR) * 0.5 * dkK;       // Mid ducked, Side untouched
+    dkS = (dkInL - dkInR) * 0.5;
+    dkL = dkM + dkS;
+    dkR = dkM - dkS;
+} else {
+    dkM = (dkInL + dkInR) * 0.5;             // Side ducked, Mid untouched
+    dkS = (dkInL - dkInR) * 0.5 * dkK;
+    dkL = dkM + dkS;
+    dkR = dkM - dkS;
+}
+if (duckOn < 0.5 && dkK == 1) {
+    dkL = dkInL;                             // Duck Off, settled: exact bypass in every Duck Ch mode
+    dkR = dkInR;
+}
+// sidechain mono sum on the same delayed timeline (sidechain lane of the scope); written every sample, even with scOn = 0
+dkScDel = dkDlySc.read(dkLA);
+dkDlySc.write((in4 + in5) * 0.5);
 
 // --- 6e. what the scope analysis sees (Param scopePost) ---------------------
-scL = (scopePost > 0.5) ? dkL : in1;
-scR = (scopePost > 0.5) ? dkR : in2;
+scL = (scopePost > 0.5) ? dkL : dkInL;
+scR = (scopePost > 0.5) ? dkR : dkInR;
