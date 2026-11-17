@@ -54,19 +54,21 @@
                     "fontsize": 10.0,
                     "id": "obj-1",
                     "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 2,
+                    "numinlets": 4,
+                    "numoutlets": 4,
                     "outlettype": [
+                        "signal",
+                        "signal",
                         "signal",
                         "signal"
                     ],
                     "patching_rect": [
                         48.0,
                         34.0,
-                        53.0,
+                        100.0,
                         20.0
                     ],
-                    "text": "plugin~"
+                    "text": "plugin~ 1 2 3 4"
                 }
             },
             {
@@ -94,7 +96,7 @@
                 "box": {
                     "id": "obj-11",
                     "maxclass": "newobj",
-                    "numinlets": 3,
+                    "numinlets": 5,
                     "numoutlets": 1,
                     "outlettype": [
                         "signal"
@@ -172,13 +174,13 @@
                             },
                             {
                                 "box": {
-                                    "code": "// @include gen/analysis.genexpr\n// analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)\n//\n// 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the\n// column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's\n// screen-like additive blending (js/color/pixel_color.js, Band Mix only).\n//\n// Phase 3d: split into parts. tools/amxd.py pack pastes the lines \"// @include <file>\" textually\n// (recursively, in order) before the code goes into the gen~ codebox:\n//   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes\n//   gen/columns.genexpr     section 4: column accumulator + flush (min / max / bands / first / last / order / break flag)\n// Declarations (Param / Buffer / History) stay HERE at the top (one block, as gen wants them); the parts\n// contain code only. Dependencies are listed in each part's header.\n//\n// WHAT IT DOES\n//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut\n//   into 2048 \"columns\". For every column we store the lowest and highest mono\n//   sample seen while that column was \"current\". The scope (scope_view.js)\n//   reads those columns from buffer~ ---scope0 and draws them left to right.\n//   Because the column index is derived from the HOST beat position, a kick on\n//   every beat always lands in the same column -> it appears at the same x.\n//\n// INPUTS  (gen~ inlets; inlet 1 also accepts messages)\n//   in1, in2  main audio left / right (from plugin~)\n//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat\n// PARAMS  (set by messages, e.g. \"windowBeats 1\")\n//   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =\n//                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)\n//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)\n//   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers\n//                so the last picture stays on screen (0 = sweep keeps free-running)\n//   colSmoothMs  time constant (ms) of the band power envelope, default 10 (Phase 3c)\n//   bandSlope    crossover slope of the colour band split in dB/oct: 6, 12 (default) or 24\n//                (24 = LR4, the Phase 3c behaviour; 12 = LR2 as in the Signalizer source). To test\n//                another slope: send \"bandSlope 6\" to gen~ inlet 1, or change the default below + pack.\n//   playing      1 while Live's transport runs (from plugsync~ outlet 0)\n//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped\n//   beatPos      host position in quarter notes (plugsync~ outlet 6),\n//                arrives only ~every 50 ms -> used to re-sync the beat counter\n// BUFFERS (bound to buffer~ names by messages, see the patch)\n//   scope0   2048 frames x 13 ch. 0-based channels: 0 = min, 1 = max (mono sum),\n//            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the\n//            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the\n//            300 Hz / 3 kHz crossover split (slope = bandSlope) of the mono signal, sampled at the END of\n//            the column; before 3c these channels held band peaks),\n//            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag\n//            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope\n//            draw ONE continuous line first -> (min,max in time order) -> last,\n//            11 = break flag (1 = transport jump before this column),\n//            12 = total variation of the column = sum of |mono[n] - mono[n-1]| over its samples\n//            (incl. the step from the previous column's last sample into its first one). TV / (max - min)\n//            = how often the waveform sweeps over the column's range (overlap N for the screen-blend emulation)\n//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,\n//                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the\n//                scope's ms grid / time readout)\n// OUTPUT\n//   out1 = current column index (debug only, left unconnected)\n\nParam windowIdx(1);\nParam offsetBeats(0);\nParam colSmoothMs(10);\nParam bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)\nParam freezeOnStop(0);\nParam playing(0);\nParam tempo(120);\nParam beatPos(0);\n\nBuffer scope0;\nBuffer metaBuf;\n\nHistory beatInt(0);    // whole beats counted so far (host-synced)\nHistory prevRamp(0);   // ramp value of the previous sample (to detect wraps)\nHistory pos(0);        // position in beats, including offset\nHistory lastCol(-1);   // column we were accumulating into\nHistory curBreak(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)\nHistory accMin(0);     // lowest mono sample in the current column\nHistory accMax(0);     // highest mono sample in the current column\nHistory accFirst(0);   // first mono sample of the current column   (Phase 3b)\nHistory accLast(0);    // most recent mono sample of the current column\nHistory accTv(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)\nHistory prevMono(0);   // mono sample of the previous sample frame (for accTv)\nHistory cnt(0);        // sample counter inside the current column\nHistory tMin(0);       // counter value at which accMin was last lowered\nHistory tMax(0);       // counter value at which accMax was last raised\n// Phase 3c band split state. Each biquad (transposed direct form II) has 2 state values.\n// Names: <filter>_<stage>_z<1|2>; filters: lo = LP300, hi3 = HP300, md = LP3000, hg = HP3000.\nHistory lo_a_z1(0);  History lo_a_z2(0);  History lo_b_z1(0);  History lo_b_z2(0);\nHistory hi3_a_z1(0); History hi3_a_z2(0); History hi3_b_z1(0); History hi3_b_z2(0);\nHistory md_a_z1(0);  History md_a_z2(0);  History md_b_z1(0);  History md_b_z2(0);\nHistory hg_a_z1(0);  History hg_a_z2(0);  History hg_b_z1(0);  History hg_b_z2(0);\nHistory srPrev(0);     // samplerate the coefficients below were computed for\nHistory cw300(1);      // cos(w0) of the 300 Hz crossover\nHistory al300(0);      // alpha = sin(w0) / (2 Q) of the 300 Hz crossover\nHistory cw3k(1);       // same for 3000 Hz\nHistory al3k(0);\n// 6 / 12 dB/oct split (bands.genexpr): 1st-order TPT one-pole states. op300a = 300 Hz section 1\n// (shared by low and rest), op300b = 2nd LP section of low, op300c = 2nd HP section of rest;\n// op3ka / op3kb / op3kc = the same at 3000 Hz (mid / high). G300 / G3k = one-pole gains.\nHistory op300a(0); History op300b(0); History op300c(0);\nHistory op3ka(0);  History op3kb(0);  History op3kc(0);\nHistory G300(0);\nHistory G3k(0);\nHistory pL(0);         // smoothed band POWER (one-pole of b^2): low / mid / high\nHistory pM(0);\nHistory pH(0);\nHistory rmsL(0);       // sqrt(power) of the previous sample = value written at column end\nHistory rmsM(0);\nHistory rmsH(0);\n\nramp = in3;\nmono = (in1 + in2) * 0.5;\n\n// bands.genexpr  --  duckScope gen~ part: 3-band crossover split + band power envelopes\n//\n// WHAT   Splits the mono sum into low / mid / high at 300 Hz and 3000 Hz and keeps a smoothed POWER\n//        envelope per band (pL / pM / pH, one-pole on b^2, time constant colSmoothMs). The column\n//        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).\n//        Crossover slope = Param bandSlope (dB per octave):\n//          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)\n//          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope\n//                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)\n//          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;\n//                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)\n//        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).\n//        Steeper = bands overlap less = each colour primary dominates more often.\n// WHY    Its own file: the filter network is long (every filter written out inline) and independent\n//        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.\n// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n//        gen/analysis.genexpr where the line \"// @include gen/bands.genexpr\" stands (genexpr has\n//        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,\n//        bandSlope, History lo_a_z1 ... hg_b_z2, op300a ... op3kc, srPrev, cw300, al300, cw3k, al3k,\n//        G300, G3k, pL, pM, pH) and the input `mono` live at the top of analysis.genexpr: History /\n//        Param declarations must stay in one block at the top of the codebox, so parts contain code only.\n// INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)\n// CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope \"spectral energy\" mode\n//        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.\n// PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;\n//        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)\n\n// --- 0. band split ----------------------------------------------------------\n// low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).\n// genexpr functions cannot own History state, so each filter is written out inline.\n//\n// Coefficients depend only on samplerate: recomputed when it changes (first sample too).\nbq = 0.70710678;\nif (srPrev != samplerate) {\n    srPrev = samplerate;\n    w300 = 6.283185307 * 300 / samplerate;\n    w3k = 6.283185307 * 3000 / samplerate;\n    cw300 = cos(w300);\n    al300 = sin(w300) / (2 * bq);\n    cw3k = cos(w3k);\n    al3k = sin(w3k) / (2 * bq);\n    G300 = tan(3.141592654 * 300 / samplerate);   // 1st-order TPT one-pole: G = g / (1 + g), g = tan(pi fc / sr)\n    G300 = G300 / (1 + G300);\n    G3k = tan(3.141592654 * 3000 / samplerate);\n    G3k = G3k / (1 + G3k);\n}\n\nbandL = 0;\nbandM = 0;\nbandH = 0;\nslopeSel = (bandSlope < 9) ? 0 : ((bandSlope < 18) ? 1 : 2);   // 0 = 6, 1 = 12, 2 = 24 dB/oct\nif (slopeSel == 2) {\n    // ---- 24 dB/oct: LR4, RBJ Butterworth biquads ----\n    // 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)\n    n300 = 1 / (1 + al300);\n    a1_300 = -2 * cw300 * n300;\n    a2_300 = (1 - al300) * n300;\n    lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos\n    lpb1_300 = (1 - cw300) * n300;\n    hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)\n    hpb1_300 = -(1 + cw300) * n300;\n    // 3000 Hz\n    n3k = 1 / (1 + al3k);\n    a1_3k = -2 * cw3k * n3k;\n    a2_3k = (1 - al3k) * n3k;\n    lpb0_3k = (1 - cw3k) * 0.5 * n3k;\n    lpb1_3k = (1 - cw3k) * n3k;\n    hpb0_3k = (1 + cw3k) * 0.5 * n3k;\n    hpb1_3k = -(1 + cw3k) * n3k;\n\n    // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)\n    // LOW = LP300 twice\n    sx = mono;\n    sy = lpb0_300 * sx + lo_a_z1;\n    lo_a_z1 = lpb1_300 * sx - a1_300 * sy + lo_a_z2;\n    lo_a_z2 = lpb0_300 * sx - a2_300 * sy;\n    sx = sy;\n    sy = lpb0_300 * sx + lo_b_z1;\n    lo_b_z1 = lpb1_300 * sx - a1_300 * sy + lo_b_z2;\n    lo_b_z2 = lpb0_300 * sx - a2_300 * sy;\n    bandL = sy;\n    // REST = HP300 twice\n    sx = mono;\n    sy = hpb0_300 * sx + hi3_a_z1;\n    hi3_a_z1 = hpb1_300 * sx - a1_300 * sy + hi3_a_z2;\n    hi3_a_z2 = hpb0_300 * sx - a2_300 * sy;\n    sx = sy;\n    sy = hpb0_300 * sx + hi3_b_z1;\n    hi3_b_z1 = hpb1_300 * sx - a1_300 * sy + hi3_b_z2;\n    hi3_b_z2 = hpb0_300 * sx - a2_300 * sy;\n    rest = sy;\n    // MID = LP3000 twice on REST\n    sx = rest;\n    sy = lpb0_3k * sx + md_a_z1;\n    md_a_z1 = lpb1_3k * sx - a1_3k * sy + md_a_z2;\n    md_a_z2 = lpb0_3k * sx - a2_3k * sy;\n    sx = sy;\n    sy = lpb0_3k * sx + md_b_z1;\n    md_b_z1 = lpb1_3k * sx - a1_3k * sy + md_b_z2;\n    md_b_z2 = lpb0_3k * sx - a2_3k * sy;\n    bandM = sy;\n    // HIGH = HP3000 twice on REST\n    sx = rest;\n    sy = hpb0_3k * sx + hg_a_z1;\n    hg_a_z1 = hpb1_3k * sx - a1_3k * sy + hg_a_z2;\n    hg_a_z2 = hpb0_3k * sx - a2_3k * sy;\n    sx = sy;\n    sy = hpb0_3k * sx + hg_b_z1;\n    hg_b_z1 = hpb1_3k * sx - a1_3k * sy + hg_b_z2;\n    hg_b_z2 = hpb0_3k * sx - a2_3k * sy;\n    bandH = sy;\n} else {\n    // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:\n    //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series\n    //      on each side (LP of LP, HP of HP) = LR2. ----\n    opV = (mono - op300a) * G300;           // 300 Hz, section 1 (shared by low and rest)\n    opLp = opV + op300a;\n    op300a = opLp + opV;\n    xLo = opLp;\n    xRs = mono - opLp;\n    if (slopeSel == 1) {\n        opV = (xLo - op300b) * G300;        // low: second LP section\n        opLp = opV + op300b;\n        op300b = opLp + opV;\n        xLo = opLp;\n        opV = (xRs - op300c) * G300;        // rest: second HP section\n        opLp = opV + op300c;\n        op300c = opLp + opV;\n        xRs = xRs - opLp;\n    }\n    opV = (xRs - op3ka) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)\n    opLp = opV + op3ka;\n    op3ka = opLp + opV;\n    xMd = opLp;\n    xHg = xRs - opLp;\n    if (slopeSel == 1) {\n        opV = (xMd - op3kb) * G3k;          // mid: second LP section\n        opLp = opV + op3kb;\n        op3kb = opLp + opV;\n        xMd = opLp;\n        opV = (xHg - op3kc) * G3k;          // high: second HP section\n        opLp = opV + op3kc;\n        op3kc = opLp + opV;\n        xHg = xHg - opLp;\n    }\n    bandL = xLo;\n    bandM = xMd;\n    bandH = xHg;\n}\n\n// Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).\n// colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the\n// sample, so at a column flush it still holds the value of the column's last sample\n// = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).\npole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));\npL = bandL * bandL + pole * (pL - bandL * bandL);\npM = bandM * bandM + pole * (pM - bandM * bandM);\npH = bandH * bandH + pole * (pH - bandH * bandH);\n\n// --- 1. beat counter ------------------------------------------------------\n// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.\nif (ramp < prevRamp - 0.5) {\n    beatInt = beatInt + 1;\n}\nprevRamp = ramp;\n\n// Every time a new beatPos message arrives, snap the counter to the host value\n// (beatPos - ramp is a whole number). This cures drift, loops and jumps.\nif (change(beatPos) != 0) {\n    beatInt = round(beatPos - ramp);\n}\n\n// --- 2. position in beats -------------------------------------------------\nif (playing > 0.5) {\n    pos = beatInt + ramp + offsetBeats;\n} else {\n    // Transport stopped: keep sweeping at the current tempo so the scope still\n    // moves while auditioning.\n    pos = pos + tempo / (60 * samplerate);\n}\n\n// --- 3. beat position -> column ------------------------------------------\nwin = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats\nphase = wrap(pos / win, 0, 1);        // 0..1 across the window\ncol = min(floor(phase * 2048), 2047);\n\n// --- 3b. freeze -----------------------------------------------------------\n// frozen = user wants the picture kept AND the transport is stopped. While\n// frozen no buffer is written. The flag itself is published to meta[3] (only\n// when it changes) so the scope can draw the whole picture without a ghost fade.\nfrozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;\nif (change(frozen) != 0) {\n    poke(metaBuf, frozen, 3, 0);\n}\n\n// --- 3c. tempo -> meta[4] -------------------------------------------------\n// Published whenever it changes (also while frozen) so scope_view.js can turn\n// beats into milliseconds for the grid and the hover readout.\nif (change(tempo) != 0) {\n    poke(metaBuf, tempo, 4, 0);\n}\n\n// columns.genexpr  --  duckScope gen~ part: column accumulator + flush (incl. transport-jump break flag)\n//\n// WHAT   While the current column index (col, from the beat position) stays the same, track the\n//        mono min / max / first / last sample and the order of min vs max; when col changes, write the\n//        finished column to buffer scope0 (min, max, band RMS, first, last, order flag, break flag) and\n//        the playhead column / window / playing flag to metaBuf, then reset the accumulators.\n//        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on\n//        the column after the one left, so the scope does not connect across the seam.\n//        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of\n//        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous\n//        column's last sample into the new column's first sample counts towards the NEW column\n//        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.\n// WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the\n//        part Phase 4 extends with the Side channel and sidechain buffers.\n// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n//        gen/analysis.genexpr at the line \"// @include gen/columns.genexpr\" (Max never sees this file).\n//        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)\n//        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.\n// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)\n\n// --- 4. accumulate min/max, flush when the column changes -----------------\nif (col != lastCol) {\n    if (lastCol >= 0 && frozen < 0.5) {\n        poke(scope0, accMin, lastCol, 0);   // channel 0 = min\n        poke(scope0, accMax, lastCol, 1);   // channel 1 = max\n        poke(scope0, rmsL, lastCol, 4);     // channel 4 = low band smoothed RMS (column end)\n        poke(scope0, rmsM, lastCol, 5);     // channel 5 = mid band smoothed RMS\n        poke(scope0, rmsH, lastCol, 6);     // channel 6 = high band smoothed RMS\n        poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample\n        poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample\n        poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max\n        poke(scope0, curBreak, lastCol, 11);                // channel 11 = break flag of THIS column (1 = jump before it)\n        poke(scope0, accTv, lastCol, 12);                   // channel 12 = total variation of the column (screen-blend emulation)\n    }\n    // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag\n    // belongs to the column that starts now; it is written when that column is flushed (the\n    // block above, next time round), because only then are its other channels written too.\n    // Also mark the column right after the one we leave (old data, left behind by the jump):\n    // the join \"last new column | old data\" would otherwise stay as a stray connector.\n    // (A normal sweep always has such a join at the playhead; the next overwrite replaces the\n    // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.\n    isJump = (lastCol >= 0 && col != ((lastCol + 1) % 2048)) ? 1 : 0;\n    if (isJump > 0 && frozen < 0.5) {\n        poke(scope0, 1, (lastCol + 1) % 2048, 11);\n    }\n    curBreak = isJump;\n    if (frozen < 0.5) {\n        poke(metaBuf, col, 0, 0);           // playhead column\n        poke(metaBuf, win, 1, 0);           // window length in beats\n        poke(metaBuf, playing, 2, 0);       // transport flag\n    }\n    accMin = mono;\n    accMax = mono;\n    accFirst = mono;\n    accLast = mono;\n    accTv = abs(mono - prevMono);   // step into the first sample belongs to the new column\n    cnt = 0;\n    tMin = 0;\n    tMax = 0;\n    lastCol = col;\n} else {\n    cnt = cnt + 1;\n    if (mono < accMin) { tMin = cnt; }   // strict: ties keep the earlier time\n    if (mono > accMax) { tMax = cnt; }\n    accMin = min(accMin, mono);\n    accMax = max(accMax, mono);\n    accLast = mono;\n    accTv = accTv + abs(mono - prevMono);\n}\nprevMono = mono;   // remembered for the next sample frame's step\n\n// --- 5. remember this sample's band RMS (read at the next column flush) -----\nrmsL = sqrt(pL);\nrmsM = sqrt(pM);\nrmsH = sqrt(pH);\n\nout1 = col;\n",
+                                    "code": "// @include gen/analysis.genexpr\n// analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)\n//\n// 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the\n// column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's\n// screen-like additive blending (js/color/pixel_color.js, Band Mix only).\n//\n// Phase 4a (Stereo modes): a second, Side instance of the band split + column writer. tools/amxd.py pastes the SAME\n// part files again with `// @include <file> as side` (per-instance names carry a two-at-sign token in the parts:\n// \"\" for main, \"S\" for side; see the amxd.py header). The declarations of the per-instance History states are\n// cloned from the block marked `@instance begin / end` below by one `@instance-decls side` line, so there is\n// no hand-copied filter code. The Side instance runs only while Param sideOn = 1 (section 6 at the end).\n//\n// Phase 4b-2 (sidechain): a third instance `sc` (suffix \"C\", scope0 -> sc0) analyses the sidechain audio (plugin~ outlets 2 / 3\n// = gen~ in4 / in5) into buffer sc0, only while Param scOn = 1 (SC Source = Audio). Same parts, same layout as side0,\n// shared column clock; see section 7 at the end. Main + Side code is unchanged.\n//\n// Phase 3d: split into parts. tools/amxd.py pack pastes the lines \"// @include <file>\" textually\n// (recursively, in order) before the code goes into the gen~ codebox:\n//   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes\n//   gen/columns.genexpr     section 4: column accumulator + flush (min / max / bands / first / last / order / break flag)\n// Declarations (Param / Buffer / History) stay HERE at the top (one block, as gen wants them); the parts\n// contain code only. Dependencies are listed in each part's header.\n//\n// WHAT IT DOES\n//   Turns the audio into a beat-locked picture: the window (e.g. 1 beat) is cut\n//   into 2048 \"columns\". For every column we store the lowest and highest mono\n//   sample seen while that column was \"current\". The scope (scope_view.js)\n//   reads those columns from buffer~ ---scope0 and draws them left to right.\n//   Because the column index is derived from the HOST beat position, a kick on\n//   every beat always lands in the same column -> it appears at the same x.\n//\n// INPUTS  (gen~ inlets; inlet 1 also accepts messages)\n//   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2 (Phase 4a)\n//   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat\n//   in4, in5  Phase 4b-2: sidechain audio left / right (plugin~ outlets 2 / 3); SC mono = (in4 + in5) / 2\n// PARAMS  (set by messages, e.g. \"windowBeats 1\")\n//   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =\n//                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)\n//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)\n//   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers\n//                so the last picture stays on screen (0 = sweep keeps free-running)\n//   colSmoothMs  time constant (ms) of the band power envelope, default 10 (Phase 3c)\n//   bandSlope    crossover slope of the colour band split in dB/oct: 6, 12 (default) or 24\n//                (24 = LR4, the Phase 3c behaviour; 12 = LR2 as in the Signalizer source). To test\n//                another slope: send \"bandSlope 6\" to gen~ inlet 1, or change the default below + pack.\n//   sideOn       Phase 4a: 0 = Stereo mode Mid (Side analysis idle, no CPU), 1 = Side / M+S Overlay / M/S Stacked\n//                (sent from the Stereo menu); the Side analysis then writes buffer side0\n//   scOn         Phase 4b-2: 1 while SC Source = Audio: the sidechain analysis runs and writes buffer sc0 (else idle)\n//   playing      1 while Live's transport runs (from plugsync~ outlet 0)\n//   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped\n//   beatPos      host position in quarter notes (plugsync~ outlet 6),\n//                arrives only ~every 50 ms -> used to re-sync the beat counter\n// BUFFERS (bound to buffer~ names by messages, see the patch)\n//   scope0   2048 frames x 13 ch. 0-based channels: 0 = min, 1 = max (mono sum),\n//            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the\n//            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the\n//            300 Hz / 3 kHz crossover split (slope = bandSlope) of the mono signal, sampled at the END of\n//            the column; before 3c these channels held band peaks),\n//            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag\n//            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope\n//            draw ONE continuous line first -> (min,max in time order) -> last,\n//            11 = break flag (1 = transport jump before this column),\n//            12 = total variation of the column = sum of |mono[n] - mono[n-1]| over its samples\n//            (incl. the step from the previous column's last sample into its first one). TV / (max - min)\n//            = how often the waveform sweeps over the column's range (overlap N for the screen-blend emulation)\n//   side0    Phase 4a: same layout as scope0 (2048 frames x 13 ch), analysis of Side = (L - R) / 2; written only\n//            while sideOn = 1, at the same column (shared column clock lastCol, shared meta). ch 2, 3, 7 stay 0.\n//   sc0      Phase 4b-2: same layout as scope0, analysis of the sidechain mono sum; written only while scOn = 1\n//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,\n//                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the\n//                scope's ms grid / time readout)\n// OUTPUT\n//   out1 = current column index (debug only, left unconnected)\n\nParam windowIdx(1);\nParam offsetBeats(0);\nParam colSmoothMs(10);\nParam bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)\nParam freezeOnStop(0);\nParam sideOn(0);           // Phase 4a: 1 = analyse + write the Side channel (Stereo != Mid)\nParam scOn(0);             // Phase 4b-2: 1 = analyse + write the sidechain audio (SC Source = Audio)\nParam playing(0);\nParam tempo(120);\nParam beatPos(0);\n\nBuffer scope0;\nBuffer side0;          // Phase 4a: Side = (L - R) / 2, same layout as scope0\nBuffer sc0;            // Phase 4b-2: sidechain mono sum (in4 + in5) / 2, same layout as scope0\nBuffer metaBuf;\n\nHistory beatInt(0);    // whole beats counted so far (host-synced)\nHistory prevRamp(0);   // ramp value of the previous sample (to detect wraps)\nHistory pos(0);        // position in beats, including offset\nHistory lastCol(-1);   // column we were accumulating into\nHistory curBreak(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)\nHistory accMin(0);     // lowest mono sample in the current column\nHistory accMax(0);     // highest mono sample in the current column\nHistory accFirst(0);   // first mono sample of the current column   (Phase 3b)\nHistory accLast(0);    // most recent mono sample of the current column\nHistory accTv(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)\nHistory prevMono(0);   // mono sample of the previous sample frame (for accTv)\nHistory cnt(0);        // sample counter inside the current column\nHistory tMin(0);       // counter value at which accMin was last lowered\nHistory tMax(0);       // counter value at which accMax was last raised\n// Phase 3c band split state. Each biquad (transposed direct form II) has 2 state values.\n// Names: <filter>_<stage>_z<1|2>; filters: lo = LP300, hi3 = HP300, md = LP3000, hg = HP3000.\nHistory lo_a_z1(0);  History lo_a_z2(0);  History lo_b_z1(0);  History lo_b_z2(0);\nHistory hi3_a_z1(0); History hi3_a_z2(0); History hi3_b_z1(0); History hi3_b_z2(0);\nHistory md_a_z1(0);  History md_a_z2(0);  History md_b_z1(0);  History md_b_z2(0);\nHistory hg_a_z1(0);  History hg_a_z2(0);  History hg_b_z1(0);  History hg_b_z2(0);\nHistory srPrev(0);     // samplerate the coefficients below were computed for\nHistory cw300(1);      // cos(w0) of the 300 Hz crossover\nHistory al300(0);      // alpha = sin(w0) / (2 Q) of the 300 Hz crossover\nHistory cw3k(1);       // same for 3000 Hz\nHistory al3k(0);\n// 6 / 12 dB/oct split (bands.genexpr): 1st-order TPT one-pole states. op300a = 300 Hz section 1\n// (shared by low and rest), op300b = 2nd LP section of low, op300c = 2nd HP section of rest;\n// op3ka / op3kb / op3kc = the same at 3000 Hz (mid / high). G300 / G3k = one-pole gains.\nHistory op300a(0); History op300b(0); History op300c(0);\nHistory op3ka(0);  History op3kb(0);  History op3kc(0);\nHistory G300(0);\nHistory G3k(0);\nHistory pL(0);         // smoothed band POWER (one-pole of b^2): low / mid / high\nHistory pM(0);\nHistory pH(0);\nHistory rmsL(0);       // sqrt(power) of the previous sample = value written at column end\nHistory rmsM(0);\nHistory rmsH(0);\n// Phase 4a: the Side instance's per-instance states (same lines as above, names + \"S\"), generated by amxd.py\nHistory lastColS(-1);   // column we were accumulating into\nHistory curBreakS(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)\nHistory accMinS(0);     // lowest mono sample in the current column\nHistory accMaxS(0);     // highest mono sample in the current column\nHistory accFirstS(0);   // first mono sample of the current column   (Phase 3b)\nHistory accLastS(0);    // most recent mono sample of the current column\nHistory accTvS(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)\nHistory prevMonoS(0);   // mono sample of the previous sample frame (for accTv)\nHistory cntS(0);        // sample counter inside the current column\nHistory tMinS(0);       // counter value at which accMin was last lowered\nHistory tMaxS(0);       // counter value at which accMax was last raised\nHistory lo_a_z1S(0);  History lo_a_z2S(0);  History lo_b_z1S(0);  History lo_b_z2S(0);\nHistory hi3_a_z1S(0); History hi3_a_z2S(0); History hi3_b_z1S(0); History hi3_b_z2S(0);\nHistory md_a_z1S(0);  History md_a_z2S(0);  History md_b_z1S(0);  History md_b_z2S(0);\nHistory hg_a_z1S(0);  History hg_a_z2S(0);  History hg_b_z1S(0);  History hg_b_z2S(0);\nHistory op300aS(0); History op300bS(0); History op300cS(0);\nHistory op3kaS(0);  History op3kbS(0);  History op3kcS(0);\nHistory pLS(0);         // smoothed band POWER (one-pole of b^2): low / mid / high\nHistory pMS(0);\nHistory pHS(0);\nHistory rmsLS(0);       // sqrt(power) of the previous sample = value written at column end\nHistory rmsMS(0);\nHistory rmsHS(0);\n// Phase 4b-2: the sidechain instance's per-instance states (same lines again, names + \"C\")\nHistory lastColC(-1);   // column we were accumulating into\nHistory curBreakC(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)\nHistory accMinC(0);     // lowest mono sample in the current column\nHistory accMaxC(0);     // highest mono sample in the current column\nHistory accFirstC(0);   // first mono sample of the current column   (Phase 3b)\nHistory accLastC(0);    // most recent mono sample of the current column\nHistory accTvC(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)\nHistory prevMonoC(0);   // mono sample of the previous sample frame (for accTv)\nHistory cntC(0);        // sample counter inside the current column\nHistory tMinC(0);       // counter value at which accMin was last lowered\nHistory tMaxC(0);       // counter value at which accMax was last raised\nHistory lo_a_z1C(0);  History lo_a_z2C(0);  History lo_b_z1C(0);  History lo_b_z2C(0);\nHistory hi3_a_z1C(0); History hi3_a_z2C(0); History hi3_b_z1C(0); History hi3_b_z2C(0);\nHistory md_a_z1C(0);  History md_a_z2C(0);  History md_b_z1C(0);  History md_b_z2C(0);\nHistory hg_a_z1C(0);  History hg_a_z2C(0);  History hg_b_z1C(0);  History hg_b_z2C(0);\nHistory op300aC(0); History op300bC(0); History op300cC(0);\nHistory op3kaC(0);  History op3kbC(0);  History op3kcC(0);\nHistory pLC(0);         // smoothed band POWER (one-pole of b^2): low / mid / high\nHistory pMC(0);\nHistory pHC(0);\nHistory rmsLC(0);       // sqrt(power) of the previous sample = value written at column end\nHistory rmsMC(0);\nHistory rmsHC(0);\n\nramp = in3;\nmono = (in1 + in2) * 0.5;\n\n// bands.genexpr  --  duckScope gen~ part: 3-band crossover split + band power envelopes\n//\n// WHAT   Splits the mono sum into low / mid / high at 300 Hz and 3000 Hz and keeps a smoothed POWER\n//        envelope per band (pL / pM / pH, one-pole on b^2, time constant colSmoothMs). The column\n//        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).\n//        Crossover slope = Param bandSlope (dB per octave):\n//          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)\n//          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope\n//                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)\n//          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;\n//                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)\n//        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).\n//        Steeper = bands overlap less = each colour primary dominates more often.\n// WHY    Its own file: the filter network is long (every filter written out inline) and independent\n//        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.\n// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n//        gen/analysis.genexpr where the line \"// @include gen/bands.genexpr\" stands (genexpr has\n//        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,\n//        bandSlope, History lo_a_z1 ... hg_b_z2, op300a ... op3kc, srPrev, cw300, al300, cw3k, al3k,\n//        G300, G3k, pL, pM, pH) and the input `mono` live at the top of analysis.genexpr: History /\n//        Param declarations must stay in one block at the top of the codebox, so parts contain code only.\n// INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)\n// CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope \"spectral energy\" mode\n//        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.\n// PHASE 4a INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on\n//        input monoS. Names carrying the two-at-sign token (filter states, op* states, pL / pM / pH, mono) are\n//        per-instance (token -> \"\" for main, \"S\" for side); the coefficients (srPrev, cw300 ... G3k) are shared and\n//        only computed by the main instance (the lines between the if-main / endif markers). The side instance\n//        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.\n// PHASE 4b-2 a third paste `as sc` (names + \"C\") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.\n// PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;\n//        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)\n\n// --- 0. band split ----------------------------------------------------------\n// low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).\n// genexpr functions cannot own History state, so each filter is written out inline.\n//\n// Coefficients depend only on samplerate: recomputed when it changes (first sample too).\nbq = 0.70710678;\nif (srPrev != samplerate) {\n    srPrev = samplerate;\n    w300 = 6.283185307 * 300 / samplerate;\n    w3k = 6.283185307 * 3000 / samplerate;\n    cw300 = cos(w300);\n    al300 = sin(w300) / (2 * bq);\n    cw3k = cos(w3k);\n    al3k = sin(w3k) / (2 * bq);\n    G300 = tan(3.141592654 * 300 / samplerate);   // 1st-order TPT one-pole: G = g / (1 + g), g = tan(pi fc / sr)\n    G300 = G300 / (1 + G300);\n    G3k = tan(3.141592654 * 3000 / samplerate);\n    G3k = G3k / (1 + G3k);\n}\n\nbandL = 0;\nbandM = 0;\nbandH = 0;\nslopeSel = (bandSlope < 9) ? 0 : ((bandSlope < 18) ? 1 : 2);   // 0 = 6, 1 = 12, 2 = 24 dB/oct\nif (slopeSel == 2) {\n    // ---- 24 dB/oct: LR4, RBJ Butterworth biquads ----\n    // 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)\n    n300 = 1 / (1 + al300);\n    a1_300 = -2 * cw300 * n300;\n    a2_300 = (1 - al300) * n300;\n    lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos\n    lpb1_300 = (1 - cw300) * n300;\n    hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)\n    hpb1_300 = -(1 + cw300) * n300;\n    // 3000 Hz\n    n3k = 1 / (1 + al3k);\n    a1_3k = -2 * cw3k * n3k;\n    a2_3k = (1 - al3k) * n3k;\n    lpb0_3k = (1 - cw3k) * 0.5 * n3k;\n    lpb1_3k = (1 - cw3k) * n3k;\n    hpb0_3k = (1 + cw3k) * 0.5 * n3k;\n    hpb1_3k = -(1 + cw3k) * n3k;\n\n    // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)\n    // LOW = LP300 twice\n    sx = mono;\n    sy = lpb0_300 * sx + lo_a_z1;\n    lo_a_z1 = lpb1_300 * sx - a1_300 * sy + lo_a_z2;\n    lo_a_z2 = lpb0_300 * sx - a2_300 * sy;\n    sx = sy;\n    sy = lpb0_300 * sx + lo_b_z1;\n    lo_b_z1 = lpb1_300 * sx - a1_300 * sy + lo_b_z2;\n    lo_b_z2 = lpb0_300 * sx - a2_300 * sy;\n    bandL = sy;\n    // REST = HP300 twice\n    sx = mono;\n    sy = hpb0_300 * sx + hi3_a_z1;\n    hi3_a_z1 = hpb1_300 * sx - a1_300 * sy + hi3_a_z2;\n    hi3_a_z2 = hpb0_300 * sx - a2_300 * sy;\n    sx = sy;\n    sy = hpb0_300 * sx + hi3_b_z1;\n    hi3_b_z1 = hpb1_300 * sx - a1_300 * sy + hi3_b_z2;\n    hi3_b_z2 = hpb0_300 * sx - a2_300 * sy;\n    rest = sy;\n    // MID = LP3000 twice on REST\n    sx = rest;\n    sy = lpb0_3k * sx + md_a_z1;\n    md_a_z1 = lpb1_3k * sx - a1_3k * sy + md_a_z2;\n    md_a_z2 = lpb0_3k * sx - a2_3k * sy;\n    sx = sy;\n    sy = lpb0_3k * sx + md_b_z1;\n    md_b_z1 = lpb1_3k * sx - a1_3k * sy + md_b_z2;\n    md_b_z2 = lpb0_3k * sx - a2_3k * sy;\n    bandM = sy;\n    // HIGH = HP3000 twice on REST\n    sx = rest;\n    sy = hpb0_3k * sx + hg_a_z1;\n    hg_a_z1 = hpb1_3k * sx - a1_3k * sy + hg_a_z2;\n    hg_a_z2 = hpb0_3k * sx - a2_3k * sy;\n    sx = sy;\n    sy = hpb0_3k * sx + hg_b_z1;\n    hg_b_z1 = hpb1_3k * sx - a1_3k * sy + hg_b_z2;\n    hg_b_z2 = hpb0_3k * sx - a2_3k * sy;\n    bandH = sy;\n} else {\n    // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:\n    //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series\n    //      on each side (LP of LP, HP of HP) = LR2. ----\n    opV = (mono - op300a) * G300;           // 300 Hz, section 1 (shared by low and rest)\n    opLp = opV + op300a;\n    op300a = opLp + opV;\n    xLo = opLp;\n    xRs = mono - opLp;\n    if (slopeSel == 1) {\n        opV = (xLo - op300b) * G300;        // low: second LP section\n        opLp = opV + op300b;\n        op300b = opLp + opV;\n        xLo = opLp;\n        opV = (xRs - op300c) * G300;        // rest: second HP section\n        opLp = opV + op300c;\n        op300c = opLp + opV;\n        xRs = xRs - opLp;\n    }\n    opV = (xRs - op3ka) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)\n    opLp = opV + op3ka;\n    op3ka = opLp + opV;\n    xMd = opLp;\n    xHg = xRs - opLp;\n    if (slopeSel == 1) {\n        opV = (xMd - op3kb) * G3k;          // mid: second LP section\n        opLp = opV + op3kb;\n        op3kb = opLp + opV;\n        xMd = opLp;\n        opV = (xHg - op3kc) * G3k;          // high: second HP section\n        opLp = opV + op3kc;\n        op3kc = opLp + opV;\n        xHg = xHg - opLp;\n    }\n    bandL = xLo;\n    bandM = xMd;\n    bandH = xHg;\n}\n\n// Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).\n// colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the\n// sample, so at a column flush it still holds the value of the column's last sample\n// = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).\npole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));\npL = bandL * bandL + pole * (pL - bandL * bandL);\npM = bandM * bandM + pole * (pM - bandM * bandM);\npH = bandH * bandH + pole * (pH - bandH * bandH);\n\n// --- 1. beat counter ------------------------------------------------------\n// The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.\nif (ramp < prevRamp - 0.5) {\n    beatInt = beatInt + 1;\n}\nprevRamp = ramp;\n\n// Every time a new beatPos message arrives, snap the counter to the host value\n// (beatPos - ramp is a whole number). This cures drift, loops and jumps.\nif (change(beatPos) != 0) {\n    beatInt = round(beatPos - ramp);\n}\n\n// --- 2. position in beats -------------------------------------------------\nif (playing > 0.5) {\n    pos = beatInt + ramp + offsetBeats;\n} else {\n    // Transport stopped: keep sweeping at the current tempo so the scope still\n    // moves while auditioning.\n    pos = pos + tempo / (60 * samplerate);\n}\n\n// --- 3. beat position -> column ------------------------------------------\nwin = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats\nphase = wrap(pos / win, 0, 1);        // 0..1 across the window\ncol = min(floor(phase * 2048), 2047);\n\n// --- 3b. freeze -----------------------------------------------------------\n// frozen = user wants the picture kept AND the transport is stopped. While\n// frozen no buffer is written. The flag itself is published to meta[3] (only\n// when it changes) so the scope can draw the whole picture without a ghost fade.\nfrozen = (freezeOnStop > 0.5 && playing < 0.5) ? 1 : 0;\nif (change(frozen) != 0) {\n    poke(metaBuf, frozen, 3, 0);\n}\n\n// --- 3c. tempo -> meta[4] -------------------------------------------------\n// Published whenever it changes (also while frozen) so scope_view.js can turn\n// beats into milliseconds for the grid and the hover readout.\nif (change(tempo) != 0) {\n    poke(metaBuf, tempo, 4, 0);\n}\n\n// columns.genexpr  --  duckScope gen~ part: column accumulator + flush (incl. transport-jump break flag)\n//\n// WHAT   While the current column index (col, from the beat position) stays the same, track the\n//        mono min / max / first / last sample and the order of min vs max; when col changes, write the\n//        finished column to buffer scope0 (min, max, band RMS, first, last, order flag, break flag) and\n//        the playhead column / window / playing flag to metaBuf, then reset the accumulators.\n//        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on\n//        the column after the one left, so the scope does not connect across the seam.\n//        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of\n//        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous\n//        column's last sample into the new column's first sample counts towards the NEW column\n//        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.\n// WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the\n//        part Phase 4 extends with the Side channel and sidechain buffers.\n// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n//        gen/analysis.genexpr at the line \"// @include gen/columns.genexpr\" (Max never sees this file).\n//        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)\n//        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.\n// PHASE 4a  INSTANCES: the file is pasted twice (see gen/analysis.genexpr): as the main instance (names without\n//        suffix, buffer scope0, meta writes) and `as side` (names + \"S\", buffer renamed scope0 -> side0 by amxd.py, no meta\n//        writes: the column clock lastCol / col and the meta buffer stay shared). Names carrying the two-at-sign\n//        token in this file are per-instance (token -> \"\" for main, \"S\" for side); the lines between the\n//        if-main / endif markers exist only in the main instance. The side instance runs only while Param sideOn = 1\n//        (gated in analysis.genexpr); its own lastColS is reset to -1 while off, so the first column after switching\n//        on is neither flushed (stale accumulators) nor counted as a jump.\n// PHASE 4b-2  a third paste `as sc` (names + \"C\", scope0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr\n//        exactly like the side instance (lastColC parked at -1 while off).\n// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)\n\n// --- 4. accumulate min/max, flush when the column changes -----------------\nif (col != lastCol) {\n    if (lastCol >= 0 && frozen < 0.5) {\n        poke(scope0, accMin, lastCol, 0);   // channel 0 = min\n        poke(scope0, accMax, lastCol, 1);   // channel 1 = max\n        poke(scope0, rmsL, lastCol, 4);     // channel 4 = low band smoothed RMS (column end)\n        poke(scope0, rmsM, lastCol, 5);     // channel 5 = mid band smoothed RMS\n        poke(scope0, rmsH, lastCol, 6);     // channel 6 = high band smoothed RMS\n        poke(scope0, accFirst, lastCol, 8); // channel 8 = first sample\n        poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample\n        poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max\n        poke(scope0, curBreak, lastCol, 11);                // channel 11 = break flag of THIS column (1 = jump before it)\n        poke(scope0, accTv, lastCol, 12);                   // channel 12 = total variation of the column (screen-blend emulation)\n    }\n    // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag\n    // belongs to the column that starts now; it is written when that column is flushed (the\n    // block above, next time round), because only then are its other channels written too.\n    // Also mark the column right after the one we leave (old data, left behind by the jump):\n    // the join \"last new column | old data\" would otherwise stay as a stray connector.\n    // (A normal sweep always has such a join at the playhead; the next overwrite replaces the\n    // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.\n    isJump = (lastCol >= 0 && col != ((lastCol + 1) % 2048)) ? 1 : 0;\n    if (isJump > 0 && frozen < 0.5) {\n        poke(scope0, 1, (lastCol + 1) % 2048, 11);\n    }\n    curBreak = isJump;\n    if (frozen < 0.5) {\n        poke(metaBuf, col, 0, 0);           // playhead column\n        poke(metaBuf, win, 1, 0);           // window length in beats\n        poke(metaBuf, playing, 2, 0);       // transport flag\n    }\n    accMin = mono;\n    accMax = mono;\n    accFirst = mono;\n    accLast = mono;\n    accTv = abs(mono - prevMono);   // step into the first sample belongs to the new column\n    cnt = 0;\n    tMin = 0;\n    tMax = 0;\n    lastCol = col;\n} else {\n    cnt = cnt + 1;\n    if (mono < accMin) { tMin = cnt; }   // strict: ties keep the earlier time\n    if (mono > accMax) { tMax = cnt; }\n    accMin = min(accMin, mono);\n    accMax = max(accMax, mono);\n    accLast = mono;\n    accTv = accTv + abs(mono - prevMono);\n}\nprevMono = mono;   // remembered for the next sample frame's step\n\n// --- 5. remember this sample's band RMS (read at the next column flush) -----\nrmsL = sqrt(pL);\nrmsM = sqrt(pM);\nrmsH = sqrt(pH);\n\n// --- 6. Side channel (Phase 4a) ---------------------------------------------\n// Side = (L - R) / 2 gets its own band split, power envelopes and column accumulator = the very same\n// part files as the main path, pasted a second time `as side` (per-instance names get the suffix \"S\",\n// the buffer scope0 becomes side0, the meta writes stay with the main instance). Runs ONLY while\n// sideOn = 1 (Stereo != Mid), so Mid mode spends no CPU on it. The column clock (col, lastCol, win,\n// frozen) is shared. While off, lastColS is parked at -1: the first column after switching on is then not\n// flushed (its accumulators are stale) and not taken for a jump. Order as in the main path:\n// band split, column accumulate / flush (uses the band RMS of the previous sample), then the RMS update.\nif (sideOn < 0.5) {\n    lastColS = -1;\n}\nif (sideOn > 0.5) {\n    monoS = (in1 - in2) * 0.5;\n    // bands.genexpr  --  duckScope gen~ part: 3-band crossover split + band power envelopes\n    //\n    // WHAT   Splits the mono sum into low / mid / high at 300 Hz and 3000 Hz and keeps a smoothed POWER\n    //        envelope per band (pL / pM / pH, one-pole on b^2, time constant colSmoothMs). The column\n    //        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).\n    //        Crossover slope = Param bandSlope (dB per octave):\n    //          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)\n    //          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope\n    //                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)\n    //          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;\n    //                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)\n    //        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).\n    //        Steeper = bands overlap less = each colour primary dominates more often.\n    // WHY    Its own file: the filter network is long (every filter written out inline) and independent\n    //        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.\n    // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n    //        gen/analysis.genexpr where the line \"// @include gen/bands.genexpr\" stands (genexpr has\n    //        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,\n    //        bandSlope, History lo_a_z1 ... hg_b_z2, op300a ... op3kc, srPrev, cw300, al300, cw3k, al3k,\n    //        G300, G3k, pL, pM, pH) and the input `mono` live at the top of analysis.genexpr: History /\n    //        Param declarations must stay in one block at the top of the codebox, so parts contain code only.\n    // INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)\n    // CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope \"spectral energy\" mode\n    //        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.\n    // PHASE 4a INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on\n    //        input monoS. Names carrying the two-at-sign token (filter states, op* states, pL / pM / pH, mono) are\n    //        per-instance (token -> \"\" for main, \"S\" for side); the coefficients (srPrev, cw300 ... G3k) are shared and\n    //        only computed by the main instance (the lines between the if-main / endif markers). The side instance\n    //        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.\n    // PHASE 4b-2 a third paste `as sc` (names + \"C\") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.\n    // PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;\n    //        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)\n\n    // --- 0. band split ----------------------------------------------------------\n    // low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).\n    // genexpr functions cannot own History state, so each filter is written out inline.\n    //\n    // Coefficients depend only on samplerate: recomputed when it changes (first sample too).\n    bq = 0.70710678;\n\n    bandL = 0;\n    bandM = 0;\n    bandH = 0;\n    slopeSel = (bandSlope < 9) ? 0 : ((bandSlope < 18) ? 1 : 2);   // 0 = 6, 1 = 12, 2 = 24 dB/oct\n    if (slopeSel == 2) {\n        // ---- 24 dB/oct: LR4, RBJ Butterworth biquads ----\n        // 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)\n        n300 = 1 / (1 + al300);\n        a1_300 = -2 * cw300 * n300;\n        a2_300 = (1 - al300) * n300;\n        lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos\n        lpb1_300 = (1 - cw300) * n300;\n        hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)\n        hpb1_300 = -(1 + cw300) * n300;\n        // 3000 Hz\n        n3k = 1 / (1 + al3k);\n        a1_3k = -2 * cw3k * n3k;\n        a2_3k = (1 - al3k) * n3k;\n        lpb0_3k = (1 - cw3k) * 0.5 * n3k;\n        lpb1_3k = (1 - cw3k) * n3k;\n        hpb0_3k = (1 + cw3k) * 0.5 * n3k;\n        hpb1_3k = -(1 + cw3k) * n3k;\n\n        // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)\n        // LOW = LP300 twice\n        sx = monoS;\n        sy = lpb0_300 * sx + lo_a_z1S;\n        lo_a_z1S = lpb1_300 * sx - a1_300 * sy + lo_a_z2S;\n        lo_a_z2S = lpb0_300 * sx - a2_300 * sy;\n        sx = sy;\n        sy = lpb0_300 * sx + lo_b_z1S;\n        lo_b_z1S = lpb1_300 * sx - a1_300 * sy + lo_b_z2S;\n        lo_b_z2S = lpb0_300 * sx - a2_300 * sy;\n        bandL = sy;\n        // REST = HP300 twice\n        sx = monoS;\n        sy = hpb0_300 * sx + hi3_a_z1S;\n        hi3_a_z1S = hpb1_300 * sx - a1_300 * sy + hi3_a_z2S;\n        hi3_a_z2S = hpb0_300 * sx - a2_300 * sy;\n        sx = sy;\n        sy = hpb0_300 * sx + hi3_b_z1S;\n        hi3_b_z1S = hpb1_300 * sx - a1_300 * sy + hi3_b_z2S;\n        hi3_b_z2S = hpb0_300 * sx - a2_300 * sy;\n        rest = sy;\n        // MID = LP3000 twice on REST\n        sx = rest;\n        sy = lpb0_3k * sx + md_a_z1S;\n        md_a_z1S = lpb1_3k * sx - a1_3k * sy + md_a_z2S;\n        md_a_z2S = lpb0_3k * sx - a2_3k * sy;\n        sx = sy;\n        sy = lpb0_3k * sx + md_b_z1S;\n        md_b_z1S = lpb1_3k * sx - a1_3k * sy + md_b_z2S;\n        md_b_z2S = lpb0_3k * sx - a2_3k * sy;\n        bandM = sy;\n        // HIGH = HP3000 twice on REST\n        sx = rest;\n        sy = hpb0_3k * sx + hg_a_z1S;\n        hg_a_z1S = hpb1_3k * sx - a1_3k * sy + hg_a_z2S;\n        hg_a_z2S = hpb0_3k * sx - a2_3k * sy;\n        sx = sy;\n        sy = hpb0_3k * sx + hg_b_z1S;\n        hg_b_z1S = hpb1_3k * sx - a1_3k * sy + hg_b_z2S;\n        hg_b_z2S = hpb0_3k * sx - a2_3k * sy;\n        bandH = sy;\n    } else {\n        // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:\n        //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series\n        //      on each side (LP of LP, HP of HP) = LR2. ----\n        opV = (monoS - op300aS) * G300;           // 300 Hz, section 1 (shared by low and rest)\n        opLp = opV + op300aS;\n        op300aS = opLp + opV;\n        xLo = opLp;\n        xRs = monoS - opLp;\n        if (slopeSel == 1) {\n            opV = (xLo - op300bS) * G300;        // low: second LP section\n            opLp = opV + op300bS;\n            op300bS = opLp + opV;\n            xLo = opLp;\n            opV = (xRs - op300cS) * G300;        // rest: second HP section\n            opLp = opV + op300cS;\n            op300cS = opLp + opV;\n            xRs = xRs - opLp;\n        }\n        opV = (xRs - op3kaS) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)\n        opLp = opV + op3kaS;\n        op3kaS = opLp + opV;\n        xMd = opLp;\n        xHg = xRs - opLp;\n        if (slopeSel == 1) {\n            opV = (xMd - op3kbS) * G3k;          // mid: second LP section\n            opLp = opV + op3kbS;\n            op3kbS = opLp + opV;\n            xMd = opLp;\n            opV = (xHg - op3kcS) * G3k;          // high: second HP section\n            opLp = opV + op3kcS;\n            op3kcS = opLp + opV;\n            xHg = xHg - opLp;\n        }\n        bandL = xLo;\n        bandM = xMd;\n        bandH = xHg;\n    }\n\n    // Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).\n    // colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the\n    // sample, so at a column flush it still holds the value of the column's last sample\n    // = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).\n    pole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));\n    pLS = bandL * bandL + pole * (pLS - bandL * bandL);\n    pMS = bandM * bandM + pole * (pMS - bandM * bandM);\n    pHS = bandH * bandH + pole * (pHS - bandH * bandH);\n    // columns.genexpr  --  duckScope gen~ part: column accumulator + flush (incl. transport-jump break flag)\n    //\n    // WHAT   While the current column index (col, from the beat position) stays the same, track the\n    //        mono min / max / first / last sample and the order of min vs max; when col changes, write the\n    //        finished column to buffer side0 (min, max, band RMS, first, last, order flag, break flag) and\n    //        the playhead column / window / playing flag to metaBuf, then reset the accumulators.\n    //        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on\n    //        the column after the one left, so the scope does not connect across the seam.\n    //        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of\n    //        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous\n    //        column's last sample into the new column's first sample counts towards the NEW column\n    //        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.\n    // WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the\n    //        part Phase 4 extends with the Side channel and sidechain buffers.\n    // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n    //        gen/analysis.genexpr at the line \"// @include gen/columns.genexpr\" (Max never sees this file).\n    //        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer side0 / metaBuf)\n    //        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.\n    // PHASE 4a  INSTANCES: the file is pasted twice (see gen/analysis.genexpr): as the main instance (names without\n    //        suffix, buffer side0, meta writes) and `as side` (names + \"S\", buffer renamed side0 -> side0 by amxd.py, no meta\n    //        writes: the column clock lastCol / col and the meta buffer stay shared). Names carrying the two-at-sign\n    //        token in this file are per-instance (token -> \"\" for main, \"S\" for side); the lines between the\n    //        if-main / endif markers exist only in the main instance. The side instance runs only while Param sideOn = 1\n    //        (gated in analysis.genexpr); its own lastColS is reset to -1 while off, so the first column after switching\n    //        on is neither flushed (stale accumulators) nor counted as a jump.\n    // PHASE 4b-2  a third paste `as sc` (names + \"C\", side0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr\n    //        exactly like the side instance (lastColC parked at -1 while off).\n    // PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)\n\n    // --- 4. accumulate min/max, flush when the column changes -----------------\n    if (col != lastColS) {\n        if (lastColS >= 0 && frozen < 0.5) {\n            poke(side0, accMinS, lastColS, 0);   // channel 0 = min\n            poke(side0, accMaxS, lastColS, 1);   // channel 1 = max\n            poke(side0, rmsLS, lastColS, 4);     // channel 4 = low band smoothed RMS (column end)\n            poke(side0, rmsMS, lastColS, 5);     // channel 5 = mid band smoothed RMS\n            poke(side0, rmsHS, lastColS, 6);     // channel 6 = high band smoothed RMS\n            poke(side0, accFirstS, lastColS, 8); // channel 8 = first sample\n            poke(side0, accLastS, lastColS, 9);  // channel 9 = last sample\n            poke(side0, (tMinS <= tMaxS) ? 1 : 0, lastColS, 10);  // channel 10 = min before max\n            poke(side0, curBreakS, lastColS, 11);                // channel 11 = break flag of THIS column (1 = jump before it)\n            poke(side0, accTvS, lastColS, 12);                   // channel 12 = total variation of the column (screen-blend emulation)\n        }\n        // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag\n        // belongs to the column that starts now; it is written when that column is flushed (the\n        // block above, next time round), because only then are its other channels written too.\n        // Also mark the column right after the one we leave (old data, left behind by the jump):\n        // the join \"last new column | old data\" would otherwise stay as a stray connector.\n        // (A normal sweep always has such a join at the playhead; the next overwrite replaces the\n        // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.\n        isJump = (lastColS >= 0 && col != ((lastColS + 1) % 2048)) ? 1 : 0;\n        if (isJump > 0 && frozen < 0.5) {\n            poke(side0, 1, (lastColS + 1) % 2048, 11);\n        }\n        curBreakS = isJump;\n        accMinS = monoS;\n        accMaxS = monoS;\n        accFirstS = monoS;\n        accLastS = monoS;\n        accTvS = abs(monoS - prevMonoS);   // step into the first sample belongs to the new column\n        cntS = 0;\n        tMinS = 0;\n        tMaxS = 0;\n        lastColS = col;\n    } else {\n        cntS = cntS + 1;\n        if (monoS < accMinS) { tMinS = cntS; }   // strict: ties keep the earlier time\n        if (monoS > accMaxS) { tMaxS = cntS; }\n        accMinS = min(accMinS, monoS);\n        accMaxS = max(accMaxS, monoS);\n        accLastS = monoS;\n        accTvS = accTvS + abs(monoS - prevMonoS);\n    }\n    prevMonoS = monoS;   // remembered for the next sample frame's step\n    rmsLS = sqrt(pLS);\n    rmsMS = sqrt(pMS);\n    rmsHS = sqrt(pHS);\n}\n\n// --- 7. Sidechain audio (Phase 4b-2) ---------------------------------------\n// The sidechain pair (in4 / in5) gets the same analysis as Mid / Side, pasted a third time `as sc` (names + \"C\",\n// scope0 -> sc0, meta writes stay with main). Runs ONLY while scOn = 1 (SC Source = Audio); while off, lastColC is\n// parked at -1 exactly like lastColS in section 6 (first column after switching on is not flushed / not a jump).\nif (scOn < 0.5) {\n    lastColC = -1;\n}\nif (scOn > 0.5) {\n    monoC = (in4 + in5) * 0.5;\n    // bands.genexpr  --  duckScope gen~ part: 3-band crossover split + band power envelopes\n    //\n    // WHAT   Splits the mono sum into low / mid / high at 300 Hz and 3000 Hz and keeps a smoothed POWER\n    //        envelope per band (pL / pM / pH, one-pole on b^2, time constant colSmoothMs). The column\n    //        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).\n    //        Crossover slope = Param bandSlope (dB per octave):\n    //          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)\n    //          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope\n    //                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)\n    //          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;\n    //                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)\n    //        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).\n    //        Steeper = bands overlap less = each colour primary dominates more often.\n    // WHY    Its own file: the filter network is long (every filter written out inline) and independent\n    //        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.\n    // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n    //        gen/analysis.genexpr where the line \"// @include gen/bands.genexpr\" stands (genexpr has\n    //        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,\n    //        bandSlope, History lo_a_z1 ... hg_b_z2, op300a ... op3kc, srPrev, cw300, al300, cw3k, al3k,\n    //        G300, G3k, pL, pM, pH) and the input `mono` live at the top of analysis.genexpr: History /\n    //        Param declarations must stay in one block at the top of the codebox, so parts contain code only.\n    // INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)\n    // CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope \"spectral energy\" mode\n    //        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.\n    // PHASE 4a INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on\n    //        input monoS. Names carrying the two-at-sign token (filter states, op* states, pL / pM / pH, mono) are\n    //        per-instance (token -> \"\" for main, \"S\" for side); the coefficients (srPrev, cw300 ... G3k) are shared and\n    //        only computed by the main instance (the lines between the if-main / endif markers). The side instance\n    //        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.\n    // PHASE 4b-2 a third paste `as sc` (names + \"C\") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.\n    // PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;\n    //        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)\n\n    // --- 0. band split ----------------------------------------------------------\n    // low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).\n    // genexpr functions cannot own History state, so each filter is written out inline.\n    //\n    // Coefficients depend only on samplerate: recomputed when it changes (first sample too).\n    bq = 0.70710678;\n\n    bandL = 0;\n    bandM = 0;\n    bandH = 0;\n    slopeSel = (bandSlope < 9) ? 0 : ((bandSlope < 18) ? 1 : 2);   // 0 = 6, 1 = 12, 2 = 24 dB/oct\n    if (slopeSel == 2) {\n        // ---- 24 dB/oct: LR4, RBJ Butterworth biquads ----\n        // 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)\n        n300 = 1 / (1 + al300);\n        a1_300 = -2 * cw300 * n300;\n        a2_300 = (1 - al300) * n300;\n        lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos\n        lpb1_300 = (1 - cw300) * n300;\n        hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)\n        hpb1_300 = -(1 + cw300) * n300;\n        // 3000 Hz\n        n3k = 1 / (1 + al3k);\n        a1_3k = -2 * cw3k * n3k;\n        a2_3k = (1 - al3k) * n3k;\n        lpb0_3k = (1 - cw3k) * 0.5 * n3k;\n        lpb1_3k = (1 - cw3k) * n3k;\n        hpb0_3k = (1 + cw3k) * 0.5 * n3k;\n        hpb1_3k = -(1 + cw3k) * n3k;\n\n        // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)\n        // LOW = LP300 twice\n        sx = monoC;\n        sy = lpb0_300 * sx + lo_a_z1C;\n        lo_a_z1C = lpb1_300 * sx - a1_300 * sy + lo_a_z2C;\n        lo_a_z2C = lpb0_300 * sx - a2_300 * sy;\n        sx = sy;\n        sy = lpb0_300 * sx + lo_b_z1C;\n        lo_b_z1C = lpb1_300 * sx - a1_300 * sy + lo_b_z2C;\n        lo_b_z2C = lpb0_300 * sx - a2_300 * sy;\n        bandL = sy;\n        // REST = HP300 twice\n        sx = monoC;\n        sy = hpb0_300 * sx + hi3_a_z1C;\n        hi3_a_z1C = hpb1_300 * sx - a1_300 * sy + hi3_a_z2C;\n        hi3_a_z2C = hpb0_300 * sx - a2_300 * sy;\n        sx = sy;\n        sy = hpb0_300 * sx + hi3_b_z1C;\n        hi3_b_z1C = hpb1_300 * sx - a1_300 * sy + hi3_b_z2C;\n        hi3_b_z2C = hpb0_300 * sx - a2_300 * sy;\n        rest = sy;\n        // MID = LP3000 twice on REST\n        sx = rest;\n        sy = lpb0_3k * sx + md_a_z1C;\n        md_a_z1C = lpb1_3k * sx - a1_3k * sy + md_a_z2C;\n        md_a_z2C = lpb0_3k * sx - a2_3k * sy;\n        sx = sy;\n        sy = lpb0_3k * sx + md_b_z1C;\n        md_b_z1C = lpb1_3k * sx - a1_3k * sy + md_b_z2C;\n        md_b_z2C = lpb0_3k * sx - a2_3k * sy;\n        bandM = sy;\n        // HIGH = HP3000 twice on REST\n        sx = rest;\n        sy = hpb0_3k * sx + hg_a_z1C;\n        hg_a_z1C = hpb1_3k * sx - a1_3k * sy + hg_a_z2C;\n        hg_a_z2C = hpb0_3k * sx - a2_3k * sy;\n        sx = sy;\n        sy = hpb0_3k * sx + hg_b_z1C;\n        hg_b_z1C = hpb1_3k * sx - a1_3k * sy + hg_b_z2C;\n        hg_b_z2C = hpb0_3k * sx - a2_3k * sy;\n        bandH = sy;\n    } else {\n        // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:\n        //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series\n        //      on each side (LP of LP, HP of HP) = LR2. ----\n        opV = (monoC - op300aC) * G300;           // 300 Hz, section 1 (shared by low and rest)\n        opLp = opV + op300aC;\n        op300aC = opLp + opV;\n        xLo = opLp;\n        xRs = monoC - opLp;\n        if (slopeSel == 1) {\n            opV = (xLo - op300bC) * G300;        // low: second LP section\n            opLp = opV + op300bC;\n            op300bC = opLp + opV;\n            xLo = opLp;\n            opV = (xRs - op300cC) * G300;        // rest: second HP section\n            opLp = opV + op300cC;\n            op300cC = opLp + opV;\n            xRs = xRs - opLp;\n        }\n        opV = (xRs - op3kaC) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)\n        opLp = opV + op3kaC;\n        op3kaC = opLp + opV;\n        xMd = opLp;\n        xHg = xRs - opLp;\n        if (slopeSel == 1) {\n            opV = (xMd - op3kbC) * G3k;          // mid: second LP section\n            opLp = opV + op3kbC;\n            op3kbC = opLp + opV;\n            xMd = opLp;\n            opV = (xHg - op3kcC) * G3k;          // high: second HP section\n            opLp = opV + op3kcC;\n            op3kcC = opLp + opV;\n            xHg = xHg - opLp;\n        }\n        bandL = xLo;\n        bandM = xMd;\n        bandH = xHg;\n    }\n\n    // Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).\n    // colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the\n    // sample, so at a column flush it still holds the value of the column's last sample\n    // = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).\n    pole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));\n    pLC = bandL * bandL + pole * (pLC - bandL * bandL);\n    pMC = bandM * bandM + pole * (pMC - bandM * bandM);\n    pHC = bandH * bandH + pole * (pHC - bandH * bandH);\n    // columns.genexpr  --  duckScope gen~ part: column accumulator + flush (incl. transport-jump break flag)\n    //\n    // WHAT   While the current column index (col, from the beat position) stays the same, track the\n    //        mono min / max / first / last sample and the order of min vs max; when col changes, write the\n    //        finished column to buffer sc0 (min, max, band RMS, first, last, order flag, break flag) and\n    //        the playhead column / window / playing flag to metaBuf, then reset the accumulators.\n    //        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on\n    //        the column after the one left, so the scope does not connect across the seam.\n    //        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of\n    //        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous\n    //        column's last sample into the new column's first sample counts towards the NEW column\n    //        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.\n    // WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the\n    //        part Phase 4 extends with the Side channel and sidechain buffers.\n    // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into\n    //        gen/analysis.genexpr at the line \"// @include gen/columns.genexpr\" (Max never sees this file).\n    //        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer sc0 / metaBuf)\n    //        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.\n    // PHASE 4a  INSTANCES: the file is pasted twice (see gen/analysis.genexpr): as the main instance (names without\n    //        suffix, buffer sc0, meta writes) and `as side` (names + \"S\", buffer renamed sc0 -> side0 by amxd.py, no meta\n    //        writes: the column clock lastCol / col and the meta buffer stay shared). Names carrying the two-at-sign\n    //        token in this file are per-instance (token -> \"\" for main, \"S\" for side); the lines between the\n    //        if-main / endif markers exist only in the main instance. The side instance runs only while Param sideOn = 1\n    //        (gated in analysis.genexpr); its own lastColS is reset to -1 while off, so the first column after switching\n    //        on is neither flushed (stale accumulators) nor counted as a jump.\n    // PHASE 4b-2  a third paste `as sc` (names + \"C\", sc0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr\n    //        exactly like the side instance (lastColC parked at -1 while off).\n    // PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)\n\n    // --- 4. accumulate min/max, flush when the column changes -----------------\n    if (col != lastColC) {\n        if (lastColC >= 0 && frozen < 0.5) {\n            poke(sc0, accMinC, lastColC, 0);   // channel 0 = min\n            poke(sc0, accMaxC, lastColC, 1);   // channel 1 = max\n            poke(sc0, rmsLC, lastColC, 4);     // channel 4 = low band smoothed RMS (column end)\n            poke(sc0, rmsMC, lastColC, 5);     // channel 5 = mid band smoothed RMS\n            poke(sc0, rmsHC, lastColC, 6);     // channel 6 = high band smoothed RMS\n            poke(sc0, accFirstC, lastColC, 8); // channel 8 = first sample\n            poke(sc0, accLastC, lastColC, 9);  // channel 9 = last sample\n            poke(sc0, (tMinC <= tMaxC) ? 1 : 0, lastColC, 10);  // channel 10 = min before max\n            poke(sc0, curBreakC, lastColC, 11);                // channel 11 = break flag of THIS column (1 = jump before it)\n            poke(sc0, accTvC, lastColC, 12);                   // channel 12 = total variation of the column (screen-blend emulation)\n        }\n        // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag\n        // belongs to the column that starts now; it is written when that column is flushed (the\n        // block above, next time round), because only then are its other channels written too.\n        // Also mark the column right after the one we leave (old data, left behind by the jump):\n        // the join \"last new column | old data\" would otherwise stay as a stray connector.\n        // (A normal sweep always has such a join at the playhead; the next overwrite replaces the\n        // flag with 0, so marking it is harmless.) First column after load (lastCol < 0): no break.\n        isJump = (lastColC >= 0 && col != ((lastColC + 1) % 2048)) ? 1 : 0;\n        if (isJump > 0 && frozen < 0.5) {\n            poke(sc0, 1, (lastColC + 1) % 2048, 11);\n        }\n        curBreakC = isJump;\n        accMinC = monoC;\n        accMaxC = monoC;\n        accFirstC = monoC;\n        accLastC = monoC;\n        accTvC = abs(monoC - prevMonoC);   // step into the first sample belongs to the new column\n        cntC = 0;\n        tMinC = 0;\n        tMaxC = 0;\n        lastColC = col;\n    } else {\n        cntC = cntC + 1;\n        if (monoC < accMinC) { tMinC = cntC; }   // strict: ties keep the earlier time\n        if (monoC > accMaxC) { tMaxC = cntC; }\n        accMinC = min(accMinC, monoC);\n        accMaxC = max(accMaxC, monoC);\n        accLastC = monoC;\n        accTvC = accTvC + abs(monoC - prevMonoC);\n    }\n    prevMonoC = monoC;   // remembered for the next sample frame's step\n    rmsLC = sqrt(pLC);\n    rmsMC = sqrt(pMC);\n    rmsHC = sqrt(pHC);\n}\n\nout1 = col;\n",
                                     "fontface": 0,
                                     "fontname": "<Monospaced>",
                                     "fontsize": 12.0,
                                     "id": "obj-4",
                                     "maxclass": "codebox",
-                                    "numinlets": 3,
+                                    "numinlets": 5,
                                     "numoutlets": 1,
                                     "outlettype": [
                                         ""
@@ -204,6 +206,42 @@
                                         22.0
                                     ],
                                     "text": "out 1"
+                                }
+                            },
+                            {
+                                "box": {
+                                    "id": "obj-6",
+                                    "maxclass": "newobj",
+                                    "numinlets": 0,
+                                    "numoutlets": 1,
+                                    "outlettype": [
+                                        ""
+                                    ],
+                                    "patching_rect": [
+                                        500,
+                                        14.0,
+                                        28.0,
+                                        22.0
+                                    ],
+                                    "text": "in 4"
+                                }
+                            },
+                            {
+                                "box": {
+                                    "id": "obj-7",
+                                    "maxclass": "newobj",
+                                    "numinlets": 0,
+                                    "numoutlets": 1,
+                                    "outlettype": [
+                                        ""
+                                    ],
+                                    "patching_rect": [
+                                        650,
+                                        14.0,
+                                        28.0,
+                                        22.0
+                                    ],
+                                    "text": "in 5"
                                 }
                             }
                         ],
@@ -253,6 +291,30 @@
                                     "destination": [
                                         "obj-5",
                                         0
+                                    ]
+                                }
+                            },
+                            {
+                                "patchline": {
+                                    "source": [
+                                        "obj-6",
+                                        0
+                                    ],
+                                    "destination": [
+                                        "obj-4",
+                                        3
+                                    ]
+                                }
+                            },
+                            {
+                                "patchline": {
+                                    "source": [
+                                        "obj-7",
+                                        0
+                                    ],
+                                    "destination": [
+                                        "obj-4",
+                                        4
                                     ]
                                 }
                             }
@@ -483,10 +545,10 @@
                     "patching_rect": [
                         560.0,
                         146.0,
-                        200.0,
+                        250.0,
                         22.0
                     ],
-                    "text": "buffers ---scope0 ---meta ---side0"
+                    "text": "buffers ---scope0 ---meta ---side0 ---sc0"
                 }
             },
             {
@@ -648,7 +710,7 @@
                     "presentation_rect": [
                         222,
                         2,
-                        100,
+                        56,
                         14
                     ],
                     "varname": "ovLabel"
@@ -1401,7 +1463,7 @@
                         520,
                         22
                     ],
-                    "text": "script sendbox ovLabel presentation_rect 600 2 100 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15, script sendbox ovLabel2 presentation_rect 600 134 86 14, script sendbox Ramp presentation_rect 600 148 86 15, script sendbox ovLabel3 presentation_rect 600 134 100 14, script sendbox Stereo presentation_rect 600 148 102 15"
+                    "text": "script sendbox ovLabel presentation_rect 600 2 56 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15, script sendbox ovLabel2 presentation_rect 600 134 86 14, script sendbox Ramp presentation_rect 600 148 86 15, script sendbox ovLabel3 presentation_rect 600 134 100 14, script sendbox Stereo presentation_rect 600 148 102 15"
                 }
             },
             {
@@ -1419,7 +1481,7 @@
                         520,
                         22
                     ],
-                    "text": "script sendbox ovLabel presentation_rect 222 2 100 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15, script sendbox ovLabel2 presentation_rect 222 134 86 14, script sendbox Ramp presentation_rect 222 148 86 15, script sendbox ovLabel3 presentation_rect 312 134 100 14, script sendbox Stereo presentation_rect 312 148 102 15"
+                    "text": "script sendbox ovLabel presentation_rect 222 2 56 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15, script sendbox ovLabel2 presentation_rect 222 134 86 14, script sendbox Ramp presentation_rect 222 148 86 15, script sendbox ovLabel3 presentation_rect 312 134 100 14, script sendbox Stereo presentation_rect 312 148 102 15"
                 }
             },
             {
@@ -1487,7 +1549,7 @@
                         280,
                         22
                     ],
-                    "text": "script sendbox scopeView presentation_rect 0 0 420 169"
+                    "text": "script sendbox scopeView presentation_rect 0 0 420 169, script sendbox SettingsTab presentation_rect 600 2 132 14"
                 }
             },
             {
@@ -1505,7 +1567,7 @@
                         280,
                         22
                     ],
-                    "text": "script sendbox scopeView presentation_rect 0 0 212 169"
+                    "text": "script sendbox scopeView presentation_rect 0 0 212 169, script sendbox SettingsTab presentation_rect 282 2 132 14"
                 }
             },
             {
@@ -1861,6 +1923,1466 @@
                         48
                     ],
                     "text": "STEREO (Phase 4a): Stereo menu (Mid / Side / M+S Overlay / M/S Stacked, hidden settings) -> prepend stereo -> scope view; > 0 -> prepend sideOn -> gen~ (Side analysis only runs when not Mid). Side data lives in buffer~ ---side0, bound by \"side0 ---side0\" (gen~) and the 3rd arg of \"buffers\" (scope view).",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 11.0
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-222",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        40,
+                        900,
+                        34
+                    ],
+                    "text": "SC ROUTING (4b fix 1): ONE live.routing (a device has one port). SC Source Audio -> port audio_inputs, MIDI -> port midi_inputs (index 0 = this device's sidechain). Type + channel menus fill from its lists (list -> clear + append, index -> set)."
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-224",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 5,
+                    "outlettype": [
+                        "",
+                        "",
+                        "",
+                        "",
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        104,
+                        220,
+                        22
+                    ],
+                    "text": "live.routing"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-225",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "",
+                        "clear"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        160,
+                        80,
+                        22
+                    ],
+                    "text": "t b l clear"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-226",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1740,
+                        190,
+                        40,
+                        22
+                    ],
+                    "text": "iter"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-227",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1740,
+                        220,
+                        100,
+                        22
+                    ],
+                    "text": "prepend append"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-228",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1870,
+                        190,
+                        30,
+                        22
+                    ],
+                    "text": "i"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-229",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1870,
+                        220,
+                        90,
+                        22
+                    ],
+                    "text": "prepend set"
+                }
+            },
+            {
+                "box": {
+                    "allowdrag": 0,
+                    "bgcolor": [
+                        1,
+                        1,
+                        1,
+                        0
+                    ],
+                    "bgfillcolor_angle": 270,
+                    "bgfillcolor_autogradient": 0,
+                    "bgfillcolor_color": [
+                        1,
+                        1,
+                        1,
+                        0
+                    ],
+                    "bgfillcolor_color1": [
+                        0.376471,
+                        0.384314,
+                        0.4,
+                        1
+                    ],
+                    "bgfillcolor_color2": [
+                        0.290196,
+                        0.309804,
+                        0.301961,
+                        1
+                    ],
+                    "bgfillcolor_proportion": 0.39,
+                    "bgfillcolor_type": "gradient",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "hint": "",
+                    "id": "obj-230",
+                    "items": [],
+                    "maxclass": "umenu",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "int",
+                        "",
+                        ""
+                    ],
+                    "parameter_enable": 0,
+                    "patching_rect": [
+                        1700,
+                        260,
+                        110,
+                        15
+                    ],
+                    "presentation": 1,
+                    "presentation_rect": [
+                        252,
+                        39,
+                        162,
+                        15
+                    ],
+                    "saved_attribute_attributes": {
+                        "textcolor": {
+                            "expression": "themecolor.live_lcd_control_fg"
+                        }
+                    },
+                    "textcolor": [
+                        1.0,
+                        0.709803921568627,
+                        0.196078431372549,
+                        1.0
+                    ],
+                    "varname": "scType",
+                    "annotation": "Track (or input) the sidechain is taken from"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-231",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        300,
+                        70,
+                        22
+                    ],
+                    "text": "type $1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-232",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "",
+                        "clear"
+                    ],
+                    "patching_rect": [
+                        2020,
+                        160,
+                        80,
+                        22
+                    ],
+                    "text": "t b l clear"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-233",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2060,
+                        190,
+                        40,
+                        22
+                    ],
+                    "text": "iter"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-234",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2060,
+                        220,
+                        100,
+                        22
+                    ],
+                    "text": "prepend append"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-235",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        2190,
+                        190,
+                        30,
+                        22
+                    ],
+                    "text": "i"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-236",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2190,
+                        220,
+                        90,
+                        22
+                    ],
+                    "text": "prepend set"
+                }
+            },
+            {
+                "box": {
+                    "allowdrag": 0,
+                    "bgcolor": [
+                        1,
+                        1,
+                        1,
+                        0
+                    ],
+                    "bgfillcolor_angle": 270,
+                    "bgfillcolor_autogradient": 0,
+                    "bgfillcolor_color": [
+                        1,
+                        1,
+                        1,
+                        0
+                    ],
+                    "bgfillcolor_color1": [
+                        0.376471,
+                        0.384314,
+                        0.4,
+                        1
+                    ],
+                    "bgfillcolor_color2": [
+                        0.290196,
+                        0.309804,
+                        0.301961,
+                        1
+                    ],
+                    "bgfillcolor_proportion": 0.39,
+                    "bgfillcolor_type": "gradient",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "hint": "",
+                    "id": "obj-237",
+                    "items": [],
+                    "maxclass": "umenu",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "int",
+                        "",
+                        ""
+                    ],
+                    "parameter_enable": 0,
+                    "patching_rect": [
+                        2020,
+                        260,
+                        78,
+                        15
+                    ],
+                    "presentation": 1,
+                    "presentation_rect": [
+                        252,
+                        58,
+                        162,
+                        15
+                    ],
+                    "saved_attribute_attributes": {
+                        "textcolor": {
+                            "expression": "themecolor.live_lcd_control_fg"
+                        }
+                    },
+                    "textcolor": [
+                        1.0,
+                        0.709803921568627,
+                        0.196078431372549,
+                        1.0
+                    ],
+                    "varname": "scChannel",
+                    "annotation": "Tap point: Pre FX / Post FX / Post Mixer"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-238",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2020,
+                        300,
+                        70,
+                        22
+                    ],
+                    "text": "channel $1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-239",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        70,
+                        120,
+                        22
+                    ],
+                    "text": "prepend cur_type"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-240",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        100,
+                        120,
+                        22
+                    ],
+                    "text": "prepend cur_channel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-241",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        130,
+                        120,
+                        22
+                    ],
+                    "text": "prepend types"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-242",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        160,
+                        120,
+                        22
+                    ],
+                    "text": "prepend channels"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-243",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        190,
+                        120,
+                        22
+                    ],
+                    "text": "prepend dumpout"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-244",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2490,
+                        130,
+                        170,
+                        22
+                    ],
+                    "text": "print duckScope_SC_routing"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-270",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        760,
+                        900,
+                        20
+                    ],
+                    "text": "VERIFY (temporary, Phase 4b-1): raw MIDI bytes arriving in the device -> Console \"duckScope_SC_midi\"; plugin~ outlets 2/3 (sidechain pair) peak once per second -> Console \"duckScope_SC_level\""
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-271",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        800,
+                        60,
+                        22
+                    ],
+                    "text": "midiin"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-272",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        840,
+                        170,
+                        22
+                    ],
+                    "text": "print duckScope_SC_midi"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-273",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "float"
+                    ],
+                    "patching_rect": [
+                        1950,
+                        800,
+                        95,
+                        22
+                    ],
+                    "text": "peakamp~ 1000"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-274",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1950,
+                        840,
+                        80,
+                        22
+                    ],
+                    "text": "prepend L"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-275",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1950,
+                        880,
+                        170,
+                        22
+                    ],
+                    "text": "print duckScope_SC_level"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-276",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "float"
+                    ],
+                    "patching_rect": [
+                        2220,
+                        800,
+                        95,
+                        22
+                    ],
+                    "text": "peakamp~ 1000"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-277",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2220,
+                        840,
+                        80,
+                        22
+                    ],
+                    "text": "prepend R"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-278",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2220,
+                        880,
+                        170,
+                        22
+                    ],
+                    "text": "print duckScope_SC_level"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-279",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        960,
+                        900,
+                        34
+                    ],
+                    "text": "SETTINGS PAGES (Phase 4b-1, page contents 4b fix 1): tab View / Sidechain + Set open/closed -> visibility. open + page -> pack -> view / sidechain visible flags. Tab is UI state only (Live parameter \"Settings Page\", Hidden = not automatable, not stored, not in any bank)."
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-280",
+                    "maxclass": "live.tab",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "",
+                        "",
+                        "float"
+                    ],
+                    "parameter_enable": 1,
+                    "patching_rect": [
+                        1700,
+                        1000,
+                        100,
+                        20
+                    ],
+                    "saved_attribute_attributes": {
+                        "valueof": {
+                            "parameter_enum": [
+                                "View",
+                                "Sidechain"
+                            ],
+                            "parameter_longname": "Settings Page",
+                            "parameter_mmax": 1,
+                            "parameter_modmode": 0,
+                            "parameter_shortname": "Page",
+                            "parameter_type": 2,
+                            "parameter_unitstyle": 9,
+                            "parameter_initial_enable": 1,
+                            "parameter_initial": [
+                                0
+                            ],
+                            "parameter_invisible": 2
+                        }
+                    },
+                    "varname": "SettingsTab",
+                    "presentation": 1,
+                    "presentation_rect": [
+                        282,
+                        2,
+                        132,
+                        14
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-281",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 2,
+                    "outlettype": [
+                        "bang",
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        1040,
+                        50,
+                        22
+                    ],
+                    "text": "t b i"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-282",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        1080,
+                        60,
+                        22
+                    ],
+                    "text": "pack 0 0"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-283",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 2,
+                    "outlettype": [
+                        "int",
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        1120,
+                        70,
+                        22
+                    ],
+                    "text": "unpack 0 0"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-284",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1700,
+                        1170,
+                        40,
+                        22
+                    ],
+                    "text": "*"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-285",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1760,
+                        1150,
+                        40,
+                        22
+                    ],
+                    "text": "!- 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-286",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1900,
+                        1170,
+                        40,
+                        22
+                    ],
+                    "text": "*"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-287",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "bang",
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        1215,
+                        60,
+                        22
+                    ],
+                    "text": "sel 0 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-288",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1780,
+                        1215,
+                        40,
+                        22
+                    ],
+                    "text": "!- 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-289",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "bang",
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        1215,
+                        60,
+                        22
+                    ],
+                    "text": "sel 0 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-290",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1980,
+                        1215,
+                        40,
+                        22
+                    ],
+                    "text": "!- 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-291",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2100,
+                        1215,
+                        260,
+                        22
+                    ],
+                    "text": "script sendbox SettingsTab hidden $1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-292",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        1260,
+                        700,
+                        22
+                    ],
+                    "text": "script sendbox SCSource hidden $1, script sendbox scFromLabel hidden $1, script sendbox scType hidden $1, script sendbox scTapLabel hidden $1, script sendbox scChannel hidden $1, script sendbox scViewLabel hidden $1, script sendbox SCView hidden $1, script sendbox scRampLabel hidden $1, script sendbox SCRamp hidden $1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-293",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        1300,
+                        700,
+                        22
+                    ],
+                    "text": "script sendbox SCSource presentation_rect 600 20 192 15, script sendbox scFromLabel presentation_rect 600 40 28 13, script sendbox scType presentation_rect 600 39 162 15, script sendbox scTapLabel presentation_rect 600 59 28 13, script sendbox scChannel presentation_rect 600 58 162 15, script sendbox scViewLabel presentation_rect 600 82 94 12, script sendbox SCView presentation_rect 600 95 94 15, script sendbox scRampLabel presentation_rect 600 82 94 12, script sendbox SCRamp presentation_rect 600 95 94 15"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-294",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        1340,
+                        700,
+                        22
+                    ],
+                    "text": "script sendbox SCSource presentation_rect 222 20 192 15, script sendbox scFromLabel presentation_rect 222 40 28 13, script sendbox scType presentation_rect 252 39 162 15, script sendbox scTapLabel presentation_rect 222 59 28 13, script sendbox scChannel presentation_rect 252 58 162 15, script sendbox scViewLabel presentation_rect 222 82 94 12, script sendbox SCView presentation_rect 222 95 94 15, script sendbox scRampLabel presentation_rect 320 82 94 12, script sendbox SCRamp presentation_rect 320 95 94 15"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-295",
+                    "maxclass": "live.tab",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "",
+                        "",
+                        "float"
+                    ],
+                    "parameter_enable": 1,
+                    "patching_rect": [
+                        1700,
+                        440,
+                        192,
+                        15
+                    ],
+                    "saved_attribute_attributes": {
+                        "valueof": {
+                            "parameter_enum": [
+                                "Off",
+                                "Audio",
+                                "MIDI"
+                            ],
+                            "parameter_longname": "SC Source",
+                            "parameter_mmax": 2,
+                            "parameter_modmode": 0,
+                            "parameter_shortname": "SC Source",
+                            "parameter_type": 2,
+                            "parameter_unitstyle": 9,
+                            "parameter_initial_enable": 1,
+                            "parameter_initial": [
+                                0
+                            ]
+                        }
+                    },
+                    "varname": "SCSource",
+                    "presentation": 1,
+                    "presentation_rect": [
+                        222,
+                        20,
+                        192,
+                        15
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-299",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        470,
+                        60,
+                        22
+                    ],
+                    "text": "deferlow"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-296",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "bang",
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        505,
+                        60,
+                        22
+                    ],
+                    "text": "sel 1 2"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-297",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        545,
+                        200,
+                        22
+                    ],
+                    "text": "port audio_inputs, index 0"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-298",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1960,
+                        545,
+                        200,
+                        22
+                    ],
+                    "text": "port midi_inputs, index 0"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-300",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        "int"
+                    ],
+                    "patching_rect": [
+                        2300,
+                        470,
+                        40,
+                        22
+                    ],
+                    "text": "== 1"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-301",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2300,
+                        510,
+                        100,
+                        22
+                    ],
+                    "text": "prepend scOn"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-302",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2420,
+                        510,
+                        100,
+                        22
+                    ],
+                    "text": "prepend sc"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-303",
+                    "maxclass": "live.menu",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "",
+                        "",
+                        "float"
+                    ],
+                    "parameter_enable": 1,
+                    "patching_rect": [
+                        1700,
+                        640,
+                        100,
+                        15
+                    ],
+                    "saved_attribute_attributes": {
+                        "valueof": {
+                            "parameter_longname": "SC View",
+                            "parameter_shortname": "SC View",
+                            "parameter_modmode": 0,
+                            "parameter_type": 2,
+                            "parameter_initial_enable": 1,
+                            "parameter_linknames": 1,
+                            "parameter_enum": [
+                                "Lane above",
+                                "On top"
+                            ],
+                            "parameter_mmax": 1,
+                            "parameter_initial": [
+                                0
+                            ]
+                        }
+                    },
+                    "varname": "SCView",
+                    "presentation": 1,
+                    "presentation_rect": [
+                        222,
+                        95,
+                        94,
+                        15
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-304",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1700,
+                        680,
+                        100,
+                        22
+                    ],
+                    "text": "prepend scview"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-305",
+                    "maxclass": "live.menu",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "",
+                        "",
+                        "float"
+                    ],
+                    "parameter_enable": 1,
+                    "patching_rect": [
+                        1900,
+                        640,
+                        100,
+                        15
+                    ],
+                    "saved_attribute_attributes": {
+                        "valueof": {
+                            "parameter_longname": "SC Ramp",
+                            "parameter_shortname": "SC Ramp",
+                            "parameter_modmode": 0,
+                            "parameter_type": 2,
+                            "parameter_initial_enable": 1,
+                            "parameter_linknames": 1,
+                            "parameter_enum": [
+                                "Band Mix",
+                                "Spectral",
+                                "RdYlBu",
+                                "PuOr",
+                                "RdBu",
+                                "Viridis",
+                                "Heatmap",
+                                "Magma",
+                                "Inferno",
+                                "Mono"
+                            ],
+                            "parameter_mmax": 9,
+                            "parameter_initial": [
+                                5
+                            ]
+                        }
+                    },
+                    "varname": "SCRamp",
+                    "presentation": 1,
+                    "presentation_rect": [
+                        320,
+                        95,
+                        94,
+                        15
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-306",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        680,
+                        100,
+                        22
+                    ],
+                    "text": "prepend scramp"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-307",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2100,
+                        600,
+                        100,
+                        20
+                    ],
+                    "text": "From",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "presentation": 1,
+                    "presentation_rect": [
+                        222,
+                        40,
+                        28,
+                        13
+                    ],
+                    "varname": "scFromLabel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-308",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2100,
+                        630,
+                        100,
+                        20
+                    ],
+                    "text": "Tap",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "presentation": 1,
+                    "presentation_rect": [
+                        222,
+                        59,
+                        28,
+                        13
+                    ],
+                    "varname": "scTapLabel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-309",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2100,
+                        660,
+                        100,
+                        20
+                    ],
+                    "text": "SC View",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "presentation": 1,
+                    "presentation_rect": [
+                        222,
+                        82,
+                        94,
+                        12
+                    ],
+                    "varname": "scViewLabel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-310",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2100,
+                        690,
+                        100,
+                        20
+                    ],
+                    "text": "SC Ramp",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "presentation": 1,
+                    "presentation_rect": [
+                        320,
+                        82,
+                        94,
+                        12
+                    ],
+                    "varname": "scRampLabel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-311",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        560.0,
+                        202.0,
+                        100.0,
+                        22.0
+                    ],
+                    "text": "sc0 ---sc0"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-312",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 2,
+                    "patching_rect": [
+                        260,
+                        380,
+                        230,
+                        22.0
+                    ],
+                    "text": "buffer~ ---sc0 @samps 2048 @chans 13",
+                    "outlettype": [
+                        "float",
+                        "bang"
+                    ]
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-313",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        410,
+                        900,
+                        34
+                    ],
+                    "text": "SC SOURCE (4b-2): live.tab Off / Audio / MIDI. Audio -> port audio_inputs, MIDI -> port midi_inputs (deferlow: the port message must not arrive before live.routing is ready; Off leaves the port as is). == 1 -> scOn (gen~ analysis of the sidechain) and sc (scope draws it) only for Audio.",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 11.0
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-314",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1700,
+                        605,
+                        900,
+                        34
+                    ],
+                    "text": "SC DISPLAY (4b-2): SC View (Lane above / On top) -> prepend scview, SC Ramp (colour ramp of the sidechain layer, same list as Ramp) -> prepend scramp, both -> scope view. SC data lives in buffer~ ---sc0 (bound by \"sc0 ---sc0\" to gen~ and the 4th arg of \"buffers\" to the scope view).",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
@@ -2422,18 +3944,6 @@
             {
                 "patchline": {
                     "source": [
-                        "obj-201",
-                        0
-                    ],
-                    "destination": [
-                        "obj-87",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
                         "obj-91",
                         0
                     ],
@@ -2487,30 +3997,6 @@
                     ],
                     "destination": [
                         "obj-84",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-203",
-                        0
-                    ],
-                    "destination": [
-                        "obj-94",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-203",
-                        1
-                    ],
-                    "destination": [
-                        "obj-95",
                         0
                     ]
                 }
@@ -2670,6 +4156,1002 @@
                         0
                     ]
                 }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        2
+                    ],
+                    "destination": [
+                        "obj-225",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-225",
+                        1
+                    ],
+                    "destination": [
+                        "obj-226",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-226",
+                        0
+                    ],
+                    "destination": [
+                        "obj-227",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-227",
+                        0
+                    ],
+                    "destination": [
+                        "obj-230",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-225",
+                        2
+                    ],
+                    "destination": [
+                        "obj-230",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-225",
+                        0
+                    ],
+                    "destination": [
+                        "obj-228",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        0
+                    ],
+                    "destination": [
+                        "obj-228",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-228",
+                        0
+                    ],
+                    "destination": [
+                        "obj-229",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-229",
+                        0
+                    ],
+                    "destination": [
+                        "obj-230",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-230",
+                        0
+                    ],
+                    "destination": [
+                        "obj-231",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-231",
+                        0
+                    ],
+                    "destination": [
+                        "obj-224",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        3
+                    ],
+                    "destination": [
+                        "obj-232",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-232",
+                        1
+                    ],
+                    "destination": [
+                        "obj-233",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-233",
+                        0
+                    ],
+                    "destination": [
+                        "obj-234",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-234",
+                        0
+                    ],
+                    "destination": [
+                        "obj-237",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-232",
+                        2
+                    ],
+                    "destination": [
+                        "obj-237",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-232",
+                        0
+                    ],
+                    "destination": [
+                        "obj-235",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        1
+                    ],
+                    "destination": [
+                        "obj-235",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-235",
+                        0
+                    ],
+                    "destination": [
+                        "obj-236",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-236",
+                        0
+                    ],
+                    "destination": [
+                        "obj-237",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-237",
+                        0
+                    ],
+                    "destination": [
+                        "obj-238",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-238",
+                        0
+                    ],
+                    "destination": [
+                        "obj-224",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        0
+                    ],
+                    "destination": [
+                        "obj-239",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        1
+                    ],
+                    "destination": [
+                        "obj-240",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        2
+                    ],
+                    "destination": [
+                        "obj-241",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        3
+                    ],
+                    "destination": [
+                        "obj-242",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-224",
+                        4
+                    ],
+                    "destination": [
+                        "obj-243",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-239",
+                        0
+                    ],
+                    "destination": [
+                        "obj-244",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-240",
+                        0
+                    ],
+                    "destination": [
+                        "obj-244",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-241",
+                        0
+                    ],
+                    "destination": [
+                        "obj-244",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-242",
+                        0
+                    ],
+                    "destination": [
+                        "obj-244",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-243",
+                        0
+                    ],
+                    "destination": [
+                        "obj-244",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-271",
+                        0
+                    ],
+                    "destination": [
+                        "obj-272",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-1",
+                        2
+                    ],
+                    "destination": [
+                        "obj-273",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-273",
+                        0
+                    ],
+                    "destination": [
+                        "obj-274",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-274",
+                        0
+                    ],
+                    "destination": [
+                        "obj-275",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-1",
+                        3
+                    ],
+                    "destination": [
+                        "obj-276",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-276",
+                        0
+                    ],
+                    "destination": [
+                        "obj-277",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-277",
+                        0
+                    ],
+                    "destination": [
+                        "obj-278",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-280",
+                        0
+                    ],
+                    "destination": [
+                        "obj-281",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-281",
+                        1
+                    ],
+                    "destination": [
+                        "obj-282",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-281",
+                        0
+                    ],
+                    "destination": [
+                        "obj-282",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-91",
+                        0
+                    ],
+                    "destination": [
+                        "obj-282",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-282",
+                        0
+                    ],
+                    "destination": [
+                        "obj-283",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-283",
+                        0
+                    ],
+                    "destination": [
+                        "obj-284",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-283",
+                        1
+                    ],
+                    "destination": [
+                        "obj-285",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-285",
+                        0
+                    ],
+                    "destination": [
+                        "obj-284",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-283",
+                        0
+                    ],
+                    "destination": [
+                        "obj-286",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-283",
+                        1
+                    ],
+                    "destination": [
+                        "obj-286",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-284",
+                        0
+                    ],
+                    "destination": [
+                        "obj-287",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-284",
+                        0
+                    ],
+                    "destination": [
+                        "obj-288",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-286",
+                        0
+                    ],
+                    "destination": [
+                        "obj-289",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-286",
+                        0
+                    ],
+                    "destination": [
+                        "obj-290",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-288",
+                        0
+                    ],
+                    "destination": [
+                        "obj-87",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-287",
+                        0
+                    ],
+                    "destination": [
+                        "obj-94",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-287",
+                        1
+                    ],
+                    "destination": [
+                        "obj-95",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-201",
+                        0
+                    ],
+                    "destination": [
+                        "obj-291",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-291",
+                        0
+                    ],
+                    "destination": [
+                        "obj-84",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-290",
+                        0
+                    ],
+                    "destination": [
+                        "obj-292",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-289",
+                        0
+                    ],
+                    "destination": [
+                        "obj-293",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-289",
+                        1
+                    ],
+                    "destination": [
+                        "obj-294",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-292",
+                        0
+                    ],
+                    "destination": [
+                        "obj-84",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-293",
+                        0
+                    ],
+                    "destination": [
+                        "obj-84",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-294",
+                        0
+                    ],
+                    "destination": [
+                        "obj-84",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-1",
+                        2
+                    ],
+                    "destination": [
+                        "obj-11",
+                        3
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-1",
+                        3
+                    ],
+                    "destination": [
+                        "obj-11",
+                        4
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-22",
+                        0
+                    ],
+                    "destination": [
+                        "obj-311",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-311",
+                        0
+                    ],
+                    "destination": [
+                        "obj-11",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-295",
+                        0
+                    ],
+                    "destination": [
+                        "obj-299",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-299",
+                        0
+                    ],
+                    "destination": [
+                        "obj-296",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-296",
+                        0
+                    ],
+                    "destination": [
+                        "obj-297",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-296",
+                        1
+                    ],
+                    "destination": [
+                        "obj-298",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-297",
+                        0
+                    ],
+                    "destination": [
+                        "obj-224",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-298",
+                        0
+                    ],
+                    "destination": [
+                        "obj-224",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-295",
+                        0
+                    ],
+                    "destination": [
+                        "obj-300",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-300",
+                        0
+                    ],
+                    "destination": [
+                        "obj-301",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-300",
+                        0
+                    ],
+                    "destination": [
+                        "obj-302",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-301",
+                        0
+                    ],
+                    "destination": [
+                        "obj-11",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-302",
+                        0
+                    ],
+                    "destination": [
+                        "obj-52",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-303",
+                        0
+                    ],
+                    "destination": [
+                        "obj-304",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-304",
+                        0
+                    ],
+                    "destination": [
+                        "obj-52",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-305",
+                        0
+                    ],
+                    "destination": [
+                        "obj-306",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "source": [
+                        "obj-306",
+                        0
+                    ],
+                    "destination": [
+                        "obj-52",
+                        0
+                    ]
+                }
             }
         ],
         "latency": 0,
@@ -2767,9 +5249,9 @@
                         "X Units",
                         "Ramp",
                         "Stereo",
-                        "-",
-                        "-",
-                        "-",
+                        "SC Source",
+                        "SC View",
+                        "SC Ramp",
                         "-",
                         "-"
                     ]
@@ -2794,6 +5276,26 @@
             "obj-214": [
                 "Stereo",
                 "Stereo",
+                0
+            ],
+            "obj-280": [
+                "Settings Page",
+                "Page",
+                0
+            ],
+            "obj-295": [
+                "SC Source",
+                "SC Source",
+                0
+            ],
+            "obj-303": [
+                "SC View",
+                "SC View",
+                0
+            ],
+            "obj-305": [
+                "SC Ramp",
+                "SC Ramp",
                 0
             ]
         }
