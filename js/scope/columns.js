@@ -17,7 +17,11 @@
         Per frame: P.begin(mins, maxs) -> P.setScale(amp, mid, h) -> P.loadExtra(...) -> P.compute(...).
  CHANNELS (1-based, as Buffer.peek wants them) 1 min, 2 max, 5 / 6 / 7 low / mid / high band RMS, 9 first
         sample, 10 last sample, 11 order flag (1 = min before max), 12 break flag.
- PHASES 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
+ CHANNEL 13 (optional, 1-based) = total variation of the column (sum of |sample step|). Per pixel:
+        N = (sum of the merged columns' TV) / (merged max - min), clamped >= 1 = how often the waveform
+        sweeps over the pixel = overlap for the screen-blend emulation (Band Mix only, js/color/pixel_color.js).
+        A buffer with only 12 channels (or another ramp) -> no TV, N = 1 (feature off).
+ PHASES 2026-11-17 screen-blend emulation (TV channel, N), 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
         flag), 3d (moved out of scope_view.js)
 */
 
@@ -37,7 +41,7 @@ function create() {
         w: 0, yTops: null, yBots: null, silent: null, keys: null, ys: null, brk: null,
         // per-frame channel data (set by begin / loadExtra)
         mins: null, maxs: null, bl: null, bm: null, bh: null, brkCh: null,
-        firsts: null, lasts: null, ords: null,
+        firsts: null, lasts: null, ords: null, tvs: null,
         needBands: false, haveLine: false,
         amp: 1, mid: 0, h: 0                                   // y scale for this frame
     };
@@ -57,7 +61,7 @@ function create() {
     // begin(mins, maxs): start a frame with the already peeked min / max channels; clears the rest.
     P.begin = function (mins, maxs) {
         P.mins = mins; P.maxs = maxs;
-        P.bl = P.bm = P.bh = P.firsts = P.lasts = P.ords = P.brkCh = null;
+        P.bl = P.bm = P.bh = P.firsts = P.lasts = P.ords = P.brkCh = P.tvs = null;
         P.needBands = false; P.haveLine = false;
     };
 
@@ -68,8 +72,9 @@ function create() {
 
     // loadExtra(buf, drawMode, wantBands): peek the channels pixel computation needs for this mode:
     // band RMS (unless the ramp is constant), the break flag (Line / Outline / Fill edge), first / last / order
-    // (Line only; haveLine stays false if the buffer has only 8 channels).
-    P.loadExtra = function (buf, drawMode, wantBands) {
+    // (Line only; haveLine stays false if the buffer has only 8 channels). wantTv (optional): also peek the
+    // total variation channel (gen~ 0-based ch 12 = 1-based 13); P.tvs stays null (N = 1) if the buffer has no such channel.
+    P.loadExtra = function (buf, drawMode, wantBands, wantTv) {
         P.needBands = wantBands;
         if (P.needBands) {
             P.bl = toArray(buf.peek(5, 0, COLS));        // low / mid / high band RMS (gen~ ch 5-7)
@@ -80,6 +85,14 @@ function create() {
         // 3c fix 2: break flag (gen~ 0-based ch 11 = 1-based 12); all modes since Fill got an edge (3d follow-up)
         P.brkCh = toArray(buf.peek(12, 0, COLS));
         if (P.brkCh.length < COLS) P.brkCh = null;
+        if (wantTv) {
+            try {
+                if (buf.channelcount() >= 13) {
+                    P.tvs = toArray(buf.peek(13, 0, COLS));
+                    if (P.tvs.length < COLS) P.tvs = null;
+                }
+            } catch (e) { P.tvs = null; }
+        }
         P.haveLine = false;
         if (drawMode === 0) {
             P.firsts = toArray(buf.peek(9, 0, COLS));    // first / last mono sample, order flag (ch 9-11)
@@ -94,7 +107,7 @@ function create() {
     // signal order: ys = 4 y values per pixel: first, a, b, last) and the color key (color = js/color/pixel_color.js).
     P.compute = function (xa, xb, w, color) {
         var mid = P.mid, amp = P.amp, h = P.h;
-        var dMins = P.mins, dMaxs = P.maxs, dBL = P.bl, dBM = P.bm, dBH = P.bh, dBrk = P.brkCh;
+        var dMins = P.mins, dMaxs = P.maxs, dBL = P.bl, dBM = P.bm, dBH = P.bh, dBrk = P.brkCh, dTv = P.tvs;
         var yTops = P.yTops, yBots = P.yBots, ys = P.ys, brk = P.brk, silent = P.silent, keys = P.keys;
         var dNeedBands = P.needBands, dHaveLine = P.haveLine;
         for (var x = xa; x < xb; x++) {
@@ -110,12 +123,18 @@ function create() {
                     if (dBH[c] > bh) bh = dBH[c];
                 }
             }
+            // overlap N = total variation of the merged columns / their range (>= 1); 1 without a TV channel
+            var tvSum = 0, nOv = 1;
+            if (dTv) {
+                for (var ct = c0; ct < c1 && ct < COLS; ct++) tvSum += dTv[ct];
+                nOv = Math.max(1, tvSum / Math.max(hi - lo, 1e-6));
+            }
             var bf = 0;
             if (dBrk) for (var cb = c0; cb < c1 && cb < COLS; cb++) if (dBrk[cb] > 0.5) { bf = 1; break; }
             brk[x] = bf;
             var isSilent = Math.max(hi, -lo) < SILENCE;   // |min| and |max| both below -80 dBFS
             silent[x] = isSilent ? 1 : 0;
-            keys[x] = isSilent ? -1 : color.key(bl, bm, bh);
+            keys[x] = isSilent ? -1 : color.key(bl, bm, bh, nOv);
             yTops[x] = Math.max(0, Math.min(h, mid - hi * amp));   // clamp to the view
             yBots[x] = Math.max(0, Math.min(h, mid - lo * amp));
             if (dHaveLine) {
