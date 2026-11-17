@@ -34,6 +34,15 @@ var TEST = {
 };
 
 var autowatch = 0;
+// Phase 6 fix 3: fake file layer for the shape library. TEST.fs = {path: json text}; no disk access.
+TEST.fs = {};
+TEST.failWrite = false;
+function Dict() { this.txt = "{}"; }
+Dict.prototype.import_json = function (path) { if (!(path in TEST.fs)) throw new Error("no such file"); this.txt = TEST.fs[path]; };
+Dict.prototype.export_json = function (path) { if (TEST.failWrite) throw new Error("write denied"); TEST.fs[path] = this.txt; };
+Dict.prototype.parse = function (t) { this.txt = t; };
+Dict.prototype.stringify = function () { return this.txt; };
+
 var outlets = 0;
 // outlet(n, ...): Max outlet; recorded as "n:arg arg ..." in TEST.out (Phase 6: shapeedit messages)
 TEST.out = [];
