@@ -38,13 +38,15 @@ All device files sit next to `duckScope.amxd` (`scope_view.js`, `sc_routing.js`,
 The `.amxd` is generated. Never edit it by hand: edit the sources and pack.
 
 ```sh
-python3 tools/amxd.py unpack       # duckScope.amxd -> src/duckScope.json (only after saving the device in Max)
-# edit src/duckScope.json, scope_view.js, js/**/*.js, gen/*.genexpr
+python3 tools/amxd.py unpack       # duckScope.amxd -> src/patch/ (only after saving the device in Max)
+# edit src/patch/sections/*.json, scope_view.js, js/**/*.js, gen/*.genexpr
 python3 tools/amxd.py pack         # sources -> duckScope.amxd (runs lint)
 python3 tools/run_tests.py         # regression test, must report 0 diffs
-python3 tools/amxd.py roundtrip duckScope.amxd
+python3 tools/amxd.py check        # split + merge + pack of the device must be byte-identical
 ```
 
+- The patch source is split by concern: `src/patch/sections/NN_<name>.json` hold the boxes and patchlines (one per line), `sections.json` says which box belongs to which section, `order.json` keeps the original box and line order. A new box goes into a section file and into `sections.json`. Details: header of `tools/amxd.py`.
+- `python3 tools/patch.py show <id|varname>`, `find <text>`, `wires <id>`, `section [name]`, `next-id` query the patch source without opening whole files.
 - `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
 - `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json` and runs the sidechain menu test (`test/sc_routing_test.js`, mock Live API). Use `--update` only for intended visual changes.
 - After changing the patch or gen~ code, delete and re-add the device in Live. After editing a file in `js/`, re-save `scope_view.js` or re-add the device.
@@ -54,11 +56,11 @@ python3 tools/amxd.py roundtrip duckScope.amxd
 | Path | Contents |
 |---|---|
 | `duckScope.amxd` | the device (built by `tools/amxd.py pack`) |
-| `src/duckScope.json` | editable patch source |
+| `src/patch/` | editable patch source, split into sections (`sections/`, `sections.json`, `order.json`, `patcher.json`, `parameters.json`) |
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API (device's sidechain audio input and MIDI input) |
 | `gen/` | gen~ analysis (beat clock, band split, column writer) |
-| `tools/` | `amxd.py` (unpack / pack / lint / roundtrip), `run_tests.py`, `ramps.py` |
+| `tools/` | `amxd.py` (unpack / pack / lint / roundtrip / check), `patch.py` (patch query), `run_tests.py`, `ramps.py` |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
 | `templates/` | default Max box JSON used when adding objects |
 
