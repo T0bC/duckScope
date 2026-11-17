@@ -1,9 +1,9 @@
 /*
  fixtures.js  --  synthetic scope buffers for the regression tests
 
- WHAT   Builds the buffer contents gen~ would write (see docs/PLAN.md 3.3): 2048 columns x 12
+ WHAT   Builds the buffer contents gen~ would write (see docs/PLAN.md 3.3): 2048 columns x 13
         channels (0-based: 0 min, 1 max, 4/5/6 low/mid/high band RMS, 8 first, 9 last,
-        10 order flag, 11 break flag) plus the meta buffer (current column, window beats,
+        10 order flag, 11 break flag, 12 total variation = sum of |sample steps|; 2026-11-17 screen-blend emulation) plus the meta buffer (current column, window beats,
         playing, frozen, tempo). Signals are deterministic (own PRNG, no Math.random).
  WHY    The renderer is tested against fixed inputs so any change in its drawing output shows up.
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
@@ -44,10 +44,12 @@ var FX = (function () {
 
     // writeCol(c, sweep): write column c like gen~ would (min, max, bands, first, last, order flag)
     function writeCol(c, sweep) {
-        var mn = 9, mx = -9, first = 0, last = 0, imn = 0, imx = 0;
+        var mn = 9, mx = -9, first = 0, last = 0, imn = 0, imx = 0, tv = 0, prev = 0;
         for (var k = 0; k < 8; k++) {
             var v = sig(c, k, sweep);
             if (k === 0) first = v;
+            if (k > 0) tv += Math.abs(v - prev);
+            prev = v;
             last = v;
             if (v < mn) { mn = v; imn = k; }
             if (v > mx) { mx = v; imx = k; }
@@ -61,6 +63,11 @@ var FX = (function () {
         S.d[6][c] = on * lvl * (0.5 + 0.5 * Math.sin(c * 0.034 + 2)) * (c > 1200 && c < 1300 ? 1 : 0.3);
         S.d[8][c] = first; S.d[9][c] = last; S.d[10][c] = imn < imx ? 1 : 0;
         S.d[11][c] = 0;
+        // total variation: 8 coarse samples under-count real density, so scale it: noise (kind "noise" / kick burst) is
+        // ~dense (x 12 = ~ 12 sweeps over the range), smooth sines stay ~ 1 sweep (TV = span)
+        var span = mx - mn;
+        var dense = (kind === "noise" || (kind === "kick" && c > 1200 && c < 1300)) ? 12 : 1;
+        S.d[12][c] = on ? Math.max(span, tv) * dense : 0;
     }
 
     var fx = {
@@ -68,7 +75,7 @@ var FX = (function () {
         // reset(k): fresh buffers + posts, signal kind k ("kick", "sine", "noise", "silence")
         reset: function (k) {
             kind = k || "kick"; seed = 12345; colNow = 0; sweepNo = 0;
-            TEST.store.s = mk(COLS, 12); TEST.store.m = mk(8, 1);
+            TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1);
             S = TEST.store.s; M = TEST.store.m.d[0];
             TEST.posts = []; TEST.surfaces = 0; TEST.failMG = false;
         },
