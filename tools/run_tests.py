@@ -16,7 +16,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Phases: 3d (created), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 4a (Stereo scenarios; the loader-failure check now expects 10 modules = 10 error lines since js/scope/lanes.js).
+Phases: 3d (created), 4b redesign (also runs test/sc_routing_test.js), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 4a (Stereo scenarios; the loader-failure check now expects 10 modules = 10 error lines since js/scope/lanes.js).
 """
 
 import json
@@ -123,6 +123,12 @@ def main():
     ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 10 and not any("modules loaded via" in p for p in lf["posts"])
     print("mode none: loader failure handling %s (%d 'could not load module' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), lf["error"]))
     if not ok:
+        bad += 1
+    # sidechain routing menus (sc_routing.js) against a mock Live API (4b redesign)
+    p = subprocess.run([find_jsc(), "test/sc_routing_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    sc_ok = p.returncode == 0 and "SC ROUTING TEST OK" in p.stdout
+    print("sc_routing: %s" % (p.stdout.strip() if sc_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not sc_ok:
         bad += 1
     print("RESULT: %s" % ("OK, 0 diffs vs golden" if not bad else "FAILED, %d diffs" % bad))
     return 1 if bad else 0
