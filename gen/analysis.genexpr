@@ -1,5 +1,7 @@
 // analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)
 //
+// Phase 6 (ducker): gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7 + ch 2.
+//
 // 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
 // column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
 // screen-like additive blending (js/color/pixel_color.js, Band Mix only).
@@ -69,8 +71,13 @@
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
+//   duckOn, srcMode, depth, duckMix, threshDb, scopePost, midiTrig   Phase 6 ducker, see gen/ducker.genexpr
+//   duckShape  Phase 6: buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
+//   scope0 ch 7 (Phase 6) = minimum applied gain (incl. mix) in the column, 1 when Duck is Off; ch 2 = 1 if a duck
+//            trigger fired in the column (both main instance only, written by columns.genexpr)
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
+//   out2 / out3 = Phase 6: ducked left / right audio (-> plugout~; = the input samples while Duck is Off)
 
 Param windowIdx(1);
 Param offsetBeats(0);
@@ -79,6 +86,14 @@ Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (
 Param freezeOnStop(0);
 Param sideOn(0);           // Phase 4a: 1 = analyse + write the Side channel (Stereo != Mid)
 Param scOn(0);             // Phase 4b-2: 1 = analyse + write the sidechain audio (SC Source = Audio)
+// Phase 6 ducker (gen/ducker.genexpr)
+Param duckOn(0);           // 1 = apply the drawn duck shape (Duck button)
+Param srcMode(0);          // 0 Beat (shape follows the scope phase) / 1 Audio trigger / 2 MIDI trigger (SC Source tab)
+Param depth(1);            // 0..1 duck depth (Depth dial)
+Param duckMix(1);          // (named duckMix: "mix" is a gen operator) 0..1 dry/wet of the ducked signal (Mix dial, Duck settings page)
+Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
+Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
+Param midiTrig(0);         // counter: every change = one MIDI note-on (midiin -> midiparse -> counter)
 Param playing(0);
 Param tempo(120);
 Param beatPos(0);
@@ -86,11 +101,20 @@ Param beatPos(0);
 Buffer scope0;
 Buffer side0;          // Phase 4a: Side = (L - R) / 2, same layout as scope0
 Buffer sc0;            // Phase 4b-2: sidechain mono sum (in4 + in5) / 2, same layout as scope0
+Buffer duckShape;      // Phase 6: duck shape, 1024 x 1 ch, 0..1 (1 = no ducking), written by scope_view.js
 Buffer metaBuf;
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
 History pos(0);        // position in beats, including offset
+History dkEnv(0);      // Phase 6 audio detector: fast envelope (instant attack, 100 ms release) of the sidechain mono sum
+History dkSlow(0);     // Phase 6 fix 2: slow envelope (10 ms attack, 100 ms release) for the onset test
+History dkArmed(1);    // 1 = detector may trigger
+History dkSince(1000000000);  // samples since the last trigger
+History dkTpos(1);     // triggered shape position 0..1 (1 = finished / no trigger yet)
+History dkGs(1);       // smoothed duck gain
+History dkMinG(1);     // min applied gain (dkK) in the current column (scope0 ch 7)
+History dkTrigAcc(0);  // 1 if a trigger fired in the current column (scope0 ch 2)
 // @instance begin
 History lastCol@@(-1);   // column we were accumulating into
 History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
@@ -140,9 +164,6 @@ History rmsH@@(0);
 // @instance-decls sc
 
 ramp = in3;
-mono = (in1 + in2) * 0.5;
-
-// @include gen/bands.genexpr
 
 // --- 1. beat counter ------------------------------------------------------
 // The ramp falls from ~1 back to ~0 at every beat boundary: count those wraps.
@@ -187,6 +208,14 @@ if (change(tempo) != 0) {
     poke(metaBuf, tempo, 4, 0);
 }
 
+// Phase 6: ducker (reads phase / win / tempo, produces dkL / dkR / scL / scR / dkK / dkTrig), then the scope
+// analysis input `mono` (post- or pre-duck, Param scopePost) and the band split (moved here from before the beat clock).
+// @include gen/ducker.genexpr
+
+mono = (scL + scR) * 0.5;
+
+// @include gen/bands.genexpr
+
 // @include gen/columns.genexpr
 
 // --- 5. remember this sample's band RMS (read at the next column flush) -----
@@ -206,7 +235,7 @@ if (sideOn < 0.5) {
     lastColS = -1;
 }
 if (sideOn > 0.5) {
-    monoS = (in1 - in2) * 0.5;
+    monoS = (scL - scR) * 0.5;   // Phase 6: follows Param scopePost like the main path
     // @include gen/bands.genexpr as side
     // @include gen/columns.genexpr as side
     rmsLS = sqrt(pLS);
@@ -231,3 +260,5 @@ if (scOn > 0.5) {
 }
 
 out1 = col;
+out2 = dkL;    // Phase 6: ducked left  -> plugout~ inlet 0
+out3 = dkR;    // Phase 6: ducked right -> plugout~ inlet 1
