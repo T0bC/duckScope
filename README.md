@@ -2,7 +2,7 @@
 
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable sidechain / MIDI ducker** planned on top of it.
 
-> **Status: work in progress.** The scope works. Sidechain display and the ducker are being built. Expect changes before 1.0.
+> **Status: work in progress.** The scope and the sidechain input work. The ducker is being built. Expect changes before 1.0.
 
 ## What it does
 
@@ -12,9 +12,11 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
 
-**Sidechain** (in progress)
-- One sidechain source, either audio or MIDI, chosen in the device.
-- Audio sidechain is drawn in the scope, either in its own lane above the track or on top of it, so you can see how kick and bass interact.
+**Sidechain** (working)
+- One sidechain source, chosen in the strip right of the scope: **Off / Audio / MIDI**, then the track in the menu below (tracks, return tracks and Main only; hardware inputs are hidden). Tap (Pre FX / Post FX / Post Mixer) is in Set → Sidechain.
+- Audio sidechain is drawn in the scope, either in its own lane above the track or on top of it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact.
+- MIDI sidechain is not drawn; its notes will trigger the ducker.
+- **Duck** (on / off, in the strip) switches the ducker; it has no effect until the ducker is built.
 
 **Ducker** (planned)
 - A sidechain trigger (audio or MIDI note) plays a user-drawn duck shape on the track. Optional low / high split with a linear-phase mode so the bass phase stays intact.
@@ -29,7 +31,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 1. Download `duckScope.amxd` from a release, or clone the repository and use the folder as is.
 2. Drag it onto an audio track in Live.
 
-All device files sit next to `duckScope.amxd` (`scope_view.js`, `js/`). Keep the folder together. Release builds may ship as a frozen device instead.
+All device files sit next to `duckScope.amxd` (`scope_view.js`, `sc_routing.js`, `js/`). Keep the folder together. Release builds may ship as a frozen device instead.
 
 ## Building from source
 
@@ -44,7 +46,7 @@ python3 tools/amxd.py roundtrip duckScope.amxd
 ```
 
 - `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
-- `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json`. Use `--update` only for intended visual changes.
+- `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json` and runs the sidechain menu test (`test/sc_routing_test.js`, mock Live API). Use `--update` only for intended visual changes.
 - After changing the patch or gen~ code, delete and re-add the device in Live. After editing a file in `js/`, re-save `scope_view.js` or re-add the device.
 
 ## Project layout
@@ -54,6 +56,7 @@ python3 tools/amxd.py roundtrip duckScope.amxd
 | `duckScope.amxd` | the device (built by `tools/amxd.py pack`) |
 | `src/duckScope.json` | editable patch source |
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
+| `sc_routing.js` | sidechain From / Tap menus via the Live API (device's sidechain audio input and MIDI input) |
 | `gen/` | gen~ analysis (beat clock, band split, column writer) |
 | `tools/` | `amxd.py` (unpack / pack / lint / roundtrip), `run_tests.py`, `ramps.py` |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
