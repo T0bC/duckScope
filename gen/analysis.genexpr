@@ -1,5 +1,9 @@
 // analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)
 //
+// 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
+// column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
+// screen-like additive blending (js/color/pixel_color.js, Band Mix only).
+//
 // Phase 3d: split into parts. tools/amxd.py pack pastes the lines "// @include <file>" textually
 // (recursively, in order) before the code goes into the gen~ codebox:
 //   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes
@@ -33,14 +37,18 @@
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
-//   scope0   2048 frames x 12 ch. 0-based channels: 0 = min, 1 = max (mono sum),
+//   scope0   2048 frames x 13 ch. 0-based channels: 0 = min, 1 = max (mono sum),
 //            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the
 //            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the
 //            300 Hz / 3 kHz crossover split (slope = bandSlope) of the mono signal, sampled at the END of
 //            the column; before 3c these channels held band peaks),
 //            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag
 //            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope
-//            draw ONE continuous line first -> (min,max in time order) -> last
+//            draw ONE continuous line first -> (min,max in time order) -> last,
+//            11 = break flag (1 = transport jump before this column),
+//            12 = total variation of the column = sum of |mono[n] - mono[n-1]| over its samples
+//            (incl. the step from the previous column's last sample into its first one). TV / (max - min)
+//            = how often the waveform sweeps over the column's range (overlap N for the screen-blend emulation)
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
@@ -68,6 +76,8 @@ History accMin(0);     // lowest mono sample in the current column
 History accMax(0);     // highest mono sample in the current column
 History accFirst(0);   // first mono sample of the current column   (Phase 3b)
 History accLast(0);    // most recent mono sample of the current column
+History accTv(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)
+History prevMono(0);   // mono sample of the previous sample frame (for accTv)
 History cnt(0);        // sample counter inside the current column
 History tMin(0);       // counter value at which accMin was last lowered
 History tMax(0);       // counter value at which accMax was last raised
