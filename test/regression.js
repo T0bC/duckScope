@@ -22,8 +22,11 @@
    buffers message: matrix (3 modes x 2 ramps x 3 draw modes x incr / full), resize, hover + pin in both Stacked lanes and in
    the single-lane modes, switching incl. back to Mid and out-of-range values, missing side buffer (fallback to Mid, one
    Console line), paint Console lines, signal kinds, Ghost off, freeze, jumps.
+ Phase 4b-2 (sc_*): sidechain layer via `sc` / `scview` / `scramp` and the 4-argument buffers message: sc off (= today),
+   SC View Lane above / On top x Stereo Mid / Side / Overlay / Stacked x incr / full x ramps / draw modes, SC Ramp change,
+   missing sc buffer, hover + pin in the SC lane, resize, switching, Console lines, signal kinds.
  Usage: jsc mocks.js fixtures.js regression.js -- <deviceRoot> [requireMode]
- PHASES 4a (stereo scenarios), 3d.
+ PHASES 4b-2 (sidechain scenarios), 4a (stereo scenarios), 3d.
 */
 
 var ENTRY = "scope_view.js";
@@ -342,6 +345,149 @@ run("stereo_console_full", function () {
     [2, 3].forEach(function (st) {
         run("stereo_fixtures_" + k + "_s" + st, function () {
             begin(k); bind3(); stereo(st); ramp(k === "noise" ? 0 : 3);
+            FX.advance(700); frame({ win: 1 });
+            frames(5, 130);
+            frames(6, 330);
+            FX.setSweep(1); frames(3, 200);
+            ghost(0); frames(2, 150); ghost(1);
+            FX.jump(100, true); FX.advance(1); frame(); frames(2, 60);
+        });
+    });
+});
+
+
+// ---------------------------------------------------------------- Phase 4b-2: sidechain layer (all scenarios above unchanged)
+// bind4(): the buffers message with the side and sc buffers (as the patch sends it since 4b-2)
+function bind4() { buffers("s", "m", "side", "sc"); }
+
+// mkSc(): a fresh sc buffer record for the "buffer comes back" step
+function mkSc() { return mkSide(); }
+
+// sc off with the sc buffer bound: must look exactly like the Mid picture (hash-equal frames are checked by eye in the golden:
+// same script as sc_view_* but without `sc 1`)
+run("sc_off_bound", function () {
+    begin("kick"); bind4();
+    FX.advance(500); frame({ win: 1 });
+    frames(4, 140); frames(2, 300);
+    scview(1); frames(2, 100); scramp(3); frames(2, 100);   // view / ramp changes without sc on draw nothing extra
+    stereo(3); frames(2, 100);
+});
+
+// matrix: SC View (0 Lane above, 1 On top) x Stereo (0..3) x SC Ramp / track Ramp pairs x 3 draw modes, incr and full
+function scMatrix(full) {
+    for (var v = 0; v <= 1; v++) for (var st = 0; st <= 3; st++) [[0, 5], [3, 0]].forEach(function (rr, ri) { for (var m = 0; m < 3; m++) {
+        run("sc_" + (full ? "full" : "incr") + "_v" + v + "_s" + st + "_r" + ri + "_m" + m, function () {
+            begin("kick"); bind4();
+            TEST.failMG = !!full;
+            stereo(st); ramp(rr[0]); scramp(rr[1] === 0 ? 7 : 5); draw(m); scview(v); sc(1);
+            FX.advance(300); frame({ win: 1 });
+            frames(4, 140);
+            frames(4, 300);                        // crosses the window wrap
+            frame({ win: 1, frozen: true });
+            FX.jump(1700, true); FX.advance(1); frame();
+            frames(2, 60);
+            FX.jump(400, true); FX.advance(1); frame();
+            FX.setBreak(401); frames(2, 33);
+        });
+    } });
+}
+scMatrix(false);
+scMatrix(true);
+
+// SC Ramp changes (full invalidate, track colours untouched) and track Ramp changes while the SC is drawn
+run("sc_ramp_change", function () {
+    begin("kick"); bind4(); sc(1);
+    FX.advance(900); frame({ win: 1 });
+    for (var r = 0; r < 10; r++) { scramp(r); frames(1, 60); }
+    scramp(42); frames(1, 60);                              // clamps to 9
+    scramp(-3); frames(1, 60);                              // clamps to 0
+    scview(1); ramp(5); scramp(2); frames(2, 80);
+    ramp(0); frames(1, 80); scramp(5); frames(1, 80);
+});
+
+// hover + pin in the SC lane (Lane above, Stacked = 3 lanes), On top readout of the track, edges, ms units
+run("sc_hover", function () {
+    begin("kick"); bind4(); sc(1);
+    FX.advance(1400); frame({ win: 1 });
+    frames(2, 100);
+    onidle(100, 30); frame(); onidle(300, 80); frame();      // SC lane / track lane
+    onclick(100, 30); frame(); onidle(200, 120); frame(); onclick(200, 120); frame();
+    gain(6); frame(); gain(0); onclick(10, 10); frame();
+    stereo(3);                                               // SC, Mid, Side lanes of 56 px
+    onidle(100, 20); frame(); onidle(100, 75); frame(); onidle(100, 140); frame();
+    onclick(100, 140); frame(); onclick(100, 20); frame();
+    xunits(1); onidle(210, 28); frame(); xunits(0);
+    scview(1); onidle(100, 30); frame(); onidle(100, 130); frame(); onclick(100, 30); frame();
+    stereo(2); onidle(250, 60); frame();
+    onidle(-5, 500); frame(); onidleout(); frame();
+});
+
+// resize with the SC layer (lane heights follow the view height)
+run("sc_resize", function () {
+    begin("kick"); bind4(); sc(1);
+    FX.advance(500); frame({ win: 1 });
+    [0, 1].forEach(function (v) { [0, 3].forEach(function (st) {
+        scview(v); stereo(st); frames(2, 100);
+        mgraphics.size = [212, 169]; onresize(212, 169); frames(2, 90);
+        mgraphics.size = [420, 169]; onresize(420, 169); frames(2, 90);
+        mgraphics.size = [300, 100]; onresize(300, 100); frames(2, 90);
+        mgraphics.size = [420, 169]; onresize(420, 169); frames(1, 90);
+    }); });
+});
+
+// switching sc on / off, views and stereo modes in all orders, with other invalidations in between
+run("sc_switch", function () {
+    begin("kick");
+    sc(1); scview(1);                                        // before the buffers exist
+    bind4();
+    FX.advance(600); frame({ win: 1 });
+    frames(2, 120);
+    sc(0); frames(2, 120);
+    sc(1); frames(2, 120);
+    scview(0); frames(2, 120); scview(1); frames(2, 120); scview(1); frames(1, 120);
+    scview(7); frames(1, 100); scview(-1); frames(1, 100);   // >= 0.5 -> On top, else Lane above
+    stereo(2); frames(2, 100); stereo(3); frames(2, 100); stereo(1); frames(2, 100); stereo(0); frames(2, 100);
+    draw(1); frames(1, 100); draw(2); frames(1, 100); draw(0);
+    gain(6); frames(2, 100); gain(0);
+    frame({ win: 0.5 }); frames(2, 100, { win: 0.5 }); frames(2, 100, { win: 4 });
+    ghost(0); frames(2, 100); ghost(1); playhead(1); frames(2, 100);
+    FX.advance(2048); frame({ win: 1, frozen: true });
+    sc(0); frame({ win: 1, frozen: true });
+});
+
+// missing / unreadable sc buffer while sc = 1: no exception, track drawn, ONE Console line; works with the 2- / 3-argument forms
+run("sc_missing_buffer", function () {
+    begin("kick"); bind();                                   // old 2-argument message: no side, no sc
+    FX.advance(500); frame({ win: 1 });
+    sc(1); frames(3, 100);                                   // one line
+    scview(1); frames(2, 100); stereo(3); frames(2, 100);    // stereo without side: still Mid; no second sc line
+    bind3(); frames(2, 100);                                 // 3-argument form: side yes, sc no
+    buffers("s", "m", "side", "nosuchsc"); frames(2, 100);   // an sc name that does not exist
+    bind4(); frames(3, 100);                                 // now everything is there
+    TEST.store.sc = undefined; frames(2, 100);               // buffer vanishes later
+    TEST.store.sc = mkSc();
+    bind4(); frames(2, 100);                                 // and comes back after a rebind
+    sc(0); frames(2, 100);
+});
+
+// Console lines (paint average with the SC layer)
+run("sc_console", function () {
+    begin("kick"); bind4(); sc(1); stereo(3);
+    FX.advance(100);
+    frames(210, 30);
+});
+run("sc_console_full", function () {
+    begin("kick"); bind4(); sc(1); scview(1); stereo(2);
+    TEST.failMG = true;
+    FX.advance(100);
+    frames(110, 30);
+});
+
+// signal kinds with the SC layer, Ghost off, freeze, jumps
+["sine", "noise", "silence"].forEach(function (k) {
+    [0, 1].forEach(function (v) {
+        run("sc_fixtures_" + k + "_v" + v, function () {
+            begin(k); bind4(); stereo(3); scview(v); sc(1); ramp(k === "noise" ? 0 : 3);
             FX.advance(700); frame({ win: 1 });
             frames(5, 130);
             frames(6, 330);
