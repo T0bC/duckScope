@@ -51,7 +51,7 @@
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 
- PHASES 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules)
+ PHASES 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -319,7 +319,7 @@ function paintBody() {
 
     // remaining channels, only when something has to be (re)computed
     P.begin(mins, maxs);
-    if (dataOk && anyDirty) P.loadExtra(bufScope, drawMode, color.needsBands());
+    if (dataOk && anyDirty) P.loadExtra(bufScope, drawMode, color.needsBands(), color.needsOverlap());
     P.setScale(amp, mid, h);
     var tB = Date.now();
 
@@ -369,7 +369,7 @@ function paintBody() {
             T.fail();
             post("duckScope: incremental drawing unavailable, full redraw (" + e + ")\n");
             P.begin(mins, maxs);
-            P.loadExtra(bufScope, drawMode, color.needsBands());   // this frame still gets a complete picture
+            P.loadExtra(bufScope, drawMode, color.needsBands(), color.needsOverlap());   // this frame still gets a complete picture
             P.compute(0, w, w, color);
             drawFull(w, px);
         }
