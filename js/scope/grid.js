@@ -9,9 +9,10 @@
         minors = step / 5 if >= 8 px apart.
  WHY    Pure drawing of the background layer, independent of the waveform. Beats / ms are only a
         labelling of the same fixed x axis (window = x range).
- API    create(prims) -> { drawDbGrid(g, w, mid, amp), drawTimeGrid(g, w, h, win, tempo, xUnitsMs) }
+ API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs) }
+        (Phase 4a: laneHalf = lane half height; one call per lane, the time grid is drawn once over the full height)
         prims = js/scope/prims.js, g = drawing context (the main mgraphics).
- PHASES 2b (in scope_view.js), 3d (own module)
+ PHASES 2b (in scope_view.js), 3d (own module), 4a (optional lane half height in drawDbGrid)
 */
 
 var DB_MAJOR = [0, -6, -12, -18, -24, -36, -48];   // labelled grid lines
@@ -34,17 +35,20 @@ function niceStep(minMs) {
 function create(prims) {
     var label = prims.label, hline = prims.hline, vline = prims.vline, dbToPx = prims.dbToPx;
 
-    // drawDbGrid(g, w, mid, amp): horizontal grid lines at the linear positions of dB values,
+    // drawDbGrid(g, w, mid, amp, laneHalf): horizontal grid lines at the linear positions of dB values,
     // both halves. Majors are labelled and >= 12 px apart, all lines >= 6 px apart; lines
-    // outside the view are skipped. 0 dBFS gets a faint red tint.
-    function drawDbGrid(g, w, mid, amp) {
+    // outside the view are skipped. 0 dBFS gets a faint red tint. laneHalf (Phase 4a, optional) = half the
+    // height of the lane the grid belongs to (default mid = the whole view); lines farther than that from
+    // the centre line mid are outside the lane.
+    function drawDbGrid(g, w, mid, amp, laneHalf) {
+        if (laneHalf === undefined) laneHalf = mid;
         var drawn = [];                              // distances (px from centre) of accepted lines
         var i, d, ok, k;
         var lastMajor = Infinity;
         // majors first (largest first)
         for (i = 0; i < DB_MAJOR.length; i++) {
             d = dbToPx(DB_MAJOR[i], amp);
-            if (d > mid - 0.5) continue;             // outside the view
+            if (d > laneHalf - 0.5) continue;             // outside the view
             if (lastMajor - d < 12) continue;        // label would collide
             lastMajor = d;
             drawn.push(d);
@@ -60,7 +64,7 @@ function create(prims) {
         // minors: only where >= 6 px away from every accepted line
         for (i = 0; i < DB_MINOR.length; i++) {
             d = dbToPx(DB_MINOR[i], amp);
-            if (d > mid - 0.5) continue;
+            if (d > laneHalf - 0.5) continue;
             ok = true;
             for (k = 0; k < drawn.length; k++) if (Math.abs(drawn[k] - d) < 6) { ok = false; break; }
             if (!ok) continue;
