@@ -13,6 +13,11 @@
 // Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
 //       type <menu index>, channel <menu index>.
 // Outlets: 0 -> From umenu, 1 -> Tap umenu (clear / append <name> / set <index>).
+// Phase 6 fix 2026-11-17: own track hidden - the From menu never lists the track this device sits
+//       on (Live delays an own-track sidechain by one buffer, and it feeds back with the ducker).
+//       Excluded by track id; kept (with a log line) if another track has the same name. A saved
+//       set that already routes from the own track is left unchanged (menu: no selection, log line).
+//       Renames: the own track's menu entry follows via the Device I/O observers (available_routing_types).
 // From lists only tracks, return tracks, Main and No Input (hardware inputs hidden, user 2026-11-17).
 // Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
 //       so setRouting() tries three forms and reads the value back; the first that works is kept
@@ -32,6 +37,9 @@ var io = { audio: null, midi: null };
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
 var shownKey = ["", ""];  // per outlet: names signature, to skip re-filling an unchanged menu
+var ownHidden = false;    // true if sourceNames() hid the own track from the From menu
+var ownNames = {};        // display names of the hidden own track
+var ownLogged = "";       // last own-track log note ("dup" / "cur"), avoids repeating it
 var setForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
 
 // log(text): one Max Console line, only for problems and the one-time set-form note.
@@ -86,6 +94,7 @@ function fillMenu(out, list, current) {
         }
     }
     if (idx >= 0) outlet(out, "set", idx);
+    else if (current && out === 0) outlet(out, "set", -1);   // current entry hidden (own track): no selection
 }
 
 // nameOf(api): the "name" property of a LiveAPI object as one string.
@@ -94,24 +103,56 @@ function nameOf(api) {
     return (v && v.join) ? v.join(" ") : String(v);
 }
 
+// ownId(): id (string) of the track this device sits on, via this_device canonical_parent; null on error.
+function ownId() {
+    try {
+        var t = new LiveAPI("this_device canonical_parent");
+        return String(t.id);
+    } catch (e) {
+        return null;
+    }
+}
+
 // sourceNames(): set of allowed From entries = names of the set's tracks, return tracks (also
-// with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". null if the Live
-// API fails (then nothing is filtered).
+// with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". The device's OWN
+// track is left out (Phase 6 fix 2026-11-17), decided by track id: its names are dropped unless
+// another track has the same name (then kept, one log line). Sets ownHidden / ownNames for
+// refresh(). null if the Live API fails (then nothing is filtered).
 function sourceNames() {
     var names = { "Main": 1, "No Input": 1 };
+    var own = ownId();
+    var ownList = [];          // names (incl. "A-" form) of the own track
+    ownHidden = false;
+    ownNames = {};
     try {
         var set = new LiveAPI("live_set");
+        // add(id, list): other tracks' names go to `names`, the own track's names to ownList
+        var add = function (id, list) {
+            for (var i = 0; i < list.length; i++) {
+                if (own !== null && String(id) === own) ownList.push(list[i]);
+                else names[list[i]] = 1;
+            }
+        };
         var tracks = idsOf(set.get("tracks"));
-        for (var i = 0; i < tracks.length; i++) names[nameOf(new LiveAPI("id " + tracks[i]))] = 1;
+        for (var i = 0; i < tracks.length; i++) add(tracks[i], [nameOf(new LiveAPI("id " + tracks[i]))]);
         var rets = idsOf(set.get("return_tracks"));
         for (var r = 0; r < rets.length; r++) {
             var n = nameOf(new LiveAPI("id " + rets[r]));
-            names[n] = 1;
-            names[String.fromCharCode(65 + r) + "-" + n] = 1;
+            add(rets[r], [n, String.fromCharCode(65 + r) + "-" + n]);
         }
-        names[nameOf(new LiveAPI("live_set master_track"))] = 1;
+        var mt = new LiveAPI("live_set master_track");
+        add(mt.id, [nameOf(mt)]);
     } catch (e) {
         return null;
+    }
+    for (var k = 0; k < ownList.length; k++) {
+        if (names[ownList[k]]) {
+            if (ownLogged !== "dup") log("own track name is not unique - could not be hidden from the From menu");
+            ownLogged = "dup";
+        } else {
+            ownNames[ownList[k]] = 1;
+            ownHidden = true;
+        }
     }
     return names;
 }
@@ -128,6 +169,15 @@ function tracksOnly(list) {
     return out;
 }
 
+// checkOwnCurrent(curType): if the current routing is the hidden own track (old saved set), log it
+// once; the routing itself is left unchanged.
+function checkOwnCurrent(curType) {
+    var isOwn = ownHidden && curType && ownNames[curType.display_name];
+    if (isOwn && ownLogged !== "cur") log("own track selected as sidechain - choose another track");
+    if (isOwn) ownLogged = "cur";
+    else if (ownLogged === "cur") ownLogged = "";
+}
+
 // refresh(): show the current Device I/O's types (From) and channels (Tap) with their selection.
 function refresh() {
     if (!ready) return;
@@ -137,7 +187,9 @@ function refresh() {
         fillMenu(1, [], null);
         return;
     }
-    fillMenu(0, tracksOnly(readProp(cur, "available_routing_types")), readProp(cur, "routing_type"));
+    var curType = readProp(cur, "routing_type");
+    fillMenu(0, tracksOnly(readProp(cur, "available_routing_types")), curType);
+    checkOwnCurrent(curType);
     fillMenu(1, readProp(cur, "available_routing_channels"), readProp(cur, "routing_channel"));
 }
 
