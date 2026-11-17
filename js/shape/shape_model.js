@@ -13,10 +13,9 @@
  WHY    Phase 6 draws the shape on top of the scope and gen~ reads the rendered buffer (1024 frames). The
         editing logic is kept free of Max globals so it runs under the jsc regression tests.
         Editing functions change the array they are given (and return a result); the caller owns the array.
- PRESETS 0 Pump      [0,0,-0.48] [0.6,1,0] [1,1,0]            gain 0 at the beat, curved recovery to 1 by 60 %
-         1 Hard Cut  [0,0,0] [0.25,0,0] [0.26,1,0] [1,1,0]   0 until 25 %, then (almost) instantly 1
-         2 Soft      [0,0.4,-0.34] [0.5,1,0] [1,1,0]          shallow dip to 0.4, smooth recovery by 50 %
-         3 Gate      [0,1,0] [0.5,1,0] [0.51,0,0] [1,0,0]   open for the first half, closed for the second
+ PRESETS (Phase 6 fix 3, menu order) 0 Pump [0,0,-0.48] [0.6,1,0] [1,1,0]; 1 Pump Short (recovers by x 0.3); 2 Pump Long (by 0.9);
+         3 Two-Stage (0 -> 0.38 by 0.05, plateau to 0.48 by 0.45, curved release to 1 by 0.55); 4 Soft [0,0.4,-0.34] [0.5,1,0] [1,1,0];
+         5 Hard Cut (0 until 25 %, then 1); 6 Gate 1/2 (open first half); 7 Gate 1/4 (1 0 1 0 in quarters, steps 0.01 wide)
  PHASES 6
 */
 
@@ -89,11 +88,21 @@ function render(points, n) {
     return out;
 }
 
-// presets(i): a fresh point list of preset 0 Pump, 1 Hard Cut, 2 Soft, 3 Gate (anything else = Pump)
+// PRESET_NAMES: factory preset names in menu order (Phase 6 fix 3)
+var PRESET_NAMES = ["Pump", "Pump Short", "Pump Long", "Two-Stage", "Soft", "Hard Cut", "Gate 1/2", "Gate 1/4"];
+
+// presetNames(): copy of the factory preset names (index = preset number)
+function presetNames() { return PRESET_NAMES.slice(); }
+
+// presets(i): a fresh point list of factory preset i (0..7, see header; anything else = Pump)
 function presets(i) {
-    if (i === 1) return [[0, 0, 0], [0.25, 0, 0], [0.26, 1, 0], [1, 1, 0]];
-    if (i === 2) return [[0, 0.4, -0.34], [0.5, 1, 0], [1, 1, 0]];
-    if (i === 3) return [[0, 1, 0], [0.5, 1, 0], [0.51, 0, 0], [1, 0, 0]];
+    if (i === 1) return [[0, 0, -0.48], [0.3, 1, 0], [1, 1, 0]];
+    if (i === 2) return [[0, 0, -0.48], [0.9, 1, 0], [1, 1, 0]];
+    if (i === 3) return [[0, 0, -0.6], [0.05, 0.38, 0], [0.45, 0.48, 0.3], [0.55, 1, 0], [1, 1, 0]];
+    if (i === 4) return [[0, 0.4, -0.34], [0.5, 1, 0], [1, 1, 0]];
+    if (i === 5) return [[0, 0, 0], [0.25, 0, 0], [0.26, 1, 0], [1, 1, 0]];
+    if (i === 6) return [[0, 1, 0], [0.5, 1, 0], [0.51, 0, 0], [1, 0, 0]];
+    if (i === 7) return [[0, 1, 0], [0.25, 1, 0], [0.26, 0, 0], [0.5, 0, 0], [0.51, 1, 0], [0.75, 1, 0], [0.76, 0, 0], [1, 0, 0]];
     return [[0, 0, -0.48], [0.6, 1, 0], [1, 1, 0]];
 }
 
@@ -190,7 +199,7 @@ function parse(flat) {
 
 if (typeof module !== "undefined") {
     module.exports = {
-        evalAt: evalAt, render: render, presets: presets, snapX: snapX, hitPoint: hitPoint, hitSegment: hitSegment,
+        evalAt: evalAt, render: render, presets: presets, presetNames: presetNames, snapX: snapX, hitPoint: hitPoint, hitSegment: hitSegment,
         addPoint: addPoint, movePoint: movePoint, setCurve: setCurve, deletePoint: deletePoint,
         serialize: serialize, parse: parse, curveFrac: curveFrac, solveCurve: solveCurve, midHandle: midHandle, hitHandle: hitHandle, MIN_DX: MIN_DX
     };
