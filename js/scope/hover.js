@@ -1,0 +1,100 @@
+/*
+ hover.js  --  mouse readout: crosshair, peak tick, tooltip, pinned reference line
+
+ WHAT   drawHover: dashed crosshair at the mouse, a short yellow tick at the peak under the cursor
+        (+/- 2 px, sample peak of the buffer columns of the REAL signal, no display gain), and a tooltip
+        box with Peak / Cursor level / Time (beats or ms), kept inside the view.
+        drawPin: the pinned reference line (both halves) with its dB value; hidden if outside the view
+        at the current gain. pinLevelAt: dBFS of a click position (what gets pinned).
+ WHY    The view state (mouse position, pinned level) lives in scope_view.js (message handlers);
+        this file only draws it and converts units.
+ API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols),
+                           drawPin(g, w, mid, amp, pinDb), pinLevelAt(y, h, gainLin) }
+        hover = {x, y}, mins / maxs = buffer channels 1 / 2 (cols = frames per buffer, 2048).
+ PHASES 2b (in scope_view.js), 3d (own module)
+*/
+
+// create(prims): hover drawing functions bound to the shared helpers
+function create(prims) {
+    var label = prims.label, hline = prims.hline, dbToPx = prims.dbToPx, pxToDb = prims.pxToDb, fmtDb = prims.fmtDb;
+
+    // drawHover(...): crosshair, peak tick, tooltip (Peak / Cursor / Time).
+    function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols) {
+        var hx = Math.max(0, Math.min(w - 1, hover.x));
+        var hy = Math.max(0, Math.min(h, hover.y));
+
+        // dashed crosshair
+        g.set_source_rgba(1, 1, 1, 0.3);
+        g.set_line_width(1);
+        var i;
+        for (i = 0; i < h; i += 6) { g.move_to(Math.floor(hx) + 0.5, i); g.line_to(Math.floor(hx) + 0.5, Math.min(h, i + 3)); }
+        for (i = 0; i < w; i += 6) { g.move_to(i, Math.round(hy) + 0.5); g.line_to(Math.min(w, i + 3), Math.round(hy) + 0.5); }
+        g.stroke();
+
+        // peak under x +/- 2 px (sample peak of the buffer columns, real signal, no display gain)
+        var c0 = Math.max(0, Math.floor((hx - 2) * cols / w));
+        var c1 = Math.min(cols, Math.ceil((hx + 3) * cols / w));
+        var pk = 0;
+        for (var c = c0; c < c1; c++) pk = Math.max(pk, Math.abs(mins[c]), Math.abs(maxs[c]));
+        var pkDb = pk > 1e-6 ? 20 * Math.log(pk) / Math.LN10 : null;
+        if (pkDb !== null) {                         // short tick at the peak's y (top half)
+            var py = mid - pk * amp;
+            if (py >= 0) {
+                g.set_source_rgba(1, 0.82, 0.1, 1);   // #ffd21a
+                g.move_to(hx - 5, Math.round(py) + 0.5);
+                g.line_to(hx + 6, Math.round(py) + 0.5);
+                g.stroke();
+            }
+        }
+
+        // time at the cursor
+        var beats = hx / w * win;
+        var timeStr = xUnitsMs ? (beats * 60000 / tempo).toFixed(1) + " ms" : "beat " + (1 + beats).toFixed(2);
+        var lines = ["Peak   " + fmtDb(pkDb), "Cursor " + fmtDb(pxToDb(hy - mid, amp)), "Time   " + timeStr];
+
+        // tooltip box, kept inside the view
+        g.select_font_face("Arial");
+        g.set_font_size(10);
+        var bw = 0;
+        for (i = 0; i < 3; i++) bw = Math.max(bw, g.text_measure(lines[i])[0]);
+        bw += 8;
+        var bh = 3 * 12 + 4;
+        var bx = hx + 10, by = hy + 10;
+        if (bx + bw > w) bx = hx - 10 - bw;
+        if (by + bh > h) by = hy - 10 - bh;
+        bx = Math.max(0, bx); by = Math.max(0, by);
+        g.set_source_rgba(0, 0, 0, 0.8);
+        g.rectangle(bx, by, bw, bh);
+        g.fill();
+        g.set_source_rgba(0.88, 0.88, 0.88, 1);   // #e0e0e0
+        for (i = 0; i < 3; i++) {
+            g.move_to(bx + 4, by + 12 + i * 12 - 1);
+            g.show_text(lines[i]);
+        }
+    }
+
+    // drawPin(g, w, mid, amp, pinDb): the pinned reference line (both halves) with its dB value.
+    function drawPin(g, w, mid, amp, pinDb) {
+        var d = dbToPx(pinDb, amp);
+        if (d > mid - 0.5) return;                   // outside the view at the current gain
+        var txt = fmtDb(pinDb);
+        for (var half = -1; half <= 1; half += 2) {
+            var y = mid + half * d;
+            hline(g, y, w, 0.4, 0.8, 1, 0.8);
+            label(g, txt, w - 44, half < 0 ? Math.round(y) - 2 : Math.round(y) + 9, 0.4, 0.8, 1, 1);
+        }
+    }
+
+    // pinLevelAt(y, h, gainLin): dBFS of the real signal at mouse y in a view of height h with
+    // display gain gainLin; null if exactly on the centre line.
+    function pinLevelAt(y, h, gainLin) {
+        var amp = (h * 0.5 - 2) * gainLin;
+        return pxToDb(y - h * 0.5, amp);
+    }
+
+    return { drawHover: drawHover, drawPin: drawPin, pinLevelAt: pinLevelAt };
+}
+
+if (typeof module !== "undefined") {
+    module.exports = { create: create };
+}
