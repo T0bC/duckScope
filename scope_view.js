@@ -9,13 +9,25 @@
            zigzag. Silent columns break the line.
    Fill    one vertical min..max line per pixel
    Outline one polyline along the max values, one along the min values.
- Phase 3: every pixel column is colored. Hue = frequency position t of the column
- (t = (0.5*M + H) / (L + M + H), L/M/H = low/mid/high band peaks from gen~ ch 5-7),
- looked up in the selected ramp (colormaps.js, required below). Brightness = level:
- b = clamp((dBFS(peak * gain) + 48) / 48, 0.5, 1), color = ramp(t) * b.
- Pixels are grouped by quantized color (32 hue steps x 6 brightness steps) so a frame
- needs one stroke per distinct color, not one per pixel. Paint time is measured and
- posted to the Max Console every 100 frames ("duckScope: paint ...").
+ Colors (Phase 3 / 3c). Ramp 0 "Signalizer" (default): per pixel the band energies
+ E = RMS^2 of the low / mid / high band (gen~ ch 5-7, LR4 split 300 / 3000 Hz, smoothed)
+ are mixed additively with three band colors and normalised so the brightest channel is 1
+ (level-independent; model after Signalizer, GPL-3, Janus Thorborg,
+ github.com/jthorborg/signalizer, re-implemented in colormaps.js). Ramps 1-8: hue = frequency
+ position t = (0.5*M + H) / (L + M + H), looked up in the ramp; Mono 9 = grey.
+ Colors are always full brightness (Level Shade and Auto Gain were removed in Phase 3c fix
+ round 1: too little visible effect / the Gain dial covers it). Pixels are grouped by
+ quantized color (Signalizer: 16 levels per channel; ramps: 32 hue steps) so a frame needs one
+ stroke per distinct color, not one per pixel. Paint time (peek / compute / draw) is measured
+ and posted to the Max Console every 100 frames ("duckScope: paint ... [incr]" or "[full]").
+ INCREMENTAL DRAWING (Phase 3c fix round 1): the waveform is kept in vertical TILES (TILE px
+ wide, each an offscreen MGraphics turned into an Image). Each frame only the tiles touched by
+ the pixel columns that gen~ wrote since the last frame are cleared (fresh surface) and redrawn;
+ all tiles are then composited onto the screen (alpha 1 left of the playhead, 0.35 ghost right
+ of it) between the cheap background / grid layer and the cheap playhead / hover / pin layer.
+ Everything that changes the picture as a whole (size, Gain, Draw, Ramp, window length,
+ buffers, a jump of the write column) invalidates all tiles. If offscreen drawing is not
+ available the old full redraw is used ("duckScope: incremental drawing unavailable").
  An optional white playhead marks the column currently being written (off by
  default, because it makes the idle display look busy).
  Phase 2b adds: a gain-aware dB grid (y) and a beat / millisecond grid (x),
@@ -31,15 +43,15 @@
    ghost <0|1>                      1 = show previous sweep dimmed (default), 0 = hide it
    grid <0|1>                       1 = draw dB + time grid (default), 0 = hide it
    xunits <0|1>                     time axis / readout unit: 0 = beats (default), 1 = ms
-   ramp <0..8>                      color ramp: Spectral, RdYlBu, PuOr, RdBu, Viridis, Heatmap,
-                                    Magma, Inferno, Mono
+   ramp <0..9>                      color ramp: Signalizer (default), Spectral, RdYlBu, PuOr,
+                                    RdBu, Viridis, Heatmap, Magma, Inferno, Mono
 
  Mouse (v8ui/jsui event handlers): onidle/onidleout = hover readout, onclick = pin /
  unpin reference line, ondrag = readout keeps following while the button is held
  (this also gives a working readout if onidle should not fire in v8ui).
 
  Buffer layout (see docs/PLAN.md 3.3):
-   scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band peak,
+   scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band RMS (smoothed),
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max)  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 */
@@ -58,12 +70,28 @@ try {
 } catch (e) {
     post("duckScope: could not load colormaps.js (" + e + ") -> grey fallback\n");
 }
-var rampIdx = 0;            // Ramp parameter: 0 Spectral ... 8 Mono
+var rampIdx = 0;            // Ramp parameter: 0 Signalizer, 1 Spectral ... 8 Inferno, 9 Mono
 var colorCache = {};        // quantized color key -> [r, g, b] 0..1 (cleared when the ramp changes)
+var sigTmp = [0, 0, 0];     // reused scratch color for colormaps.signalizer()
 var HUE_STEPS = 32;         // hue quantization (t = 0..1 in 32 steps)
-var BRI_STEPS = 6;          // brightness quantization (b = 0.5..1 in 6 steps)
-var paintMsSum = 0;         // paint-time measurement (Date.now, ms)
+var paintMsSum = 0;         // paint-time measurement (Date.now, ms): total and the three phases
+var paintPeekSum = 0;       //   peek   = reading the buffers
+var paintCompSum = 0;       //   compute = per-pixel min/max/color keys
+var paintDrawSum = 0;       //   draw   = issuing mgraphics commands
 var paintFrames = 0;
+// per-pixel work arrays, reused every frame (re-allocated only when the width changes)
+var arrW = 0, yTops = null, yBots = null, silent = null, keys = null, ys = null;
+
+// incremental drawing state (see header)
+var TILE = 16;              // tile width in px (waveform offscreen surfaces)
+var tiles = [];             // per tile: Image of its waveform, or null (nothing to show)
+var tilesW = 0, tilesH = 0; // size the tiles were built for
+var dirtyAll = true;        // true = redraw every tile next frame
+var prevWp = -1;            // pixel of the write column at the previous frame (-1 = none)
+var lastWin = -1;           // window length (meta[1]) at the previous frame
+var incrFailed = false;     // true = offscreen drawing unavailable -> full redraw every frame
+var usedIncr = false;       // path used by the last frame (for the Console line)
+var haveLineLast = false;   // Line data (ch 9-11) availability at the last full tile build
 
 var COLS = 2048;            // frames per scope buffer
 var bufScope = null;        // Buffer object for scope data
@@ -74,7 +102,8 @@ var LINE_W = 1.5;           // Line mode stroke width in px
 var showPlayhead = 0;       // 0 = hidden, 1 = visible (Playhead parameter)
 var showGhost = 1;          // 1 = dimmed previous sweep right of the playhead (Ghost parameter)
 var gainDb = 0;             // display gain in dB (Gain parameter)
-var gainLin = 1;            // same as a linear factor
+var gainLin = 1;            // display gain as a linear factor; every pixel <-> dBFS
+                            // conversion (grid, readout, pin) uses this one (true dBFS)
 var SILENCE = 0.0001;       // -80 dBFS: columns quieter than this are not drawn,
                             // so an idle/stopped device shows no moving hairline
 var gridOn = 1;             // Grid parameter: 1 = draw dB / time grid
@@ -98,6 +127,7 @@ function buffers(scopeName, metaName) {
         post("duckScope: bound buffers " + scopeName + " / " + metaName +
              " (frames=" + bufScope.framecount() + ", channels=" + bufScope.channelcount() + ")\n");
         selfTest();
+        invalidate();
     } catch (e) {
         post("duckScope: buffers() failed: " + e + "\n");
         bufScope = null;
@@ -114,9 +144,15 @@ function selfTest() {
     post("duckScope: VERIFY JS buffer peek/poke " + (Math.abs(back - 0.5) < 1e-6 ? "OK" : "FAILED (read " + back + ")") + "\n");
 }
 
+// invalidate(): force a redraw of every waveform tile at the next paint.
+function invalidate() {
+    dirtyAll = true;
+}
+
 // draw(mode): 0 = Line, 1 = Fill, 2 = Outline.
 function draw(mode) {
     drawMode = Math.max(0, Math.min(2, Math.round(Number(mode) || 0)));
+    invalidate();
     mgraphics.redraw();
 }
 
@@ -130,6 +166,7 @@ function playhead(on) {
 function gain(db) {
     gainDb = Math.max(0, Number(db) || 0);
     gainLin = Math.pow(10, gainDb / 20);
+    invalidate();
     mgraphics.redraw();
 }
 
@@ -140,119 +177,137 @@ function ghost(on) {
     mgraphics.redraw();
 }
 
-// ramp(i): select the color ramp (0 Spectral, 1 RdYlBu, 2 PuOr, 3 RdBu, 4 Viridis,
-// 5 Heatmap, 6 Magma, 7 Inferno, 8 Mono).
+// ramp(i): select the color mode (0 Signalizer, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu,
+// 5 Viridis, 6 Heatmap, 7 Magma, 8 Inferno, 9 Mono).
 function ramp(i) {
-    rampIdx = Math.max(0, Math.min(8, Math.round(Number(i) || 0)));
+    rampIdx = Math.max(0, Math.min(9, Math.round(Number(i) || 0)));
     colorCache = {};
+    invalidate();
     mgraphics.redraw();
 }
 
-// keyRgb(key): color for a quantized key (key = hueStep * 8 + briStep) = ramp(t) * brightness.
-// Cached per ramp. Without colormaps.js: grey.
+// keyRgb(key): color for a quantized key, cached per ramp (cleared in ramp()).
+// Signalizer: key = r4 << 8 | g4 << 4 | b4 (16 levels per channel).
+// Ramps: key = hue step (0..HUE_STEPS-1), full brightness. Without colormaps.js: grey.
 function keyRgb(key) {
     var c = colorCache[key];
     if (c) return c;
-    var t = (key >> 3) / (HUE_STEPS - 1);
-    var b = 0.5 + 0.5 * (key & 7) / (BRI_STEPS - 1);
-    var base = colormaps ? colormaps.ramp(rampIdx, t) : [0.69, 0.69, 0.69];
-    c = [base[0] * b, base[1] * b, base[2] * b];
+    if (!colormaps) c = [0.69, 0.69, 0.69];
+    else if (rampIdx === 0) c = [((key >> 8) & 15) / 15, ((key >> 4) & 15) / 15, (key & 15) / 15];
+    else c = colormaps.ramp(rampIdx, key / (HUE_STEPS - 1));
     colorCache[key] = c;
     return c;
 }
 
-// pixelKey(lo, hi, L, M, H): quantized color key for one pixel column, or -1 if silent
-// handled by caller. t from the band peaks, brightness from the (gain-scaled) peak level.
-function pixelKey(peak, L, M, H) {
+// pixelKey(L, M, H): quantized color key for one non-silent pixel column from the band RMS
+// values (brightness is always 1). Signalizer: band mix (colormaps.signalizer), quiet -> grey.
+// Ramps: hue step from t = (0.5 M + H) / (L + M + H); constant ramps (Mono) use step 0.
+function pixelKey(L, M, H) {
+    if (rampIdx === 0) {
+        if (!colormaps) return 0;
+        if (!colormaps.signalizer(L, M, H, sigTmp)) { sigTmp[0] = sigTmp[1] = sigTmp[2] = 0.69; }   // Mono grey
+        return (Math.round(sigTmp[0] * 15) << 8) | (Math.round(sigTmp[1] * 15) << 4) | Math.round(sigTmp[2] * 15);
+    }
     var t = (0.5 * M + H) / (L + M + H + 1e-9);
-    var db = 20 * Math.log(Math.max(peak * gainLin, 1e-9)) / Math.LN10;
-    var b = Math.max(0.5, Math.min(1, (db + 48) / 48));
-    var ti = (colormaps && colormaps.isConstant(rampIdx)) ? 0 : Math.round(t * (HUE_STEPS - 1));
-    return ti * 8 + Math.round((b - 0.5) / 0.5 * (BRI_STEPS - 1));
+    return (colormaps && colormaps.isConstant(rampIdx)) ? 0 : Math.round(t * (HUE_STEPS - 1));
 }
 
-// drawRange(x0, x1, yTops, yBots, silent, keys, alpha): draw pixel columns x0..x1-1 in color.
+// drawRange(g, xoff, from, to, lo, alpha): Fill / Outline for pixel columns from..to-1 onto
+// the drawing context g (mgraphics or a tile MGraphics); x is shifted by -xoff. lo = first
+// pixel whose data is valid (Outline needs the previous pixel, so its first segment is at lo+1).
 // Silent columns (peak below -80 dBFS) are skipped, outlines break there.
-// (drawMode 1) Fill = one vertical min..max line per pixel; (drawMode 2) Outline = colored segments along the max
-// path and along the min path (segment ending at pixel x uses x's color). Pixels are
-// grouped by color key so each distinct color is one stroke.
-function drawRange(x0, x1, yTops, yBots, silent, keys, alpha) {
-    if (x1 <= x0) return;
-    var x, k, g, groups = {}, order = [];
-    mgraphics.set_line_width(1);
+// (drawMode 1) Fill = one vertical min..max line per pixel; (drawMode 2) Outline = colored
+// segments along the max path and along the min path (segment ending at pixel x uses x's
+// color). Pixels are grouped by color key so each distinct color is one stroke.
+// Returns the number of drawn pixels.
+function drawRange(g, xoff, from, to, lo, alpha) {
+    if (to <= from) return 0;
+    var x, k, grp, groups = {}, order = [], cnt = 0;
+    g.set_line_width(1);
     // collect pixel lists per color key
-    for (x = (drawMode === 1 ? x0 : Math.max(1, x0)); x < x1; x++) {
+    for (x = (drawMode === 1 ? from : Math.max(lo + 1, from)); x < to; x++) {
         if (silent[x]) continue;
         if (drawMode === 2 && silent[x - 1]) continue;   // outline needs both ends
         k = keys[x];
-        g = groups[k];
-        if (!g) { g = groups[k] = []; order.push(k); }
-        g.push(x);
+        grp = groups[k];
+        if (!grp) { grp = groups[k] = []; order.push(k); }
+        grp.push(x);
+        cnt++;
     }
     for (var o = 0; o < order.length; o++) {
         k = order[o];
-        g = groups[k];
+        grp = groups[k];
         var rgb = keyRgb(k);
-        mgraphics.set_source_rgba(rgb[0], rgb[1], rgb[2], alpha);
-        for (var n = 0; n < g.length; n++) {
-            x = g[n];
+        g.set_source_rgba(rgb[0], rgb[1], rgb[2], alpha);
+        for (var n = 0; n < grp.length; n++) {
+            x = grp[n];
             if (drawMode === 1) {
                 var yTop = yTops[x], yBot = yBots[x];
                 if (yBot - yTop < 1) { yTop -= 0.5; yBot += 0.5; }   // very quiet: at least 1 px
-                mgraphics.move_to(x + 0.5, yTop);
-                mgraphics.line_to(x + 0.5, yBot);
+                g.move_to(x - xoff + 0.5, yTop);
+                g.line_to(x - xoff + 0.5, yBot);
             } else {
-                mgraphics.move_to(x - 0.5, yTops[x - 1]);
-                mgraphics.line_to(x + 0.5, yTops[x]);
-                mgraphics.move_to(x - 0.5, yBots[x - 1]);
-                mgraphics.line_to(x + 0.5, yBots[x]);
+                g.move_to(x - xoff - 0.5, yTops[x - 1]);
+                g.line_to(x - xoff + 0.5, yTops[x]);
+                g.move_to(x - xoff - 0.5, yBots[x - 1]);
+                g.line_to(x - xoff + 0.5, yBots[x]);
             }
         }
-        mgraphics.stroke();
+        g.stroke();
     }
+    return cnt;
 }
 
-// drawLine(x0, x1, ys, silent, keys, alpha): Line mode for pixel columns x0..x1-1.
-// ys holds 4 y values per pixel (first, a, b, last = signal order), placed at x, x+1/3,
-// x+2/3, x+1. Each pixel also connects from the previous pixel's last point (same x), so
-// consecutive non-silent pixels form one continuous path; a silent pixel breaks it.
-// Segments are collected per color key (one stroke per distinct color, round joins/caps).
-function drawLine(x0, x1, ys, silent, keys, alpha) {
-    if (x1 <= x0) return;
-    var groups = {}, order = [], x, k, g, j;
-    for (x = x0; x < x1; x++) {
+// drawLine(g, xoff, from, to, lo, alpha): Line mode for pixel columns from..to-1 onto the
+// drawing context g (mgraphics or a tile MGraphics); x is shifted by -xoff. ys holds 4 y
+// values per pixel (first, a, b, last = signal order), placed at x, x+1/3, x+2/3, x+1. Each
+// pixel also connects from the previous pixel's last point (same x) unless it is the first
+// valid pixel lo, so consecutive non-silent pixels form one continuous path; a silent pixel
+// breaks it. Segments are collected per color key (one stroke per distinct color, round
+// joins/caps). Returns the number of drawn pixels.
+function drawLine(g, xoff, from, to, lo, alpha) {
+    if (to <= from) return 0;
+    var groups = {}, order = [], x, k, grp, j, cnt = 0;
+    for (x = from; x < to; x++) {
         if (silent[x]) continue;
         k = keys[x];
-        g = groups[k];
-        if (!g) { g = groups[k] = []; order.push(k); }
+        grp = groups[k];
+        if (!grp) { grp = groups[k] = []; order.push(k); }
         var b = x * 4;
-        var px = x, py;
-        if (x > 0 && !silent[x - 1]) { py = ys[b - 1]; }       // connect from previous pixel's last point
+        var px = x - xoff, py;
+        if (x > lo && !silent[x - 1]) { py = ys[b - 1]; }      // connect from previous pixel's last point
         else { py = ys[b]; }
         for (j = 0; j < 4; j++) {
-            var nx = x + j / 3, ny = ys[b + j];
-            g.push(px, py, nx, ny);
+            var nx = x - xoff + j / 3, ny = ys[b + j];
+            grp.push(px, py, nx, ny);
             px = nx; py = ny;
         }
+        cnt++;
     }
-    mgraphics.set_line_width(LINE_W);
-    mgraphics.set_line_cap("round");
-    mgraphics.set_line_join("round");
+    g.set_line_width(LINE_W);
+    g.set_line_cap("round");
+    g.set_line_join("round");
     for (var o = 0; o < order.length; o++) {
         k = order[o];
-        g = groups[k];
+        grp = groups[k];
         var rgb = keyRgb(k);
-        mgraphics.set_source_rgba(rgb[0], rgb[1], rgb[2], alpha);
+        g.set_source_rgba(rgb[0], rgb[1], rgb[2], alpha);
         var ex = NaN, ey = NaN;
-        for (var n = 0; n < g.length; n += 4) {
-            if (g[n] !== ex || g[n + 1] !== ey) mgraphics.move_to(g[n], g[n + 1]);   // new sub-path only at gaps
-            mgraphics.line_to(g[n + 2], g[n + 3]);
-            ex = g[n + 2]; ey = g[n + 3];
+        for (var n = 0; n < grp.length; n += 4) {
+            if (grp[n] !== ex || grp[n + 1] !== ey) g.move_to(grp[n], grp[n + 1]);   // new sub-path only at gaps
+            g.line_to(grp[n + 2], grp[n + 3]);
+            ex = grp[n + 2]; ey = grp[n + 3];
         }
-        mgraphics.stroke();
+        g.stroke();
     }
-    mgraphics.set_line_cap("butt");
-    mgraphics.set_line_join("miter");
+    g.set_line_cap("butt");
+    g.set_line_join("miter");
+    return cnt;
+}
+
+// drawWave(g, xoff, from, to, lo, alpha): draw pixel columns from..to-1 in the current Draw mode.
+function drawWave(g, xoff, from, to, lo, alpha) {
+    return drawMode === 0 ? drawLine(g, xoff, from, to, lo, alpha) : drawRange(g, xoff, from, to, lo, alpha);
 }
 
 // grid(on): 1 = draw the dB / time grid, 0 = hide it.
@@ -510,36 +565,119 @@ function bang() {
     mgraphics.redraw();
 }
 
-// paint(): times paintBody() (average ms posted every 100 frames), see paintBody.
-// Note: mgraphics records drawing commands, so this measures the JS side of a frame.
+// ensureArrays(w): (re)allocate the per-pixel work arrays when the width changes.
+function ensureArrays(w) {
+    if (arrW === w) return;
+    arrW = w;
+    yTops = new Float32Array(w);
+    yBots = new Float32Array(w);
+    silent = new Uint8Array(w);
+    keys = new Int32Array(w);
+    ys = new Float32Array(w * 4);
+}
+
+// paint(): runs paintBody() and posts the average paint time (and its peek / compute /
+// draw breakdown) every 100 frames. Note: mgraphics records drawing commands, so
+// "draw" is the JS side of issuing them, not the rasterisation.
 function paint() {
     var t0 = Date.now();
     paintBody();
     paintMsSum += Date.now() - t0;
     if (++paintFrames >= 100) {
-        post("duckScope: paint avg " + (paintMsSum / paintFrames).toFixed(2) + " ms over " + paintFrames + " frames\n");
-        paintMsSum = 0;
+        post("duckScope: paint avg " + (paintMsSum / paintFrames).toFixed(2) + " ms (peek " +
+             (paintPeekSum / paintFrames).toFixed(2) + ", compute " + (paintCompSum / paintFrames).toFixed(2) +
+             ", draw " + (paintDrawSum / paintFrames).toFixed(2) + ") over " + paintFrames + " frames\n");
+        paintMsSum = paintPeekSum = paintCompSum = paintDrawSum = 0;
         paintFrames = 0;
     }
 }
 
-// paintBody(): background, grid, centre line, colored waveform (with ghost), pinned line, playhead, hover readout.
+// paintBody(): 1) peek the buffers (only the channels the current mode needs), 2) auto gain
+// + per-pixel min/max/color key, 3) draw background, grid, centre line, colored waveform
+// (with ghost), pinned line, playhead, hover readout, "AG" tag.
 function paintBody() {
     var w = mgraphics.size[0];
     var h = mgraphics.size[1];
     var mid = h * 0.5;
     var amp0 = mid - 2;                      // pixels for amplitude 1.0 at 0 dB gain
-    var amp = amp0 * gainLin;                // pixels for amplitude 1.0 incl. display gain
+    var tA = Date.now();
 
-    // background #141414
+    // 1) peek. toArray() returns peek's array as is (no copy). First/last/order only in Line
+    // mode, band channels not for Mono.
+    var bound = !!(bufScope && bufMeta);
+    var mins = null, maxs = null, bandL = null, bandM = null, bandH = null;
+    var firsts = null, lasts = null, ords = null;
+    var meta = bound ? toArray(bufMeta.peek(1, 0, 5)) : [];
+    var needBands = !(colormaps && colormaps.isConstant(rampIdx));
+    if (bound) {
+        mins = toArray(bufScope.peek(1, 0, COLS));
+        maxs = toArray(bufScope.peek(2, 0, COLS));
+        if (needBands) {
+            bandL = toArray(bufScope.peek(5, 0, COLS));   // low / mid / high band RMS (gen~ ch 5-7)
+            bandM = toArray(bufScope.peek(6, 0, COLS));
+            bandH = toArray(bufScope.peek(7, 0, COLS));
+        }
+        if (drawMode === 0) {
+            firsts = toArray(bufScope.peek(9, 0, COLS));  // first / last mono sample, order flag (ch 9-11)
+            lasts = toArray(bufScope.peek(10, 0, COLS));
+            ords = toArray(bufScope.peek(11, 0, COLS));
+        }
+    }
+    var dataOk = bound && mins.length >= COLS && maxs.length >= COLS && meta.length >= 1;
+    var haveLine = dataOk && drawMode === 0 && firsts.length >= COLS && lasts.length >= COLS && ords.length >= COLS;   // false if the buffer has only 8 channels
+    if (needBands && dataOk && (bandL.length < COLS || bandM.length < COLS || bandH.length < COLS)) needBands = false;
+    var tB = Date.now();
+
+    // 2) auto gain (updates gainLin = manual + auto), then per-pixel work
+    if (dataOk) updateAutoGain(mins, maxs);
+    var amp = amp0 * gainLin;                // pixels for amplitude 1.0 incl. display gain
+    ensureArrays(w);
+    if (dataOk) {
+        // for each pixel column take min/max over the buffer columns it covers (Line mode also
+        // needs the signal order: ys = 4 y values per pixel: first, a, b, last)
+        for (var x = 0; x < w; x++) {
+            var c0 = Math.floor(x * COLS / w);
+            var c1 = Math.max(c0 + 1, Math.floor((x + 1) * COLS / w));
+            var lo = mins[c0], hi = maxs[c0], bl = 0, bm = 0, bh = 0, cLo = c0, cHi = c0;
+            for (var c = c0; c < c1 && c < COLS; c++) {
+                if (mins[c] < lo) { lo = mins[c]; cLo = c; }
+                if (maxs[c] > hi) { hi = maxs[c]; cHi = c; }
+                if (needBands) {
+                    if (bandL[c] > bl) bl = bandL[c];
+                    if (bandM[c] > bm) bm = bandM[c];
+                    if (bandH[c] > bh) bh = bandH[c];
+                }
+            }
+            var isSilent = Math.max(hi, -lo) < SILENCE;   // |min| and |max| both below -80 dBFS
+            silent[x] = isSilent ? 1 : 0;
+            keys[x] = isSilent ? -1 : pixelKey(Math.max(hi, -lo), bl, bm, bh);
+            yTops[x] = Math.max(0, Math.min(h, mid - hi * amp));   // clamp to the view
+            yBots[x] = Math.max(0, Math.min(h, mid - lo * amp));
+            if (haveLine) {
+                // time order of min vs max: same buffer column -> its order flag, else column order
+                var minFirst = (cLo === cHi) ? ords[cLo] > 0.5 : cLo < cHi;
+                var cl = Math.min(c1, COLS) - 1;
+                var vA = minFirst ? lo : hi, vB = minFirst ? hi : lo;
+                ys[x * 4] = Math.max(0, Math.min(h, mid - firsts[c0] * amp));
+                ys[x * 4 + 1] = Math.max(0, Math.min(h, mid - vA * amp));
+                ys[x * 4 + 2] = Math.max(0, Math.min(h, mid - vB * amp));
+                ys[x * 4 + 3] = Math.max(0, Math.min(h, mid - lasts[cl] * amp));
+            } else {
+                ys[x * 4] = ys[x * 4 + 1] = yTops[x];   // fallback (Fill/Outline / 8-channel buffer): band
+                ys[x * 4 + 2] = ys[x * 4 + 3] = yBots[x];
+            }
+        }
+    }
+    var tC = Date.now();
+
+    // 3) draw. background #141414
     mgraphics.set_source_rgba(0.078, 0.078, 0.078, 1);
     mgraphics.rectangle(0, 0, w, h);
     mgraphics.fill();
 
     // grid (under the waveform): needs window length + tempo from the meta buffer
-    var metaG = bufMeta ? toArray(bufMeta.peek(1, 0, 5)) : [];
-    var win = (metaG.length > 1 && metaG[1] > 0) ? metaG[1] : 1;
-    var tempo = (metaG.length > 4 && metaG[4] > 0) ? metaG[4] : 120;
+    var win = (meta.length > 1 && meta[1] > 0) ? meta[1] : 1;
+    var tempo = (meta.length > 4 && meta[4] > 0) ? meta[4] : 120;
     if (gridOn) {
         drawDbGrid(w, mid, amp);
         drawTimeGrid(w, h, win, tempo);
@@ -552,52 +690,7 @@ function paintBody() {
     mgraphics.line_to(w, Math.round(mid) + 0.5);
     mgraphics.stroke();
 
-    if (!bufScope || !bufMeta) return;       // not bound yet
-
-    var mins = toArray(bufScope.peek(1, 0, COLS));
-    var maxs = toArray(bufScope.peek(2, 0, COLS));
-    var bandL = toArray(bufScope.peek(5, 0, COLS));   // low / mid / high band peaks (gen~ ch 5-7)
-    var bandM = toArray(bufScope.peek(6, 0, COLS));
-    var bandH = toArray(bufScope.peek(7, 0, COLS));
-    var firsts = toArray(bufScope.peek(9, 0, COLS));  // first / last mono sample, order flag (Phase 3b, ch 9-11)
-    var lasts = toArray(bufScope.peek(10, 0, COLS));
-    var ords = toArray(bufScope.peek(11, 0, COLS));
-    var meta = toArray(bufMeta.peek(1, 0, 5));
-    if (mins.length < COLS || maxs.length < COLS || meta.length < 1) return;
-    var haveLine = firsts.length >= COLS && lasts.length >= COLS && ords.length >= COLS;   // false if the buffer has only 8 channels
-
-    // waveform: for each pixel column take min/max over the buffer columns it covers
-    // Line mode additionally needs the signal order: ys = 4 y values per pixel (first, a, b, last)
-    var yTops = [], yBots = [], silent = [], keys = [], ys = [];
-    for (var x = 0; x < w; x++) {
-        var c0 = Math.floor(x * COLS / w);
-        var c1 = Math.max(c0 + 1, Math.floor((x + 1) * COLS / w));
-        var lo = mins[c0], hi = maxs[c0], bl = 0, bm = 0, bh = 0, cLo = c0, cHi = c0;
-        for (var c = c0; c < c1 && c < COLS; c++) {
-            if (mins[c] < lo) { lo = mins[c]; cLo = c; }
-            if (maxs[c] > hi) { hi = maxs[c]; cHi = c; }
-            if (bandL[c] > bl) bl = bandL[c];
-            if (bandM[c] > bm) bm = bandM[c];
-            if (bandH[c] > bh) bh = bandH[c];
-        }
-        var isSilent = Math.max(hi, -lo) < SILENCE;   // |min| and |max| both below -80 dBFS
-        silent.push(isSilent);
-        keys.push(isSilent ? -1 : pixelKey(Math.max(hi, -lo), bl, bm, bh));
-        yTops.push(Math.max(0, Math.min(h, mid - hi * amp)));   // clamp to the view
-        yBots.push(Math.max(0, Math.min(h, mid - lo * amp)));
-        if (drawMode === 0 && haveLine) {
-            // time order of min vs max: same buffer column -> its order flag, else column order
-            var minFirst = (cLo === cHi) ? ords[cLo] > 0.5 : cLo < cHi;
-            var cl = Math.min(c1, COLS) - 1;
-            var vA = minFirst ? lo : hi, vB = minFirst ? hi : lo;
-            ys.push(Math.max(0, Math.min(h, mid - firsts[c0] * amp)),
-                    Math.max(0, Math.min(h, mid - vA * amp)),
-                    Math.max(0, Math.min(h, mid - vB * amp)),
-                    Math.max(0, Math.min(h, mid - lasts[cl] * amp)));
-        } else {
-            ys.push(yTops[x], yTops[x], yBots[x], yBots[x]);   // fallback / unused
-        }
-    }
+    if (!dataOk) { paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC; return; }   // not bound yet
 
     // split at the playhead: pixels left of it are fresh, pixels right of it are
     // the previous sweep ("ghost"). While frozen the whole picture is one piece.
@@ -623,6 +716,9 @@ function paintBody() {
         mgraphics.stroke();
     }
 
+    // small "AG +x dB" tag (top right) while Auto Gain is on
+    if (autoGain) label("AG +" + autoDb.toFixed(1) + " dB", w - 52, 10, 0.44, 0.44, 0.44, 1);
+
     // hover readout on top of everything
     if (hover) drawHover(w, h, mid, amp, mins, maxs, win, tempo);
 
@@ -631,6 +727,7 @@ function paintBody() {
         seenGenWrite = true;
         post("duckScope: VERIFY gen~ writes meta (column " + col + ") OK\n");
     }
+    paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC;
 }
 
 // Repaint when the device is resized.
