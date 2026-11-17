@@ -44,13 +44,20 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis |
 | `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
 | `buffers` | `buffer~` objects (scope columns, meta) + the load-time messages that bind their names |
-| `scope_view` | the `v8ui` scope (`scope_view.js`) and its redraw timer |
+| `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
 | `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
 | `settings_toggle` | the Set button: opens / closes the settings area and resizes the scope |
 | `settings_pages` | the settings page tab and which controls each page shows |
 | `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
 | `sidechain_source` | sidechain source (Off / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
+| `big_view` | the Big button -> `pcontrol` -> `p bigview` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
+
+## Subpatchers
+
+`p bigview` (section `big_view`) is a box that contains a whole patcher (boxes + lines inside the box's `"patcher"` key). Its inner
+ids (`obj-1` ...) are local to it and are not listed in `sections.json`; only the `p` box itself is. Patchlines inside it live inside it.
+Inspect it with `python3 tools/patch.py show bigview`-style lookups by id (`show obj-342`).
 
 ## Adding a box
 
