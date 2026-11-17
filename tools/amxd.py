@@ -22,12 +22,18 @@ Commands (run from the project root):
     python3 tools/amxd.py lint [file.json]    check patch JSON, exit 1 on any error
     python3 tools/amxd.py roundtrip FILE.amxd unpack + pack in memory, must be byte-identical
 
-gen~ code includes:
+gen~ code includes (pack time only; Max never sees the part files):
     A gen~ codebox whose code starts with the line
-        // @include dsp_analysis.genexpr
-    gets the content of that file (project root) appended below that line on
-    every pack. The .genexpr file is the single source of truth; edit it, not
-    the codebox text inside the JSON.
+        // @include gen/analysis.genexpr
+    gets the content of that file (path relative to the project / device folder)
+    appended below that line on every pack. The .genexpr file is the single source
+    of truth; edit it, not the codebox text inside the JSON.
+    Inside a .genexpr, a line consisting of
+        // @include gen/bands_lr4.genexpr
+    is replaced by that file's content (textually, in place, recursively; an include
+    cycle is an error). genexpr has no includes of its own, so declarations (Param /
+    Buffer / History) must stay in the main file; part files contain code only.
+    (Phase 3d: before, only the single top-line include existed.)
 """
 
 import json
@@ -46,7 +52,8 @@ SRC_HEADER = ROOT / "src" / "header.json"
 # of any kind). Checked case-insensitively on every lint.
 TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
 
-INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")
+INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")           # first line of a codebox
+NESTED_INCLUDE = re.compile(r"^[ \t]*// @include (\S+\.genexpr)[ \t]*$")           # a whole line inside a .genexpr
 
 
 # ================================================================ binary I/O
@@ -84,6 +91,25 @@ def iter_boxes(patcher, prefix=""):
             yield from iter_boxes(box["patcher"], prefix + box["id"] + "::")
 
 
+def expand_genexpr(rel, stack=()):
+    """Return the text of project file `rel` with every '// @include X.genexpr' line replaced
+    (recursively, in place) by the expanded text of X. `stack` = files being expanded (cycle check)."""
+    src = ROOT / rel
+    if not src.exists():
+        sys.exit(f"include not found: {src}")
+    if rel in stack:
+        sys.exit("include cycle: " + " -> ".join(stack + (rel,)))
+    out = []
+    for line in src.read_text().split("\n"):
+        m = NESTED_INCLUDE.match(line)
+        if m:
+            sub = expand_genexpr(m.group(1), stack + (rel,))
+            out.append(sub[:-1] if sub.endswith("\n") else sub)   # the include line is replaced by the part's lines
+        else:
+            out.append(line)
+    return "\n".join(out)
+
+
 def apply_includes(patch):
     """Replace codebox bodies that start with '// @include X.genexpr' with file X. Returns True if changed."""
     changed = False
@@ -94,10 +120,7 @@ def apply_includes(patch):
         m = INCLUDE_PATTERN.match(code)
         if not m:
             continue
-        src = ROOT / m.group(1)
-        if not src.exists():
-            sys.exit(f"include not found: {src}")
-        new_code = m.group(0).rstrip("\n") + "\n" + src.read_text()
+        new_code = m.group(0).rstrip("\n") + "\n" + expand_genexpr(m.group(1))
         if new_code != code:
             box["code"] = new_code
             changed = True
