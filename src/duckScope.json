@@ -18,7 +18,7 @@
         "openrect": [
             0.0,
             0.0,
-            462.0,
+            548.0,
             169.0
         ],
         "openrectmode": 0,
@@ -1939,7 +1939,7 @@
                         900,
                         34
                     ],
-                    "text": "SC ROUTING (4b fix 1): ONE live.routing (a device has one port). SC Source Audio -> port audio_inputs, MIDI -> port midi_inputs (index 0 = this device's sidechain). Type + channel menus fill from its lists (list -> clear + append, index -> set)."
+                    "text": "SC ROUTING (4b redesign): ONE live.routing (a device has one port). Audio sidechain = port audio_inputs index 1 (index 0 = the device's MAIN input: never route it; Live API probe 2026-11-17), MIDI = port midi_inputs index 0. Type + channel menus fill from its lists (list -> clear + append, index -> set). Menu picks pass a gate opened by live.thisdevice, so they never reach the default port (audio_outputs)."
                 }
             },
             {
@@ -2109,9 +2109,9 @@
                     ],
                     "presentation": 1,
                     "presentation_rect": [
-                        252,
-                        39,
-                        162,
+                        424,
+                        54,
+                        120,
                         15
                     ],
                     "saved_attribute_attributes": {
@@ -2293,7 +2293,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         252,
-                        58,
+                        21,
                         162,
                         15
                     ],
@@ -2328,261 +2328,6 @@
                         22
                     ],
                     "text": "channel $1"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-239",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2340,
-                        70,
-                        120,
-                        22
-                    ],
-                    "text": "prepend cur_type"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-240",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2340,
-                        100,
-                        120,
-                        22
-                    ],
-                    "text": "prepend cur_channel"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-241",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2340,
-                        130,
-                        120,
-                        22
-                    ],
-                    "text": "prepend types"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-242",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2340,
-                        160,
-                        120,
-                        22
-                    ],
-                    "text": "prepend channels"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-243",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2340,
-                        190,
-                        120,
-                        22
-                    ],
-                    "text": "prepend dumpout"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-244",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        2490,
-                        130,
-                        170,
-                        22
-                    ],
-                    "text": "print duckScope_SC_routing"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-270",
-                    "maxclass": "comment",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        1700,
-                        760,
-                        900,
-                        20
-                    ],
-                    "text": "VERIFY (temporary, Phase 4b-1): raw MIDI bytes arriving in the device -> Console \"duckScope_SC_midi\"; plugin~ outlets 2/3 (sidechain pair) peak once per second -> Console \"duckScope_SC_level\""
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-271",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        "int"
-                    ],
-                    "patching_rect": [
-                        1700,
-                        800,
-                        60,
-                        22
-                    ],
-                    "text": "midiin"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-272",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        1700,
-                        840,
-                        170,
-                        22
-                    ],
-                    "text": "print duckScope_SC_midi"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-273",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        "float"
-                    ],
-                    "patching_rect": [
-                        1950,
-                        800,
-                        95,
-                        22
-                    ],
-                    "text": "peakamp~ 1000"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-274",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        1950,
-                        840,
-                        80,
-                        22
-                    ],
-                    "text": "prepend L"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-275",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        1950,
-                        880,
-                        170,
-                        22
-                    ],
-                    "text": "print duckScope_SC_level"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-276",
-                    "maxclass": "newobj",
-                    "numinlets": 2,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        "float"
-                    ],
-                    "patching_rect": [
-                        2220,
-                        800,
-                        95,
-                        22
-                    ],
-                    "text": "peakamp~ 1000"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-277",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 1,
-                    "outlettype": [
-                        ""
-                    ],
-                    "patching_rect": [
-                        2220,
-                        840,
-                        80,
-                        22
-                    ],
-                    "text": "prepend R"
-                }
-            },
-            {
-                "box": {
-                    "id": "obj-278",
-                    "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        2220,
-                        880,
-                        170,
-                        22
-                    ],
-                    "text": "print duckScope_SC_level"
                 }
             },
             {
@@ -2866,7 +2611,7 @@
                         700,
                         22
                     ],
-                    "text": "script sendbox SCSource hidden $1, script sendbox scFromLabel hidden $1, script sendbox scType hidden $1, script sendbox scTapLabel hidden $1, script sendbox scChannel hidden $1, script sendbox scViewLabel hidden $1, script sendbox SCView hidden $1, script sendbox scRampLabel hidden $1, script sendbox SCRamp hidden $1"
+                    "text": "script sendbox scTapLabel hidden $1, script sendbox scChannel hidden $1, script sendbox scViewLabel hidden $1, script sendbox SCView hidden $1, script sendbox scRampLabel hidden $1, script sendbox SCRamp hidden $1"
                 }
             },
             {
@@ -2884,7 +2629,7 @@
                         700,
                         22
                     ],
-                    "text": "script sendbox SCSource presentation_rect 600 20 192 15, script sendbox scFromLabel presentation_rect 600 40 28 13, script sendbox scType presentation_rect 600 39 162 15, script sendbox scTapLabel presentation_rect 600 59 28 13, script sendbox scChannel presentation_rect 600 58 162 15, script sendbox scViewLabel presentation_rect 600 82 94 12, script sendbox SCView presentation_rect 600 95 94 15, script sendbox scRampLabel presentation_rect 600 82 94 12, script sendbox SCRamp presentation_rect 600 95 94 15"
+                    "text": "script sendbox scTapLabel presentation_rect 600 22 28 13, script sendbox scChannel presentation_rect 600 21 162 15, script sendbox scViewLabel presentation_rect 600 44 94 12, script sendbox SCView presentation_rect 600 57 94 15, script sendbox scRampLabel presentation_rect 600 44 94 12, script sendbox SCRamp presentation_rect 600 57 94 15"
                 }
             },
             {
@@ -2902,7 +2647,7 @@
                         700,
                         22
                     ],
-                    "text": "script sendbox SCSource presentation_rect 222 20 192 15, script sendbox scFromLabel presentation_rect 222 40 28 13, script sendbox scType presentation_rect 252 39 162 15, script sendbox scTapLabel presentation_rect 222 59 28 13, script sendbox scChannel presentation_rect 252 58 162 15, script sendbox scViewLabel presentation_rect 222 82 94 12, script sendbox SCView presentation_rect 222 95 94 15, script sendbox scRampLabel presentation_rect 320 82 94 12, script sendbox SCRamp presentation_rect 320 95 94 15"
+                    "text": "script sendbox scTapLabel presentation_rect 222 22 28 13, script sendbox scChannel presentation_rect 252 21 162 15, script sendbox scViewLabel presentation_rect 222 44 94 12, script sendbox SCView presentation_rect 222 57 94 15, script sendbox scRampLabel presentation_rect 320 44 94 12, script sendbox SCRamp presentation_rect 320 57 94 15"
                 }
             },
             {
@@ -2945,9 +2690,9 @@
                     "varname": "SCSource",
                     "presentation": 1,
                     "presentation_rect": [
-                        222,
-                        20,
-                        192,
+                        424,
+                        35,
+                        120,
                         15
                     ]
                 }
@@ -2974,10 +2719,9 @@
                 "box": {
                     "id": "obj-296",
                     "maxclass": "newobj",
-                    "numinlets": 1,
-                    "numoutlets": 3,
+                    "numinlets": 2,
+                    "numoutlets": 2,
                     "outlettype": [
-                        "bang",
                         "bang",
                         ""
                     ],
@@ -2987,7 +2731,7 @@
                         60,
                         22
                     ],
-                    "text": "sel 1 2"
+                    "text": "sel 2"
                 }
             },
             {
@@ -3005,7 +2749,7 @@
                         200,
                         22
                     ],
-                    "text": "port audio_inputs, index 0"
+                    "text": "port audio_inputs, index 1"
                 }
             },
             {
@@ -3023,7 +2767,7 @@
                         200,
                         22
                     ],
-                    "text": "port midi_inputs, index 0"
+                    "text": "port midi_inputs"
                 }
             },
             {
@@ -3120,7 +2864,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         222,
-                        95,
+                        57,
                         94,
                         15
                     ]
@@ -3192,7 +2936,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         320,
-                        95,
+                        57,
                         94,
                         15
                     ]
@@ -3218,31 +2962,6 @@
             },
             {
                 "box": {
-                    "id": "obj-307",
-                    "maxclass": "comment",
-                    "numinlets": 1,
-                    "numoutlets": 0,
-                    "patching_rect": [
-                        2100,
-                        600,
-                        100,
-                        20
-                    ],
-                    "text": "From",
-                    "fontname": "Ableton Sans Medium Regular",
-                    "fontsize": 10.0,
-                    "presentation": 1,
-                    "presentation_rect": [
-                        222,
-                        40,
-                        28,
-                        13
-                    ],
-                    "varname": "scFromLabel"
-                }
-            },
-            {
-                "box": {
                     "id": "obj-308",
                     "maxclass": "comment",
                     "numinlets": 1,
@@ -3259,7 +2978,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         222,
-                        59,
+                        22,
                         28,
                         13
                     ],
@@ -3284,7 +3003,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         222,
-                        82,
+                        44,
                         94,
                         12
                     ],
@@ -3309,7 +3028,7 @@
                     "presentation": 1,
                     "presentation_rect": [
                         320,
-                        82,
+                        44,
                         94,
                         12
                     ],
@@ -3365,7 +3084,7 @@
                         900,
                         34
                     ],
-                    "text": "SC SOURCE (4b-2): live.tab Off / Audio / MIDI. Audio -> port audio_inputs, MIDI -> port midi_inputs (deferlow: the port message must not arrive before live.routing is ready; Off leaves the port as is). == 1 -> scOn (gen~ analysis of the sidechain) and sc (scope draws it) only for Audio.",
+                    "text": "SC SOURCE (4b redesign): live.tab Off / Audio / MIDI in the strip. Off + Audio -> port audio_inputs index 1, MIDI -> port midi_inputs (deferlow). live.thisdevice (Live API ready) bangs it once so the port is always set explicitly. == 1 -> scOn (gen~) and sc (scope) only for Audio. Duck (obj-326) = ducker on/off, unconnected until Phase 6.",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
@@ -3383,6 +3102,241 @@
                         34
                     ],
                     "text": "SC DISPLAY (4b-2): SC View (Lane above / On top) -> prepend scview, SC Ramp (colour ramp of the sidechain layer, same list as Ramp) -> prepend scramp, both -> scope view. SC data lives in buffer~ ---sc0 (bound by \"sc0 ---sc0\" to gen~ and the 4th arg of \"buffers\" to the scope view).",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 11.0
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-320",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 3,
+                    "outlettype": [
+                        "bang",
+                        "int",
+                        "int"
+                    ],
+                    "patching_rect": [
+                        1500,
+                        440,
+                        83.0,
+                        22.0
+                    ],
+                    "text": "live.thisdevice"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-323",
+                    "maxclass": "newobj",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1900,
+                        330,
+                        40,
+                        22
+                    ],
+                    "text": "gate"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-324",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 2,
+                    "outlettype": [
+                        "bang",
+                        "bang"
+                    ],
+                    "patching_rect": [
+                        1500,
+                        475,
+                        40,
+                        22
+                    ],
+                    "text": "t b b"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-325",
+                    "maxclass": "message",
+                    "numinlets": 2,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        1500,
+                        510,
+                        32,
+                        22
+                    ],
+                    "text": "1"
+                }
+            },
+            {
+                "box": {
+                    "automation": "Duck",
+                    "automationon": "Duck",
+                    "id": "obj-326",
+                    "maxclass": "live.text",
+                    "numinlets": 1,
+                    "numoutlets": 2,
+                    "outlettype": [
+                        "",
+                        ""
+                    ],
+                    "parameter_enable": 1,
+                    "patching_rect": [
+                        1500,
+                        560,
+                        44,
+                        15
+                    ],
+                    "presentation": 1,
+                    "presentation_rect": [
+                        462,
+                        2,
+                        82,
+                        14
+                    ],
+                    "saved_attribute_attributes": {
+                        "valueof": {
+                            "parameter_longname": "Duck",
+                            "parameter_shortname": "Duck",
+                            "parameter_modmode": 0,
+                            "parameter_type": 2,
+                            "parameter_initial_enable": 1,
+                            "parameter_linknames": 1,
+                            "parameter_enum": [
+                                "Off",
+                                "On"
+                            ],
+                            "parameter_mmax": 1,
+                            "parameter_initial": [
+                                0
+                            ]
+                        }
+                    },
+                    "text": "Duck",
+                    "texton": "Duck",
+                    "varname": "Duck"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-327",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1500,
+                        600,
+                        100,
+                        20
+                    ],
+                    "text": "Sidechain",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 10.0,
+                    "presentation": 1,
+                    "presentation_rect": [
+                        424,
+                        21,
+                        120,
+                        13
+                    ],
+                    "varname": "stripScLabel"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-328",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        1500,
+                        405,
+                        190,
+                        34
+                    ],
+                    "text": "LIVE API READY: live.thisdevice -> SC Source + open gate",
+                    "fontname": "Ableton Sans Medium Regular",
+                    "fontsize": 11.0
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-329",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2340,
+                        70,
+                        120,
+                        22
+                    ],
+                    "text": "prepend types"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-330",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 1,
+                    "outlettype": [
+                        ""
+                    ],
+                    "patching_rect": [
+                        2480,
+                        70,
+                        120,
+                        22
+                    ],
+                    "text": "prepend dumpout"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-331",
+                    "maxclass": "newobj",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "outlettype": [],
+                    "patching_rect": [
+                        2340,
+                        110,
+                        170,
+                        22
+                    ],
+                    "text": "print duckScope_SC_routing"
+                }
+            },
+            {
+                "box": {
+                    "id": "obj-332",
+                    "maxclass": "comment",
+                    "numinlets": 1,
+                    "numoutlets": 0,
+                    "patching_rect": [
+                        2340,
+                        30,
+                        400,
+                        22
+                    ],
+                    "text": "TEMP (4b redesign MIDI test): routing type list + dumpout -> Console. Remove after test.",
                     "fontname": "Ableton Sans Medium Regular",
                     "fontsize": 11.0
                 }
@@ -4280,18 +4234,6 @@
             {
                 "patchline": {
                     "source": [
-                        "obj-231",
-                        0
-                    ],
-                    "destination": [
-                        "obj-224",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
                         "obj-224",
                         3
                     ],
@@ -4405,222 +4347,6 @@
                     ],
                     "destination": [
                         "obj-238",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-238",
-                        0
-                    ],
-                    "destination": [
-                        "obj-224",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        0
-                    ],
-                    "destination": [
-                        "obj-239",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        1
-                    ],
-                    "destination": [
-                        "obj-240",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        2
-                    ],
-                    "destination": [
-                        "obj-241",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        3
-                    ],
-                    "destination": [
-                        "obj-242",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-224",
-                        4
-                    ],
-                    "destination": [
-                        "obj-243",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-239",
-                        0
-                    ],
-                    "destination": [
-                        "obj-244",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-240",
-                        0
-                    ],
-                    "destination": [
-                        "obj-244",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-241",
-                        0
-                    ],
-                    "destination": [
-                        "obj-244",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-242",
-                        0
-                    ],
-                    "destination": [
-                        "obj-244",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-243",
-                        0
-                    ],
-                    "destination": [
-                        "obj-244",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-271",
-                        0
-                    ],
-                    "destination": [
-                        "obj-272",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-1",
-                        2
-                    ],
-                    "destination": [
-                        "obj-273",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-273",
-                        0
-                    ],
-                    "destination": [
-                        "obj-274",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-274",
-                        0
-                    ],
-                    "destination": [
-                        "obj-275",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-1",
-                        3
-                    ],
-                    "destination": [
-                        "obj-276",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-276",
-                        0
-                    ],
-                    "destination": [
-                        "obj-277",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-277",
-                        0
-                    ],
-                    "destination": [
-                        "obj-278",
                         0
                     ]
                 }
@@ -5000,30 +4726,6 @@
             {
                 "patchline": {
                     "source": [
-                        "obj-296",
-                        0
-                    ],
-                    "destination": [
-                        "obj-297",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
-                        "obj-296",
-                        1
-                    ],
-                    "destination": [
-                        "obj-298",
-                        0
-                    ]
-                }
-            },
-            {
-                "patchline": {
-                    "source": [
                         "obj-297",
                         0
                     ],
@@ -5152,6 +4854,162 @@
                         0
                     ]
                 }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-298",
+                        0
+                    ],
+                    "source": [
+                        "obj-296",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-297",
+                        0
+                    ],
+                    "source": [
+                        "obj-296",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-323",
+                        1
+                    ],
+                    "source": [
+                        "obj-231",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-323",
+                        1
+                    ],
+                    "source": [
+                        "obj-238",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-224",
+                        0
+                    ],
+                    "source": [
+                        "obj-323",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-324",
+                        0
+                    ],
+                    "source": [
+                        "obj-320",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-295",
+                        0
+                    ],
+                    "source": [
+                        "obj-324",
+                        1
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-325",
+                        0
+                    ],
+                    "source": [
+                        "obj-324",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-323",
+                        0
+                    ],
+                    "source": [
+                        "obj-325",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-329",
+                        0
+                    ],
+                    "source": [
+                        "obj-224",
+                        2
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-330",
+                        0
+                    ],
+                    "source": [
+                        "obj-224",
+                        4
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-331",
+                        0
+                    ],
+                    "source": [
+                        "obj-329",
+                        0
+                    ]
+                }
+            },
+            {
+                "patchline": {
+                    "destination": [
+                        "obj-331",
+                        0
+                    ],
+                    "source": [
+                        "obj-330",
+                        0
+                    ]
+                }
             }
         ],
         "latency": 0,
@@ -5249,9 +5107,23 @@
                         "X Units",
                         "Ramp",
                         "Stereo",
-                        "SC Source",
                         "SC View",
                         "SC Ramp",
+                        "-",
+                        "-",
+                        "-"
+                    ]
+                },
+                "2": {
+                    "index": 2,
+                    "name": "Sidechain",
+                    "parameters": [
+                        "Duck",
+                        "SC Source",
+                        "-",
+                        "-",
+                        "-",
+                        "-",
                         "-",
                         "-"
                     ]
@@ -5296,6 +5168,11 @@
             "obj-305": [
                 "SC Ramp",
                 "SC Ramp",
+                0
+            ],
+            "obj-326": [
+                "Duck",
+                "Duck",
                 0
             ]
         }
