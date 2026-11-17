@@ -8,7 +8,7 @@
  WHY    The renderer is tested against fixed inputs so any change in its drawing output shows up.
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
         and transport jumps with break flags.
- PHASES 3d (colour/band shapes are chosen so every ramp and Signalizer produce many distinct colors).
+ PHASES 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
 
  Globals: FX = { reset, setKind, advance, jump, setMeta, ... } (needs TEST from mocks.js).
 */
