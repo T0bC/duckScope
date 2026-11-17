@@ -8,7 +8,8 @@
  WHY    The renderer is tested against fixed inputs so any change in its drawing output shows up.
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
         and transport jumps with break flags.
- PHASES 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
+ Phase 4a: a second buffer TEST.store.side (Side signal, same layout) is written alongside Mid.
+ PHASES 4a (side buffer), 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
 
  Globals: FX = { reset, setKind, advance, jump, setMeta, ... } (needs TEST from mocks.js).
 */
@@ -16,6 +17,7 @@
 var FX = (function () {
     var COLS = 2048;
     var S = null, M = null;          // scope buffer arrays, meta array
+    var SD = null;                   // side buffer arrays (Phase 4a): same 13-channel layout as S
     var colNow = 0, sweepNo = 0, kind = "kick", seed = 12345;
 
     // rnd(): deterministic uniform 0..1 (LCG)
@@ -40,6 +42,41 @@ var FX = (function () {
         if (t > 1200 && t < 1300) v += 0.5 * (Math.sin(t * 1234.5) * Math.cos(t * 777.7));
         if (t > 1500) v = 0;
         return v;
+    }
+
+    // sideSig(c, sub, sweep): Side sample (Phase 4a). Deterministic, uses NO rnd() (so the Mid fixtures and their golden
+    // frames are untouched) and differs visibly from Mid: other frequency, ~0.4 x level, a burst around 600..700
+    // and a different silent tail (silent from 1700); the "silence" kind stays silent.
+    function sideSig(c, sub, sweep) {
+        var t = c + sub / 8;
+        if (kind === "silence") return 0;
+        var v = 0.4 * (0.8 - 0.1 * (sweep % 3)) * Math.sin(t * 2 * Math.PI / 23 + 1) * (0.5 + 0.5 * Math.cos(t / 400));
+        if (t > 600 && t < 700) v += 0.25 * (Math.sin(t * 321.7) * Math.cos(t * 55.5));
+        if (t > 1700) v = 0;
+        return v;
+    }
+
+    // writeSide(c, sweep): write column c of the side buffer exactly like writeCol does for Mid (same channels)
+    function writeSide(c, sweep) {
+        var mn = 9, mx = -9, first = 0, last = 0, imn = 0, imx = 0, tv = 0, prev = 0;
+        for (var k = 0; k < 8; k++) {
+            var v = sideSig(c, k, sweep);
+            if (k === 0) first = v;
+            if (k > 0) tv += Math.abs(v - prev);
+            prev = v; last = v;
+            if (v < mn) { mn = v; imn = k; }
+            if (v > mx) { mx = v; imx = k; }
+        }
+        var lvl = Math.max(Math.abs(mn), Math.abs(mx));
+        var on = lvl > 1e-6 ? 1 : 0;
+        SD.d[0][c] = mn; SD.d[1][c] = mx;
+        SD.d[4][c] = on * lvl * (0.5 + 0.5 * Math.sin(c * 0.017 + 3));    // other band mix than Mid: other hues
+        SD.d[5][c] = on * lvl * (0.5 + 0.5 * Math.sin(c * 0.025));
+        SD.d[6][c] = on * lvl * (0.5 + 0.5 * Math.sin(c * 0.041 + 1)) * (c > 600 && c < 700 ? 1 : 0.3);
+        SD.d[8][c] = first; SD.d[9][c] = last; SD.d[10][c] = imn < imx ? 1 : 0;
+        SD.d[11][c] = 0;
+        var span = mx - mn;
+        SD.d[12][c] = on ? Math.max(span, tv) * ((c > 600 && c < 700) ? 12 : 1) : 0;
     }
 
     // writeCol(c, sweep): write column c like gen~ would (min, max, bands, first, last, order flag)
@@ -68,6 +105,7 @@ var FX = (function () {
         var span = mx - mn;
         var dense = (kind === "noise" || (kind === "kick" && c > 1200 && c < 1300)) ? 12 : 1;
         S.d[12][c] = on ? Math.max(span, tv) * dense : 0;
+        writeSide(c, sweep);
     }
 
     var fx = {
@@ -75,8 +113,8 @@ var FX = (function () {
         // reset(k): fresh buffers + posts, signal kind k ("kick", "sine", "noise", "silence")
         reset: function (k) {
             kind = k || "kick"; seed = 12345; colNow = 0; sweepNo = 0;
-            TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1);
-            S = TEST.store.s; M = TEST.store.m.d[0];
+            TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1); TEST.store.side = mk(COLS, 13);
+            S = TEST.store.s; M = TEST.store.m.d[0]; SD = TEST.store.side;
             TEST.posts = []; TEST.surfaces = 0; TEST.failMG = false;
         },
         // advance(n): gen~ writes n columns from the write position (wraps at 2048)
@@ -90,7 +128,10 @@ var FX = (function () {
         // jump(c, flag): transport jump: write position moves to c; flag = set break flag 1 on c and c-1
         jump: function (c, flag) {
             colNow = c;
-            if (flag) { S.d[11][c] = 1; S.d[11][(c + COLS - 1) % COLS] = 1; }
+            if (flag) {
+                S.d[11][c] = 1; S.d[11][(c + COLS - 1) % COLS] = 1;
+                SD.d[11][c] = 1; SD.d[11][(c + COLS - 1) % COLS] = 1;     // gen~ flags Side with the same column clock
+            }
         },
         // setMeta(o): publish meta {win, frozen, tempo, playing}; column = current write position
         setMeta: function (o) {
@@ -106,10 +147,10 @@ var FX = (function () {
         // scrambleFrom(c): overwrite columns c..2047 with another sweep + offset so old / new data differ
         scrambleFrom: function (c) {
             for (var i = c; i < COLS; i++) writeCol(i, 2);
-            for (i = c; i < COLS; i++) { S.d[0][i] -= 0.15; S.d[1][i] += 0.15; }
+            for (i = c; i < COLS; i++) { S.d[0][i] -= 0.15; S.d[1][i] += 0.15; SD.d[0][i] -= 0.1; SD.d[1][i] += 0.1; }
         },
         // setBreak(c): set the break flag (channel 12) of column c
-        setBreak: function (c) { S.d[11][c] = 1; }
+        setBreak: function (c) { S.d[11][c] = 1; SD.d[11][c] = 1; }
     };
     return fx;
 })();
