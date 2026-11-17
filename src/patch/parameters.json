@@ -1,0 +1,20 @@
+{
+  "obj-62": ["Window", "Window", 0],
+  "obj-63": ["Gain", "Gain", 0],
+  "obj-64": ["Offset", "Offset", 0],
+  "obj-65": ["Draw", "Draw", 0],
+  "obj-66": ["Ghost", "Ghost", 0],
+  "obj-67": ["Playhead", "Playhead", 0],
+  "obj-68": ["Freeze", "Freeze", 0],
+  "parameterbanks": {"0": {"index": 0, "name": "", "parameters": ["Window", "Gain", "Draw", "Offset", "Ghost", "Playhead", "Freeze", "Grid"]}, "1": {"index": 1, "name": "View", "parameters": ["X Units", "Ramp", "Stereo", "SC View", "SC Ramp", "-", "-", "-"]}, "2": {"index": 2, "name": "Sidechain", "parameters": ["Duck", "SC Source", "-", "-", "-", "-", "-", "-"]}},
+  "inherited_shortname": 1,
+  "obj-81": ["Grid", "Grid", 0],
+  "obj-82": ["X Units", "X Units", 0],
+  "obj-210": ["Ramp", "Ramp", 0],
+  "obj-214": ["Stereo", "Stereo", 0],
+  "obj-280": ["Settings Page", "Page", 0],
+  "obj-295": ["SC Source", "SC Source", 0],
+  "obj-303": ["SC View", "SC View", 0],
+  "obj-305": ["SC Ramp", "SC Ramp", 0],
+  "obj-326": ["Duck", "Duck", 0]
+}
