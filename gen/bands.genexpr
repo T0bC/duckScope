@@ -27,6 +27,7 @@
 //        per-instance (token -> "" for main, "S" for side); the coefficients (srPrev, cw300 ... G3k) are shared and
 //        only computed by the main instance (the lines between the if-main / endif markers). The side instance
 //        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.
+// PHASE 4b-2 a third paste `as sc` (names + "C") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.
 // PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;
 //        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)
 
