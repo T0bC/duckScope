@@ -1,19 +1,19 @@
 /*
- duck_overlay.js  --  draws the duck shape, the applied gain and the trigger ticks on top of the scope
+ duck_overlay.js  --  draws the duck shape, the applied gain on top of the scope
 
  WHAT   draw(g, o): over the track area (top y, height h, width w):
           - the shape as ONE line (#ffe040, 2 px; gain 1 = top of the area, gain 0 = bottom) + square handles
             (slightly larger for the hot = hovered / dragged point)
           - the applied gain (scope buffer channel 8, 1-based) as a line in the same yellow at 40 % alpha, one
             value per pixel = minimum of the columns in that pixel; skipped when the whole channel is 0 (old device)
-          - trigger ticks (channel 3 flag) = short vertical marks at the top of the area
           - Phase 6 fix 2: a round mid-handle (r 3, yellow outline, filled when hotH = its segment index) at the
             curve midpoint of every non-flat segment (bend by dragging it)
         readout(g, o, hover): small "gain NN %" label of the shape at the mouse x ("drag = bend" when o.bend).
-        o = { w, top, h, pts, applied, trig, cols, hot, hotH, bend }  (applied / trig = arrays of cols values or null)
+        o = { w, top, h, pts, applied, cols, hot, hotH, bend }  (applied = array of cols values or null)
  WHY    Phase 6: the shape is edited on top of the scope. Drawn every frame AFTER the waveform (never cached in
         tiles); one path per line keeps the paint cost small (< 1 ms for 420 px).
  PHASES 6 (fix 2: mid-handles)
+        Phase 6c: trigger ticks removed (user: not needed, the waveform shows the ducking)
 */
 
 // create(prims, model): overlay drawing bound to the shared helpers and the shape model
@@ -21,7 +21,7 @@ function create(prims, model) {
     // shapeY(o, gain): y pixel of a gain value
     function shapeY(o, gain) { return o.top + (1 - gain) * o.h; }
 
-    // draw(g, o): shape line, applied gain, trigger ticks, handles
+    // draw(g, o): shape line, applied gain, handles
     function draw(g, o) {
         var w = o.w, pts = o.pts, i, k, x;
         // applied gain (behind the shape line)
@@ -38,20 +38,6 @@ function create(prims, model) {
                 }
                 g.stroke();
             }
-        }
-        // trigger ticks
-        if (o.trig && o.cols > 0) {
-            g.set_source_rgba(1, 1, 1, 0.8);
-            g.set_line_width(1);
-            var ticks = 0;
-            for (x = 0; x < w; x++) {
-                var d0 = Math.floor(x * o.cols / w), d1 = Math.max(d0 + 1, Math.floor((x + 1) * o.cols / w));
-                for (k = d0; k < d1 && k < o.cols; k++) if (o.trig[k] > 0.5) {
-                    g.move_to(x + 0.5, o.top); g.line_to(x + 0.5, o.top + 8); ticks++;
-                    break;
-                }
-            }
-            if (ticks) g.stroke();
         }
         // shape line: each segment sampled every ~3 px (curves), one path
         g.set_source_rgba(1, 0.878, 0.25, 1);
