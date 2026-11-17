@@ -1,0 +1,87 @@
+# duckScope
+
+A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable sidechain / MIDI ducker** planned on top of it.
+
+> **Status: work in progress.** The scope works. Sidechain display and the ducker are being built. Expect changes before 1.0.
+
+## What it does
+
+**Scope** (working)
+- The sweep restarts every *window* (½ beat … 4 bars) in sync with Live's transport. Every kick of a four-on-the-floor beat lands at the same x position, so phase and transient shape are easy to compare.
+- The waveform is coloured by frequency content. *Band Mix* (the default) blends low / mid / high band energy; there are also perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
+- Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
+- Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
+
+**Sidechain** (in progress)
+- One sidechain source, either audio or MIDI, chosen in the device.
+- Audio sidechain is drawn in the scope, either in its own lane above the track or on top of it, so you can see how kick and bass interact.
+
+**Ducker** (planned)
+- A sidechain trigger (audio or MIDI note) plays a user-drawn duck shape on the track. Optional low / high split with a linear-phase mode so the bass phase stays intact.
+
+## Requirements
+
+- Ableton Live 12 Suite (or Standard with Max for Live). Developed with Live 12.4 and bundled Max 9.1.
+- macOS is the tested platform. Windows is untested.
+
+## Install
+
+1. Download `duckScope.amxd` from a release, or clone the repository and use the folder as is.
+2. Drag it onto an audio track in Live.
+
+All device files sit next to `duckScope.amxd` (`scope_view.js`, `js/`). Keep the folder together. Release builds may ship as a frozen device instead.
+
+## Building from source
+
+The `.amxd` is generated. Never edit it by hand: edit the sources and pack.
+
+```sh
+python3 tools/amxd.py unpack       # duckScope.amxd -> src/duckScope.json (only after saving the device in Max)
+# edit src/duckScope.json, scope_view.js, js/**/*.js, gen/*.genexpr
+python3 tools/amxd.py pack         # sources -> duckScope.amxd (runs lint)
+python3 tools/run_tests.py         # regression test, must report 0 diffs
+python3 tools/amxd.py roundtrip duckScope.amxd
+```
+
+- `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
+- `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json`. Use `--update` only for intended visual changes.
+- After changing the patch or gen~ code, delete and re-add the device in Live. After editing a file in `js/`, re-save `scope_view.js` or re-add the device.
+
+## Project layout
+
+| Path | Contents |
+|---|---|
+| `duckScope.amxd` | the device (built by `tools/amxd.py pack`) |
+| `src/duckScope.json` | editable patch source |
+| `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
+| `gen/` | gen~ analysis (beat clock, band split, column writer) |
+| `tools/` | `amxd.py` (unpack / pack / lint / roundtrip), `run_tests.py`, `ramps.py` |
+| `test/` | mocks, fixtures, regression scenarios, golden file |
+| `templates/` | default Max box JSON used when adding objects |
+
+## Contributing
+
+Issues and pull requests are welcome. Please:
+- Run `python3 tools/run_tests.py` and `python3 tools/amxd.py lint`, and include the result in the PR.
+- Give every file a header comment (what / why) and every function a comment. Label each patch section with a Max comment box.
+- Copy box JSON from `templates/` or existing boxes instead of writing Max JSON by hand.
+- Add no tracking, telemetry or network code (lint rejects it), and no code from other people's devices.
+- Keep existing parameters compatible (see below).
+
+## Versioning and compatibility
+
+Versions are `YYYY.N`: the year of the release, then a counter that restarts each year. For example, `2026.1` and `2026.2` are the first and second releases of 2026, and `2027.1` is the first of the next year. So you can see at a glance how recent a version is. Each release is a Git tag (`2026.1`) with a GitHub release and release notes.
+
+Live sets store device parameter values. To keep your sets loading the same way after an update:
+- existing parameter names are never renamed or removed, and enum items are never reordered (new items go at the end)
+- new parameters default to the previous behaviour
+- if a release ever has to break this, its release notes start with **BREAKING** and say what to check in existing sets
+
+## Credits
+
+- The *Band Mix* colour model is inspired by the "spectral energy" mode of the [Signalizer](https://github.com/jthorborg/signalizer) oscilloscope (GPL-3, Janus Thorborg). It is a re-implementation, no code was copied.
+- Colour ramps are based on [ColorBrewer](https://colorbrewer2.org) (Cynthia Brewer), matplotlib's viridis / magma / inferno, and Google's Turbo.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).
