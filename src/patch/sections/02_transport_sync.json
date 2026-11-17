@@ -1,0 +1,30 @@
+{
+  "boxes": [
+    {"box": {"id": "obj-20", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [260, 8, 520, 20.0], "text": "BEAT SYNC: plugphasor~ ramp (sample-accurate) + plugsync~ messages -> gen~ analysis", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-21", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [260, 34, 80, 22.0], "text": "plugphasor~", "outlettype": ["signal"]}},
+    {"box": {"id": "obj-22", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 34, 60, 22.0], "text": "loadbang", "outlettype": ["bang"]}},
+    {"box": {"id": "obj-23", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "patching_rect": [400, 62, 60, 22.0], "text": "metro 50", "outlettype": ["bang"]}},
+    {"box": {"id": "obj-24", "maxclass": "newobj", "numinlets": 1, "numoutlets": 9, "patching_rect": [400, 90, 64, 22.0], "text": "plugsync~", "outlettype": ["int", "int", "int", "float", "", "float", "float", "int", "int"]}},
+    {"box": {"id": "obj-25", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 150, 100, 22.0], "text": "prepend playing", "outlettype": [""]}},
+    {"box": {"id": "obj-26", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 180, 100, 22.0], "text": "prepend tempo", "outlettype": [""]}},
+    {"box": {"id": "obj-27", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 210, 100, 22.0], "text": "prepend beatPos", "outlettype": [""]}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-21", 0], "destination": ["obj-11", 2]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-23", 0]}},
+    {"patchline": {"source": ["obj-23", 0], "destination": ["obj-24", 0]}},
+    {"patchline": {"source": ["obj-24", 0], "destination": ["obj-25", 0]}},
+    {"patchline": {"source": ["obj-24", 5], "destination": ["obj-26", 0]}},
+    {"patchline": {"source": ["obj-24", 6], "destination": ["obj-27", 0]}},
+    {"patchline": {"source": ["obj-25", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-26", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-27", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-32", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-33", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-34", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-51", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-92", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-219", 0]}},
+    {"patchline": {"source": ["obj-22", 0], "destination": ["obj-311", 0]}}
+  ]
+}
