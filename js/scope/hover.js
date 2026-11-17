@@ -8,18 +8,21 @@
         at the current gain. pinLevelAt: dBFS of a click position (what gets pinned).
  WHY    The view state (mouse position, pinned level) lives in scope_view.js (message handlers);
         this file only draws it and converts units.
- API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols),
-                           drawPin(g, w, mid, amp, pinDb), pinLevelAt(y, h, gainLin) }
+ API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols[, laneTop]),
+                           drawPin(g, w, mid, amp, pinDb[, laneHalf]), pinLevelAt(y, h, gainLin) }
         hover = {x, y}, mins / maxs = buffer channels 1 / 2 (cols = frames per buffer, 2048).
- PHASES 2b (in scope_view.js), 3d (own module)
+ PHASES 2b (in scope_view.js), 3d (own module), 4a (lane arguments: laneTop, half)
 */
 
 // create(prims): hover drawing functions bound to the shared helpers
 function create(prims) {
     var label = prims.label, hline = prims.hline, dbToPx = prims.dbToPx, pxToDb = prims.pxToDb, fmtDb = prims.fmtDb;
 
-    // drawHover(...): crosshair, peak tick, tooltip (Peak / Cursor / Time).
-    function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols) {
+    // drawHover(...): crosshair, peak tick, tooltip (Peak / Cursor / Time). mid / amp / mins / maxs belong
+    // to the lane under the mouse; laneTop (Phase 4a, optional, default 0) = y of that lane's upper edge:
+    // the peak tick is only drawn inside the lane. The crosshair spans the whole view.
+    function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols, laneTop) {
+        laneTop = laneTop || 0;
         var hx = Math.max(0, Math.min(w - 1, hover.x));
         var hy = Math.max(0, Math.min(h, hover.y));
 
@@ -39,7 +42,7 @@ function create(prims) {
         var pkDb = pk > 1e-6 ? 20 * Math.log(pk) / Math.LN10 : null;
         if (pkDb !== null) {                         // short tick at the peak's y (top half)
             var py = mid - pk * amp;
-            if (py >= 0) {
+            if (py >= laneTop) {
                 g.set_source_rgba(1, 0.82, 0.1, 1);   // #ffd21a
                 g.move_to(hx - 5, Math.round(py) + 0.5);
                 g.line_to(hx + 6, Math.round(py) + 0.5);
@@ -73,10 +76,12 @@ function create(prims) {
         }
     }
 
-    // drawPin(g, w, mid, amp, pinDb): the pinned reference line (both halves) with its dB value.
-    function drawPin(g, w, mid, amp, pinDb) {
+    // drawPin(g, w, mid, amp, pinDb, laneHalf): the pinned reference line (both halves) with its dB value.
+    // laneHalf (Phase 4a, optional) = half height of the lane (default mid = the whole view).
+    function drawPin(g, w, mid, amp, pinDb, laneHalf) {
+        if (laneHalf === undefined) laneHalf = mid;
         var d = dbToPx(pinDb, amp);
-        if (d > mid - 0.5) return;                   // outside the view at the current gain
+        if (d > laneHalf - 0.5) return;                  // outside the lane at the current gain
         var txt = fmtDb(pinDb);
         for (var half = -1; half <= 1; half += 2) {
             var y = mid + half * d;
@@ -86,7 +91,8 @@ function create(prims) {
     }
 
     // pinLevelAt(y, h, gainLin): dBFS of the real signal at mouse y in a view of height h with
-    // display gain gainLin; null if exactly on the centre line.
+    // display gain gainLin; null if exactly on the centre line. For a lane pass y relative to the lane
+    // top and the lane height (Phase 4a).
     function pinLevelAt(y, h, gainLin) {
         var amp = (h * 0.5 - 2) * gainLin;
         return pxToDb(y - h * 0.5, amp);
