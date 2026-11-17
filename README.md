@@ -1,8 +1,8 @@
 # duckScope
 
-A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable sidechain / MIDI ducker** planned on top of it.
+A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
 
-> **Status: work in progress.** The scope and the sidechain input work. The ducker is being built. Expect changes before 1.0.
+> **Status: work in progress.** Scope, sidechain input and full-band ducker work. The low / high split is next. Expect changes before the first release.
 
 ## What it does
 
@@ -11,16 +11,21 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - The waveform is coloured by frequency content. *Band Mix* (the default) blends low / mid / high band energy; there are also perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
 - Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
-- **Big View**: the *Big* button (strip, right of the scope) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
+- **Set** (strip) opens the settings in two groups to the right, Scope and Duck: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed.
+- **Big View**: the *Big* button (top of the strip, between Set and Duck) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
 
 **Sidechain** (working)
-- One sidechain source, chosen in the strip right of the scope: **Off / Audio / MIDI**, then the track in the menu below (tracks, return tracks and Main only; hardware inputs are hidden). Tap (Pre FX / Post FX / Post Mixer) is in Set → Sidechain.
-- Audio sidechain is drawn in the scope, either in its own lane above the track or on top of it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact.
-- MIDI sidechain is not drawn; its notes will trigger the ducker.
-- **Duck** (on / off, in the strip) switches the ducker; it has no effect until the ducker is built.
+- One source, chosen in the strip right of the scope: **Beat / Audio / MIDI**. For Audio and MIDI, pick the track in the menu below (tracks, return tracks and Main only; hardware inputs and the device's own track are hidden). Tap (Pre FX / Post FX / Post Mixer, where on that track the signal is taken) sits next to the Shape menu.
+- Audio sidechain is drawn in the scope, on top of the track (default) or in its own lane above it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact.
+- MIDI sidechain is not drawn; its notes trigger the ducker.
 
-**Ducker** (planned)
-- A sidechain trigger (audio or MIDI note) plays a user-drawn duck shape on the track. Optional low / high split with a linear-phase mode so the bass phase stays intact.
+**Ducker** (working, full band)
+- **Duck** (on / off, in the strip) switches the ducker. While it is on, the yellow line on the scope is the duck shape: top = full level, bottom = silence. Its length is one Window.
+- Edit the shape on the scope: click to add a point, drag to move it, drag the small middle handle of a segment to bend it, double-click a point to delete it or a middle handle to straighten the segment. Points snap to 1/16 of the Window; hold Shift for free placement.
+- Trigger by Source: **Beat** plays the shape in sync with the scope (what you see is what you hear); **Audio** restarts it on every sidechain hit above Threshold (onset detector, one trigger per kick even for long 808s); **MIDI** restarts it on every note-on.
+- **Depth** (strip) scales the duck; Threshold, Mix (dry / wet) and Scope shows (scope shows the track before or after ducking) are in Set, group Duck.
+- **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
+- Planned: optional low / high split (zero-latency and linear-phase) with separate depth per band.
 
 ## Requirements
 
@@ -60,7 +65,8 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 | `src/patch/` | editable patch source, split into sections (`sections/`, `sections.json`, `order.json`, `patcher.json`, `parameters.json`) |
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API (device's sidechain audio input and MIDI input) |
-| `gen/` | gen~ analysis (beat clock, band split, column writer) |
+| `js/shape/` | duck shape model (points, curves, factory shapes, snap) |
+| `gen/` | gen~ analysis (beat clock, band split, column writer) and ducker (trigger, shape playback, gain) |
 | `tools/` | `amxd.py` (unpack / pack / lint / roundtrip / check), `patch.py` (patch query), `run_tests.py`, `ramps.py` |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
 | `templates/` | default Max box JSON used when adding objects (incl. `p`, `pcontrol`, `send`, `receive`, `inlet`, `thispatcher`) |
