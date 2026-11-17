@@ -18,8 +18,12 @@
    console     210 frames: the "paint avg ... [incr]/[full]" Console lines
    unbound     paint before buffers() (no data)
    fixtures    sine / noise / silence signal kinds in Line / Fill / Outline
+ Phase 4a (stereo_*): Stereo 1 Side / 2 M+S Overlay / 3 M/S Stacked via the `stereo` message and the 3-argument
+   buffers message: matrix (3 modes x 2 ramps x 3 draw modes x incr / full), resize, hover + pin in both Stacked lanes and in
+   the single-lane modes, switching incl. back to Mid and out-of-range values, missing side buffer (fallback to Mid, one
+   Console line), paint Console lines, signal kinds, Ghost off, freeze, jumps.
  Usage: jsc mocks.js fixtures.js regression.js -- <deviceRoot> [requireMode]
- PHASES 3d.
+ PHASES 4a (stereo scenarios), 3d.
 */
 
 var ENTRY = "scope_view.js";
@@ -196,6 +200,154 @@ run("unbound", function () {
             frames(5, 130);
             frames(8, 330);                                  // wrap
             FX.setSweep(1); frames(3, 200);
+        });
+    });
+});
+
+// ---------------------------------------------------------------- Phase 4a: Stereo modes (Mid scenarios above are unchanged)
+// bind3(): the buffers message with the side buffer as third argument (as the patch sends it since 4a)
+function bind3() { buffers("s", "m", "side"); }
+
+// mkSide(): a fresh side buffer record (zeroed; filled by the next FX.advance) for the "buffer comes back" step
+function mkSide() { var d = []; for (var i = 0; i < 13; i++) d.push(new Float64Array(2048)); return { frames: 2048, chans: 13, d: d }; }
+
+// stereo matrix: Stereo 1 Side / 2 M+S Overlay / 3 M/S Stacked x ramps (Band Mix, Viridis) x 3 draw modes,
+// incremental tiles and forced full redraw (same frame script as the Mid matrix)
+function stereoMatrix(full) {
+    for (var st = 1; st <= 3; st++) [0, 5].forEach(function (r) { for (var m = 0; m < 3; m++) {
+        run("stereo_" + (full ? "full" : "incr") + "_s" + st + "_r" + r + "_m" + m, function () {
+            begin("kick"); bind3();
+            TEST.failMG = !!full;
+            stereo(st); ramp(r); draw(m);
+            FX.advance(300); frame({ win: 1 });
+            frames(5, 140);
+            frames(5, 300);                        // crosses the window wrap
+            frame({ win: 1, frozen: true });
+            FX.jump(1700, true); FX.advance(1); frame();
+            frames(2, 60);
+            FX.jump(400, true); FX.advance(1); frame();
+            FX.setBreak(401); frames(2, 33);
+        });
+    } });
+}
+stereoMatrix(false);
+stereoMatrix(true);
+
+// resize in every stereo mode (lane heights change with the view height)
+run("stereo_resize", function () {
+    begin("kick"); bind3();
+    FX.advance(500); frame({ win: 1 });
+    [1, 2, 3].forEach(function (st) {
+        stereo(st); frames(2, 100);
+        mgraphics.size = [212, 169]; onresize(212, 169); frames(2, 90);
+        mgraphics.size = [420, 169]; onresize(420, 169); frames(2, 90);
+        mgraphics.size = [300, 100]; onresize(300, 100); frames(2, 90);
+        mgraphics.size = [420, 169]; onresize(420, 169); frames(1, 90);
+    });
+});
+
+// hover + pin in the lanes: Stacked top lane, bottom lane, the divider, pins from both lanes, gain, ms units, edges
+run("stereo_hover_stacked", function () {
+    begin("kick"); bind3(); stereo(3);
+    FX.advance(1400); frame({ win: 1 });
+    frames(2, 100);
+    onidle(100, 20); frame();                               // top lane (Mid)
+    onidle(100, 60); frame();
+    onidle(300, 120); frame();                              // bottom lane (Side)
+    onidle(300, 150); frame();
+    onidle(150, 84); frame(); onidle(150, 85); frame();     // around the divider
+    onclick(100, 30); frame();                              // pin from the top lane
+    onidle(250, 130); frame();
+    onclick(250, 130); frame();                             // unpin
+    onclick(250, 140); frame();                             // pin from the bottom lane
+    onidle(40, 10); frame();
+    gain(6); frame(); gain(12); frame(); gain(24); frame(); gain(0);   // pin follows each lane's scale / leaves the lane
+    onclick(10, 10); frame();                               // unpin
+    onclick(10, 127); frame();                              // pin exactly on the bottom lane centre area
+    ondrag(415, 165); frame();
+    onidle(-5, 500); frame();
+    xunits(1); onidle(210, 40); frame(); onidle(210, 130); frame(); xunits(0);
+    mgraphics.size = [212, 169]; onresize(212, 169); onidle(100, 40); onclick(100, 130); frames(2, 70);
+    mgraphics.size = [420, 169]; onresize(420, 169); frames(1, 70);
+    onidleout(); frame();
+});
+
+// hover + pin in Side and Overlay (one lane): readout of Side / Mid
+run("stereo_hover_single_lane", function () {
+    begin("kick"); bind3();
+    FX.advance(1400); frame({ win: 1 });
+    [1, 2].forEach(function (st) {
+        stereo(st); frames(1, 50);
+        onidle(120, 40); frame(); onidle(300, 120); frame();
+        onclick(120, 40); frame(); gain(6); frame(); gain(0); onclick(0, 0); frame();
+        onidleout(); frame();
+    });
+});
+
+// switching between all modes, back to Mid (must equal the Mid picture again), with other invalidations in between
+run("stereo_switch", function () {
+    begin("kick");
+    stereo(2);                                              // before the buffers exist
+    bind3();
+    FX.advance(600); frame({ win: 1 });
+    frames(2, 120);
+    stereo(0); frames(2, 120);
+    stereo(1); frames(2, 120);
+    stereo(2); frames(2, 120);
+    stereo(3); frames(2, 120);
+    ramp(5); frames(1, 100); draw(1); frames(1, 100); draw(2); frames(1, 100); draw(0);
+    gain(6); frames(2, 100); gain(0);
+    frame({ win: 0.5 }); frames(2, 100, { win: 0.5 }); frames(2, 100, { win: 4 });
+    stereo(0); frames(2, 120);
+    stereo(3); frames(1, 120); stereo(3); frames(1, 120);   // same mode again
+    stereo(7); frames(1, 100);                              // out of range: clamps to 3
+    stereo(-2); frames(1, 100);                             // clamps to 0
+    stereo(1.4); frames(1, 100);                            // rounds to 1
+    ghost(0); stereo(2); frames(2, 100); ghost(1);
+    playhead(1); stereo(3); frames(2, 100);
+    FX.advance(2048); frame({ win: 1, frozen: true });
+    stereo(0); frame({ win: 1, frozen: true });
+});
+
+// missing / unreadable side buffer while Stereo != Mid: no exception, Mid is drawn, ONE Console line
+run("stereo_missing_side", function () {
+    begin("kick"); bind();                                  // old 2-argument message: no side buffer at all
+    FX.advance(500); frame({ win: 1 });
+    stereo(3); frames(3, 100);                              // falls back to Mid, one line
+    stereo(2); frames(2, 100); stereo(1); frames(2, 100);   // still no second line
+    onidle(100, 100); onclick(100, 120); frame();
+    buffers("s", "m", "nosuchside"); frames(2, 100);        // a side name that does not exist
+    stereo(0); frames(2, 100);
+    bind3(); stereo(3); frames(3, 100);                     // now the side buffer exists: Stacked
+    TEST.store.side = undefined; frames(2, 100);            // buffer vanishes later
+    TEST.store.side = mkSide();
+    bind3(); frames(2, 100);                                // and comes back after a rebind
+});
+
+// Console lines (paint average, Stacked draws more strokes)
+run("stereo_console", function () {
+    begin("kick"); bind3(); stereo(3);
+    FX.advance(100);
+    frames(210, 30);
+});
+run("stereo_console_full", function () {
+    begin("kick"); bind3(); stereo(2);
+    TEST.failMG = true;
+    FX.advance(100);
+    frames(110, 30);
+});
+
+// signal kinds in Overlay / Stacked, Ghost off, freeze, jumps
+["sine", "noise", "silence"].forEach(function (k) {
+    [2, 3].forEach(function (st) {
+        run("stereo_fixtures_" + k + "_s" + st, function () {
+            begin(k); bind3(); stereo(st); ramp(k === "noise" ? 0 : 3);
+            FX.advance(700); frame({ win: 1 });
+            frames(5, 130);
+            frames(6, 330);
+            FX.setSweep(1); frames(3, 200);
+            ghost(0); frames(2, 150); ghost(1);
+            FX.jump(100, true); FX.advance(1); frame(); frames(2, 60);
         });
     });
 });
