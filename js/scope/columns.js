@@ -24,6 +24,7 @@
         N = (sum of the merged columns' TV) / (merged max - min), clamped >= 1 = how often the waveform
         sweeps over the pixel = overlap for the screen-blend emulation (Band Mix only, js/color/pixel_color.js).
         A buffer with only 12 channels (or another ramp) -> no TV, N = 1 (feature off).
+ PHASE 4b-2: a third store (PSC) reads ---sc0, same layout and code path; nothing changed in this file.
  PHASES 4a (lane offset top in setScale), 2026-11-17 screen-blend emulation (TV channel, N), 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
         flag), 3d (moved out of scope_view.js)
 */
