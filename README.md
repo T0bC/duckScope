@@ -11,6 +11,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - The waveform is coloured by frequency content. *Band Mix* (the default) blends low / mid / high band energy; there are also perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
 - Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
+- **Big View**: the *Big* button (strip, right of the scope) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
 
 **Sidechain** (working)
 - One sidechain source, chosen in the strip right of the scope: **Off / Audio / MIDI**, then the track in the menu below (tracks, return tracks and Main only; hardware inputs are hidden). Tap (Pre FX / Post FX / Post Mixer) is in Set → Sidechain.
@@ -62,7 +63,7 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 | `gen/` | gen~ analysis (beat clock, band split, column writer) |
 | `tools/` | `amxd.py` (unpack / pack / lint / roundtrip / check), `patch.py` (patch query), `run_tests.py`, `ramps.py` |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
-| `templates/` | default Max box JSON used when adding objects |
+| `templates/` | default Max box JSON used when adding objects (incl. `p`, `pcontrol`, `send`, `receive`, `inlet`, `thispatcher`) |
 
 ## Contributing
 
