@@ -70,7 +70,14 @@
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 
- PHASES 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
+ BIG VIEW (Phase 5): the same file also runs in a second v8ui (varname "bigScopeView") inside the patcher
+        "p bigview" (its own window). Both copies get every message through send / receive ---view. The big copy
+        (detected by its varname) prefixes its Console lines with "duckScope[big]:" and posts one line
+        "duckScope[big]: view W x H" per size change. The window-fill resize is done by the patch inside
+        p bigview (metro -> window getsize -> script sendbox bigScopeView presentation_rect), not here
+        (patcher.wind is not available in v8ui). The device copy is unchanged ("duckScope:" prefix).
+
+ PHASES 5 (big view), 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -79,6 +86,13 @@ autowatch = 1;              // re-load this file automatically when it is saved
 mgraphics.init();
 mgraphics.relative_coords = 0;   // pixel coordinates, (0,0) top-left
 mgraphics.autofill = 0;
+
+// ---------------------------------------------------------------- big view (Phase 5)
+var me = this;              // the jsthis object (for box / patcher access from callbacks)
+var isBig = false;          // true only in the second v8ui inside "p bigview" (varname bigScopeView)
+try { isBig = !!(me.box && me.box.varname === "bigScopeView"); } catch (eBig) { isBig = false; }
+var tag = isBig ? "duckScope[big]" : "duckScope";   // prefix of every Console line of this instance
+var lastBigW = 0, lastBigH = 0;   // last view size posted by onresize (big view only, one Console line per change)
 
 // ---------------------------------------------------------------- module loading
 var loadedVia = [];         // loader patterns that worked (for the one info line)
@@ -104,7 +118,7 @@ function loadModule(sub, name) {
             if (firstErr === null) firstErr = e;
         }
     }
-    post("duckScope: could not load module " + name + " (" + firstErr + ")\n");
+    post(tag + ": could not load module " + name + " (" + firstErr + ")\n");
     return null;
 }
 
@@ -119,7 +133,7 @@ var mGrid = loadModule("js/scope", "grid.js");
 var mHover = loadModule("js/scope", "hover.js");
 var mLanes = loadModule("js/scope", "lanes.js");
 var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes);
-if (loadedVia.length > 0) post("duckScope: modules loaded via " + loadedVia.join(", ") + "\n");
+if (loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
 var color = modulesOk ? mPixelColor.create(mRamps, mBandMix) : null;   // Ramp state + color keys
@@ -194,12 +208,12 @@ function buffers(scopeName, metaName, sideName, scName) {
                 sideInfo += " / " + scName + " (channels=" + bufSc.channelcount() + ")";
             } catch (e3) { bufSc = null; }
         }
-        post("duckScope: bound buffers " + scopeName + " / " + metaName +
+        post(tag + ": bound buffers " + scopeName + " / " + metaName +
              " (frames=" + bufScope.framecount() + ", channels=" + bufScope.channelcount() + ")" + sideInfo + "\n");
         selfTest();
         invalidate();
     } catch (e) {
-        post("duckScope: buffers() failed: " + e + "\n");
+        post(tag + ": buffers() failed: " + e + "\n");
         bufScope = null;
         bufMeta = null;
         bufSide = null;
@@ -213,7 +227,7 @@ function selfTest() {
     bufScope.poke(8, COLS - 1, 0.5);
     var back = toArray(bufScope.peek(8, COLS - 1, 1))[0];
     bufScope.poke(8, COLS - 1, 0);
-    post("duckScope: VERIFY JS buffer peek/poke " + (Math.abs(back - 0.5) < 1e-6 ? "OK" : "FAILED (read " + back + ")") + "\n");
+    post(tag + ": VERIFY JS buffer peek/poke " + (Math.abs(back - 0.5) < 1e-6 ? "OK" : "FAILED (read " + back + ")") + "\n");
 }
 
 // invalidate(): force a redraw of every waveform tile at the next paint.
@@ -342,7 +356,7 @@ function paint() {
     paintBody();
     paintMsSum += Date.now() - t0;
     if (++paintFrames >= 100) {
-        post("duckScope: paint avg " + (paintMsSum / paintFrames).toFixed(2) + " ms (peek " +
+        post(tag + ": paint avg " + (paintMsSum / paintFrames).toFixed(2) + " ms (peek " +
              (paintPeekSum / paintFrames).toFixed(2) + ", compute " + (paintCompSum / paintFrames).toFixed(2) +
              ", draw " + (paintDrawSum / paintFrames).toFixed(2) + ") over " + paintFrames + " frames" +
              (T.usedIncr ? " [incr]" : " [full]") + "\n");
@@ -465,7 +479,7 @@ function paintBody() {
     effStereo = (stereoMode !== 0 && sideOk) ? stereoMode : 0;
     if (stereoMode !== 0 && bound && !sideOk && !sideWarned) {
         sideWarned = true;
-        post("duckScope: Stereo mode " + stereoMode + " needs the side buffer, which is not bound / readable - drawing Mid only\n");
+        post(tag + ": Stereo mode " + stereoMode + " needs the side buffer, which is not bound / readable - drawing Mid only\n");
     }
     if (effStereo !== lastEffStereo) { lastEffStereo = effStereo; invalidate(); }   // new geometry = redraw everything
     // Sidechain data (Phase 4b-2): only while `sc 1`. Missing / unreadable sc buffer -> draw without SC, one Console line.
@@ -480,7 +494,7 @@ function paintBody() {
     effSc = scOk ? 1 : 0;
     if (scOn && bound && !scOk && !scWarned) {
         scWarned = true;
-        post("duckScope: SC Source Audio needs the sc buffer, which is not bound / readable - drawing the track only\n");
+        post(tag + ": SC Source Audio needs the sc buffer, which is not bound / readable - drawing the track only\n");
     }
     if (effSc !== lastEffSc) { lastEffSc = effSc; invalidate(); }
     var lp = mLanes.plan(effStereo, effSc, scView);
@@ -541,7 +555,7 @@ function paintBody() {
             T.composite(mgraphics, w, h, px, showGhost);
         } catch (e) {
             T.fail();
-            post("duckScope: incremental drawing unavailable, full redraw (" + e + ")\n");
+            post(tag + ": incremental drawing unavailable, full redraw (" + e + ")\n");
             for (li = 0; li < layers.length; li++) {   // this frame still gets a complete picture
                 S = storeOf(layers[li]);
                 S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
@@ -576,13 +590,17 @@ function paintBody() {
     // VERIFY (once): gen~ is bound to the buffers and writing to them
     if (!seenGenWrite && col > 0) {
         seenGenWrite = true;
-        post("duckScope: VERIFY gen~ writes meta (column " + col + ") OK\n");
+        post(tag + ": VERIFY gen~ writes meta (column " + col + ") OK\n");
     }
     paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC;
 }
 
 // Repaint when the device is resized.
 function onresize(w, h) {
+    if (isBig && (w !== lastBigW || h !== lastBigH)) {
+        lastBigW = w; lastBigH = h;
+        post(tag + ": view " + Math.round(w) + " x " + Math.round(h) + "\n");
+    }
     mgraphics.redraw();
 }
 onresize.local = 1;
