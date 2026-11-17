@@ -1,0 +1,41 @@
+{
+  "boxes": [
+    {"box": {"automation": "Set", "automationon": "Set", "id": "obj-83", "maxclass": "live.text", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "parameter_enable": 0, "patching_rect": [1040, 160, 24, 15], "presentation": 1, "presentation_rect": [424, 2, 34, 14], "text": "Set", "texton": "Set", "varname": "ovToggle", "fontsize": 10.0}},
+    {"box": {"id": "obj-90", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [1100, 8, 520, 48], "text": "SETTINGS OVERLAY: gear toggle shows/hides panel + controls. PRIMARY: thispatcher \"script sendbox <varname> hidden 0|1\" (obj-87). FALLBACK (unconnected): sel obj-93 + obj-94/95 move the objects off-view via presentation_rect. Closed at loadbang.", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-84", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "patching_rect": [1040, 260, 72, 22], "text": "thispatcher"}},
+    {"box": {"id": "obj-91", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [1040, 190, 60, 22], "text": "deferlow"}},
+    {"box": {"id": "obj-87", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1040, 225, 520, 22], "text": "script sendbox ovLabel hidden $1, script sendbox Window hidden $1, script sendbox Gain hidden $1, script sendbox Offset hidden $1, script sendbox Draw hidden $1, script sendbox Ghost hidden $1, script sendbox Playhead hidden $1, script sendbox Freeze hidden $1, script sendbox Grid hidden $1, script sendbox XUnits hidden $1, script sendbox ovLabel2 hidden $1, script sendbox Ramp hidden $1, script sendbox ovLabel3 hidden $1, script sendbox Stereo hidden $1"}},
+    {"box": {"id": "obj-92", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1100, 160, 32, 22], "text": "0"}},
+    {"box": {"id": "obj-93", "maxclass": "newobj", "numinlets": 1, "numoutlets": 3, "outlettype": ["bang", "bang", ""], "patching_rect": [1100, 300, 60, 22], "text": "sel 0 1"}},
+    {"box": {"id": "obj-94", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1100, 330, 520, 22], "text": "script sendbox ovLabel presentation_rect 600 2 56 14, script sendbox Window presentation_rect 600 18 176 15, script sendbox Gain presentation_rect 600 40 41 48, script sendbox Offset presentation_rect 600 40 49 48, script sendbox Draw presentation_rect 600 94 92 15, script sendbox Ghost presentation_rect 600 94 92 15, script sendbox Playhead presentation_rect 600 114 92 15, script sendbox Freeze presentation_rect 600 114 92 15, script sendbox Grid presentation_rect 600 44 84 15, script sendbox XUnits presentation_rect 600 66 84 15, script sendbox ovLabel2 presentation_rect 600 134 86 14, script sendbox Ramp presentation_rect 600 148 86 15, script sendbox ovLabel3 presentation_rect 600 134 100 14, script sendbox Stereo presentation_rect 600 148 102 15"}},
+    {"box": {"id": "obj-95", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1100, 360, 520, 22], "text": "script sendbox ovLabel presentation_rect 222 2 56 14, script sendbox Window presentation_rect 222 18 176 15, script sendbox Gain presentation_rect 222 40 41 48, script sendbox Offset presentation_rect 270 40 49 48, script sendbox Draw presentation_rect 222 94 92 15, script sendbox Ghost presentation_rect 322 94 92 15, script sendbox Playhead presentation_rect 222 114 92 15, script sendbox Freeze presentation_rect 322 114 92 15, script sendbox Grid presentation_rect 330 44 84 15, script sendbox XUnits presentation_rect 330 66 84 15, script sendbox ovLabel2 presentation_rect 222 134 86 14, script sendbox Ramp presentation_rect 222 148 86 15, script sendbox ovLabel3 presentation_rect 312 134 100 14, script sendbox Stereo presentation_rect 312 148 102 15"}},
+    {"box": {"id": "obj-201", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["int"], "patching_rect": [1040, 230, 40, 22], "text": "!- 1"}},
+    {"box": {"id": "obj-202", "maxclass": "comment", "patching_rect": [1090, 230, 260, 20], "text": "invert: gear 1 = open -> hidden 0"}},
+    {"box": {"id": "obj-203", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["bang", ""], "patching_rect": [1200, 200, 50, 22], "text": "sel 0 1"}},
+    {"box": {"id": "obj-204", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1200, 240, 280, 22], "text": "script sendbox scopeView presentation_rect 0 0 420 169, script sendbox SettingsTab presentation_rect 600 2 132 14"}},
+    {"box": {"id": "obj-205", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1200, 270, 280, 22], "text": "script sendbox scopeView presentation_rect 0 0 212 169, script sendbox SettingsTab presentation_rect 282 2 132 14"}},
+    {"box": {"id": "obj-206", "maxclass": "comment", "patching_rect": [1200, 170, 420, 20], "text": "SETTINGS: v8ui is drawn above other objects in Live, so the scope shrinks to 212 px while settings are open (panel uses x 216..420)"}},
+    {"box": {"id": "obj-207", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [1040, 120, 40, 22], "text": "t b"}},
+    {"box": {"id": "obj-208", "maxclass": "toggle", "numinlets": 1, "numoutlets": 1, "outlettype": ["int"], "parameter_enable": 0, "patching_rect": [1090, 120, 20, 20]}},
+    {"box": {"id": "obj-209", "maxclass": "comment", "patching_rect": [1115, 120, 330, 20], "text": "Set button press -> toggle flips settings state (1 open, 0 closed)"}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-91", 0], "destination": ["obj-201", 0]}},
+    {"patchline": {"source": ["obj-87", 0], "destination": ["obj-84", 0]}},
+    {"patchline": {"source": ["obj-93", 0], "destination": ["obj-94", 0]}},
+    {"patchline": {"source": ["obj-93", 1], "destination": ["obj-95", 0]}},
+    {"patchline": {"source": ["obj-94", 0], "destination": ["obj-84", 0]}},
+    {"patchline": {"source": ["obj-95", 0], "destination": ["obj-84", 0]}},
+    {"patchline": {"source": ["obj-91", 0], "destination": ["obj-203", 0]}},
+    {"patchline": {"source": ["obj-203", 0], "destination": ["obj-204", 0]}},
+    {"patchline": {"source": ["obj-203", 1], "destination": ["obj-205", 0]}},
+    {"patchline": {"source": ["obj-204", 0], "destination": ["obj-84", 0]}},
+    {"patchline": {"source": ["obj-205", 0], "destination": ["obj-84", 0]}},
+    {"patchline": {"source": ["obj-83", 0], "destination": ["obj-207", 0]}},
+    {"patchline": {"source": ["obj-207", 0], "destination": ["obj-208", 0]}},
+    {"patchline": {"source": ["obj-208", 0], "destination": ["obj-91", 0]}},
+    {"patchline": {"source": ["obj-92", 0], "destination": ["obj-208", 0]}},
+    {"patchline": {"source": ["obj-91", 0], "destination": ["obj-282", 0]}},
+    {"patchline": {"source": ["obj-201", 0], "destination": ["obj-291", 0]}}
+  ]
+}
