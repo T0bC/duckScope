@@ -69,7 +69,12 @@
    srcmode <0|1|2>                  Beat / Audio trigger / MIDI trigger (display only)
    shape x0 y0 c0 x1 y1 c1 ...      set the points (flat triples; malformed input ignored; ignored during a drag).
                                     Both views keep the points; only the device view renders the shape buffer.
-   preset <0..3>                    0 Pump, 1 Hard Cut, 2 Soft, 3 Gate. Device view only: set points, render, emit shapeedit
+   preset <0..7>                    factory preset (Pump, Pump Short, Pump Long, Two-Stage, Soft, Hard Cut, Gate 1/2, Gate 1/4).
+                                    Device view only: set points, render, emit shapeedit
+   shapemenu <index|rebuild>        Phase 6 fix 3: umenu choice (index into the layout built by the device view) or rebuild.
+                                    Device view only (Big ignores it). Outlet 0 answers with `shapemenu clear|append ...|
+                                    enableitem i 0|set 0` (the patch routes `shapemenu ...` to the umenu). User library =
+                                    ONE global JSON file duckScope-shapes.json (see "PRESET MENU" below).
    shapebuf <name>                  bind the shape buffer (1024 x 1, gen~ reads it); device view renders its points at once
  Outlet 0 (outlets = 1): `shapeedit x0 y0 c0 ...` on mouse-up after an edit (add / move / curve / delete) and after a
         preset. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
@@ -97,7 +102,7 @@ Also: onclick on a point = drag it; Alt/Option on a segment = curve drag (vertic
         p bigview (metro -> window getsize -> script sendbox bigScopeView presentation_rect), not here
         (patcher.wind is not available in v8ui). The device copy is unchanged ("duckScope:" prefix).
 
- PHASES 6 (duck shape; fix 2: mid-handles, symmetric curve, TEMP render measure removed), 5 (big view), 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
+ PHASES 6 (duck shape; fix 3: preset menu + user library; fix 2: mid-handles, symmetric curve, TEMP render measure removed), 5 (big view), 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -109,6 +114,7 @@ mgraphics.autofill = 0;
 
 // ---------------------------------------------------------------- big view (Phase 5)
 var me = this;              // the jsthis object (for box / patcher access from callbacks)
+var jsSelf = this;          // the js object (this.patcher.filepath for the library path)
 var isBig = false;          // true only in the second v8ui inside "p bigview" (varname bigScopeView)
 try { isBig = !!(me.box && me.box.varname === "bigScopeView"); } catch (eBig) { isBig = false; }
 var tag = isBig ? "duckScope[big]" : "duckScope";   // prefix of every Console line of this instance
@@ -367,13 +373,150 @@ function shape() {
     mgraphics.redraw();
 }
 
-// preset(i): 0 Pump, 1 Hard Cut, 2 Soft, 3 Gate. Device view only: set points, render, emit shapeedit.
+// preset(i): factory preset i (0..7, see shape_model.js). Device view only: set points, render, emit shapeedit.
 function preset(i) {
     if (!modulesOk || isBig) return;
-    duckPts = mShape.presets(Math.round(Number(i) || 0));
+    var n = Math.round(Number(i) || 0), names = mShape.presetNames();
+    if (n < 0 || n >= names.length) n = 0;
+    setShape(mShape.presets(n));
+    post(tag + ": shape preset " + names[n] + " (" + duckPts.length + " points)\n");
+}
+
+// setShape(pts): make pts the current shape, render the buffer, emit shapeedit (-> pattr -> `shape` to both views).
+function setShape(pts) {
+    duckPts = pts;
     renderShape();
     emitShape();
     mgraphics.redraw();
+}
+
+// ---- PRESET MENU + USER LIBRARY (Phase 6 fix 3) ----------------------------------------------------------------
+// Library file: {"version": 1, "slots": [null | flat point list, x8]}, one GLOBAL file for all sets / instances.
+// File API: Max `Dict` (import_json / export_json, documented in C74/help/max/dict_test.js; the JS docs folder has
+// no Dict page). Chosen over `File` because it parses / writes JSON itself and takes a plain path.
+var LIB_SLOTS = 8;
+var LIB_FILE = "duckScope-shapes.json";
+var menuLayout = [];         // one entry per umenu item (same order as appended): {t: label|sep|factory|user|save|clear, n}
+var libWarned = false;       // the "library disabled" Console line is posted once
+
+// libPath(): absolute path of the library file. VERIFY: this.patcher.filepath format in Live (POSIX "/Users/x/..."
+// or Max style "Macintosh HD:/Users/x/..."): /Users/<name>/ is taken from either, -> /Users/<name>/Music/<file>;
+// else the device's own folder; else "" (library disabled).
+function libPath() {
+    var fp = "";
+    try { fp = String(jsSelf.patcher.filepath || ""); } catch (e) { fp = ""; }
+    if (!fp) return "";
+    var m = /\/Users\/([^\/:]+)\//.exec(fp);
+    if (m) return "/Users/" + m[1] + "/Music/" + LIB_FILE;
+    var k = fp.lastIndexOf("/");
+    if (k < 0) return "";
+    return fp.substring(0, k + 1).replace(/^[^\/]*:(?=\/)/, "") + LIB_FILE;
+}
+
+// libRead(): the 8 slots (null | flat list) freshly read from the file; [] filled with null on a missing / bad file;
+// null when the library is disabled (no path).
+function libRead() {
+    var path = libPath(), slots = [], i;
+    if (!path) {
+        if (!libWarned) { libWarned = true; post(tag + ": shape library disabled (no device path)\n"); }
+        return null;
+    }
+    for (i = 0; i < LIB_SLOTS; i++) slots.push(null);
+    try {
+        var d = new Dict();
+        d.import_json(path);
+        var o = JSON.parse(d.stringify());
+        if (o && o.slots && o.slots.length) {
+            for (i = 0; i < LIB_SLOTS && i < o.slots.length; i++) {
+                var pts = (o.slots[i] && o.slots[i].length) ? mShape.parse(o.slots[i].slice()) : null;
+                slots[i] = pts ? mShape.serialize(pts) : null;
+            }
+        }
+    } catch (e) { /* missing / unreadable file = empty library */ }
+    return slots;
+}
+
+// libWrite(slots): write the library file; returns true on success (Console line on error).
+function libWrite(slots) {
+    var path = libPath();
+    if (!path) return false;
+    try {
+        var d = new Dict();
+        d.parse(JSON.stringify({ version: 1, slots: slots }));
+        d.export_json(path);
+        return true;
+    } catch (e) { post(tag + ": shape library write failed (" + path + "): " + e + "\n"); return false; }
+}
+
+// buildMenu(): device view only: (re)build the umenu through outlet 0 (`shapemenu clear|append|enableitem|set`)
+// and remember the layout in menuLayout.
+function buildMenu() {
+    if (isBig || !modulesOk) return;
+    var slots = libRead(), names = mShape.presetNames(), i, L = [];
+    L.push({ t: "label", n: 0, s: "Shape..." });
+    for (i = 0; i < names.length; i++) L.push({ t: "factory", n: i, s: names[i] });
+    if (slots) {
+        L.push({ t: "sep" });
+        for (i = 0; i < LIB_SLOTS; i++) L.push({ t: "user", n: i, s: "User " + (i + 1), off: !slots[i] });
+        L.push({ t: "sep" });
+        for (i = 0; i < LIB_SLOTS; i++) L.push({ t: "save", n: i, s: "Save to User " + (i + 1) });
+        var any = false;
+        for (i = 0; i < LIB_SLOTS; i++) if (slots[i]) {
+            if (!any) { L.push({ t: "sep" }); any = true; }
+            L.push({ t: "clear", n: i, s: "Clear User " + (i + 1) });
+        }
+    }
+    menuLayout = L;
+    outlet(0, "shapemenu", "clear");
+    for (i = 0; i < L.length; i++) {
+        outlet(0, "shapemenu", "append", L[i].t === "sep" ? "<separator>" : L[i].s);
+        if (L[i].off) outlet(0, "shapemenu", "enableitem", i, 0);
+    }
+    outlet(0, "shapemenu", "set", 0);
+}
+
+// shapemenu(arg): `rebuild` = build the menu; a number = umenu index chosen by the user (mapped through menuLayout).
+// Device view only. Afterwards the label is shown again (`shapemenu set 0`).
+function shapemenu(arg) {
+    if (isBig || !modulesOk) return;
+    if (arg === "rebuild") { buildMenu(); return; }
+    var idx = Math.round(Number(arg)), e = menuLayout[idx];
+    if (isNaN(idx) || !e) return;
+    if (e.t === "factory") { preset(e.n); outlet(0, "shapemenu", "set", 0); return; }
+    if (e.t === "user") { loadUser(e.n); outlet(0, "shapemenu", "set", 0); return; }
+    if (e.t === "save") { saveUser(e.n); return; }
+    if (e.t === "clear") { clearUser(e.n); return; }
+    // label / separator: nothing to do
+    outlet(0, "shapemenu", "set", 0);
+}
+
+// loadUser(n): re-read the file, load slot n (0-based) as the shape.
+function loadUser(n) {
+    var slots = libRead();
+    var pts = slots && slots[n] ? mShape.parse(slots[n].slice()) : null;
+    if (!pts) { post(tag + ": shape User " + (n + 1) + " is empty or unreadable\n"); buildMenu(); return; }
+    setShape(pts);
+    post(tag + ": shape User " + (n + 1) + " (" + pts.length + " points)\n");
+}
+
+// saveUser(n): store the current shape in slot n (read-modify-write of the file), rebuild the menu.
+function saveUser(n) {
+    var slots = libRead();
+    if (slots && duckPts) {
+        slots[n] = mShape.serialize(duckPts);
+        if (libWrite(slots)) post(tag + ": shape saved to User " + (n + 1) + " (" + libPath() + ")\n");
+    }
+    buildMenu();
+}
+
+// clearUser(n): empty slot n, rebuild the menu.
+function clearUser(n) {
+    var slots = libRead();
+    if (slots) {
+        slots[n] = null;
+        if (libWrite(slots)) post(tag + ": shape cleared User " + (n + 1) + " (" + libPath() + ")\n");
+    }
+    buildMenu();
 }
 
 // shapebuf(name): bind the shape buffer (1024 x 1); the device view renders its current points into it at once.
@@ -381,6 +524,8 @@ function shapebuf(name) {
     if (isBig) return;
     try { bufShape = new Buffer(name); } catch (e) { bufShape = null; post(tag + ": shapebuf " + name + " failed: " + e + "\n"); return; }
     renderShape();
+    buildMenu();
+    buildMenu();
 }
 
 // renderShape(): device view only: write the rendered shape (1024 samples, channel 1) into the shape buffer.
