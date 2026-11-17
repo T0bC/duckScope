@@ -9,7 +9,9 @@
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
         and transport jumps with break flags.
  Phase 4a: a second buffer TEST.store.side (Side signal, same layout) is written alongside Mid.
- PHASES 4a (side buffer), 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
+ Phase 4b-2: a third buffer TEST.store.sc (sidechain audio, same layout): kick-like decaying sine bursts on every
+ beat quarter (every 512 columns), silent in between; deterministic, no rnd() -> existing fixture data unchanged.
+ PHASES 4b-2 (sc buffer), 4a (side buffer), 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
 
  Globals: FX = { reset, setKind, advance, jump, setMeta, ... } (needs TEST from mocks.js).
 */
@@ -18,6 +20,7 @@ var FX = (function () {
     var COLS = 2048;
     var S = null, M = null;          // scope buffer arrays, meta array
     var SD = null;                   // side buffer arrays (Phase 4a): same 13-channel layout as S
+    var SC = null;                   // sidechain buffer arrays (Phase 4b-2): same 13-channel layout as S
     var colNow = 0, sweepNo = 0, kind = "kick", seed = 12345;
 
     // rnd(): deterministic uniform 0..1 (LCG)
@@ -54,6 +57,38 @@ var FX = (function () {
         if (t > 600 && t < 700) v += 0.25 * (Math.sin(t * 321.7) * Math.cos(t * 55.5));
         if (t > 1700) v = 0;
         return v;
+    }
+
+    // scSig(c, sub, sweep): sidechain sample (Phase 4b-2): a kick every 512 columns = a decaying sine burst (50 / 18
+    // columns per cycle), level changes a little per sweep, silent from 330 columns after each kick. NO rnd().
+    function scSig(c, sub, sweep) {
+        if (kind === "silence") return 0;
+        var t = (c % 512) + sub / 8;
+        if (t > 330) return 0;
+        return (0.95 - 0.1 * (sweep % 3)) * Math.exp(-t / 90) * Math.sin(t * 2 * Math.PI / 18 + 0.4 * Math.sin(t / 12));
+    }
+
+    // writeSc(c, sweep): write column c of the sc buffer exactly like writeCol does for Mid (same channels); bands:
+    // low-heavy (a kick) and a high click right at the kick onset
+    function writeSc(c, sweep) {
+        var mn = 9, mx = -9, first = 0, last = 0, imn = 0, imx = 0, tv = 0, prev = 0;
+        for (var k = 0; k < 8; k++) {
+            var v = scSig(c, k, sweep);
+            if (k === 0) first = v;
+            if (k > 0) tv += Math.abs(v - prev);
+            prev = v; last = v;
+            if (v < mn) { mn = v; imn = k; }
+            if (v > mx) { mx = v; imx = k; }
+        }
+        var lvl = Math.max(Math.abs(mn), Math.abs(mx));
+        var on = lvl > 1e-6 ? 1 : 0, t = c % 512;
+        SC.d[0][c] = mn; SC.d[1][c] = mx;
+        SC.d[4][c] = on * lvl * 0.9;
+        SC.d[5][c] = on * lvl * (0.3 + 0.2 * Math.sin(c * 0.05));
+        SC.d[6][c] = on * lvl * (t < 20 ? 0.8 : 0.1);
+        SC.d[8][c] = first; SC.d[9][c] = last; SC.d[10][c] = imn < imx ? 1 : 0;
+        SC.d[11][c] = 0;
+        SC.d[12][c] = on ? Math.max(mx - mn, tv) : 0;
     }
 
     // writeSide(c, sweep): write column c of the side buffer exactly like writeCol does for Mid (same channels)
@@ -106,6 +141,7 @@ var FX = (function () {
         var dense = (kind === "noise" || (kind === "kick" && c > 1200 && c < 1300)) ? 12 : 1;
         S.d[12][c] = on ? Math.max(span, tv) * dense : 0;
         writeSide(c, sweep);
+        writeSc(c, sweep);
     }
 
     var fx = {
@@ -113,8 +149,8 @@ var FX = (function () {
         // reset(k): fresh buffers + posts, signal kind k ("kick", "sine", "noise", "silence")
         reset: function (k) {
             kind = k || "kick"; seed = 12345; colNow = 0; sweepNo = 0;
-            TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1); TEST.store.side = mk(COLS, 13);
-            S = TEST.store.s; M = TEST.store.m.d[0]; SD = TEST.store.side;
+            TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1); TEST.store.side = mk(COLS, 13); TEST.store.sc = mk(COLS, 13);
+            S = TEST.store.s; M = TEST.store.m.d[0]; SD = TEST.store.side; SC = TEST.store.sc;
             TEST.posts = []; TEST.surfaces = 0; TEST.failMG = false;
         },
         // advance(n): gen~ writes n columns from the write position (wraps at 2048)
@@ -131,6 +167,7 @@ var FX = (function () {
             if (flag) {
                 S.d[11][c] = 1; S.d[11][(c + COLS - 1) % COLS] = 1;
                 SD.d[11][c] = 1; SD.d[11][(c + COLS - 1) % COLS] = 1;     // gen~ flags Side with the same column clock
+                SC.d[11][c] = 1; SC.d[11][(c + COLS - 1) % COLS] = 1;     // ... and the sidechain
             }
         },
         // setMeta(o): publish meta {win, frozen, tempo, playing}; column = current write position
@@ -147,10 +184,10 @@ var FX = (function () {
         // scrambleFrom(c): overwrite columns c..2047 with another sweep + offset so old / new data differ
         scrambleFrom: function (c) {
             for (var i = c; i < COLS; i++) writeCol(i, 2);
-            for (i = c; i < COLS; i++) { S.d[0][i] -= 0.15; S.d[1][i] += 0.15; SD.d[0][i] -= 0.1; SD.d[1][i] += 0.1; }
+            for (i = c; i < COLS; i++) { S.d[0][i] -= 0.15; S.d[1][i] += 0.15; SD.d[0][i] -= 0.1; SD.d[1][i] += 0.1; SC.d[0][i] -= 0.05; SC.d[1][i] += 0.05; }
         },
         // setBreak(c): set the break flag (channel 12) of column c
-        setBreak: function (c) { S.d[11][c] = 1; SD.d[11][c] = 1; }
+        setBreak: function (c) { S.d[11][c] = 1; SD.d[11][c] = 1; SC.d[11][c] = 1; }
     };
     return fx;
 })();
