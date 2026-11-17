@@ -6,13 +6,17 @@
 //        the playhead column / window / playing flag to metaBuf, then reset the accumulators.
 //        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on
 //        the column after the one left, so the scope does not connect across the seam.
+//        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of
+//        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous
+//        column's last sample into the new column's first sample counts towards the NEW column
+//        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.
 // WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the
 //        part Phase 4 extends with the Side channel and sidechain buffers.
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into
 //        gen/analysis.genexpr at the line "// @include gen/columns.genexpr" (Max never sees this file).
-//        Declarations (History accMin ... curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)
+//        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)
 //        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.
-// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr)
+// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)
 
 // --- 4. accumulate min/max, flush when the column changes -----------------
 if (col != lastCol) {
@@ -26,6 +30,7 @@ if (col != lastCol) {
         poke(scope0, accLast, lastCol, 9);  // channel 9 = last sample
         poke(scope0, (tMin <= tMax) ? 1 : 0, lastCol, 10);  // channel 10 = min before max
         poke(scope0, curBreak, lastCol, 11);                // channel 11 = break flag of THIS column (1 = jump before it)
+        poke(scope0, accTv, lastCol, 12);                   // channel 12 = total variation of the column (screen-blend emulation)
     }
     // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag
     // belongs to the column that starts now; it is written when that column is flushed (the
@@ -48,6 +53,7 @@ if (col != lastCol) {
     accMax = mono;
     accFirst = mono;
     accLast = mono;
+    accTv = abs(mono - prevMono);   // step into the first sample belongs to the new column
     cnt = 0;
     tMin = 0;
     tMax = 0;
@@ -59,4 +65,6 @@ if (col != lastCol) {
     accMin = min(accMin, mono);
     accMax = max(accMax, mono);
     accLast = mono;
+    accTv = accTv + abs(mono - prevMono);
 }
+prevMono = mono;   // remembered for the next sample frame's step
