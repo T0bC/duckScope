@@ -21,6 +21,8 @@
           js/scope/grid.js         dB + beat / ms grid
           js/scope/hover.js        hover readout, peak tick, pinned line
           js/scope/lanes.js        (4a) lane geometry + layer plan of the Stereo modes
+          js/scope/duck_overlay.js (6) shape line, applied gain, trigger ticks, gain readout
+          js/shape/shape_model.js  (6) pure duck-shape model (points, eval, render, edit helpers, presets)
  INCREMENTAL DRAWING (3c): per frame only the tiles touched by newly written columns are redrawn offscreen,
         then all tiles are composited between the cheap grid layer and the cheap playhead / pin / hover layer.
         If offscreen drawing is unavailable the old full redraw is used (Console: "incremental drawing
@@ -61,9 +63,27 @@
    ramp <0..9>                      color mode: Band Mix (default), Spectral, RdYlBu, PuOr,
                                     RdBu, Viridis, Heatmap, Magma, Inferno, Mono
 
- Mouse (v8ui/jsui event handlers): onidle/onidleout = hover readout, onclick = pin /
- unpin reference line, ondrag = readout keeps following while the button is held
+ DUCK SHAPE (Phase 6): the duck gain curve is drawn and edited directly on top of the scope (x 0..1 = the scope
+        window, the same x mapping as the columns; top of the track area = gain 1, bottom = gain 0).
+   duck <0|1>                       Duck switch: 1 = overlay drawn + mouse edits the shape, no pinning
+   srcmode <0|1|2>                  Beat / Audio trigger / MIDI trigger (display only)
+   shape x0 y0 c0 x1 y1 c1 ...      set the points (flat triples; malformed input ignored; ignored during a drag).
+                                    Both views keep the points; only the device view renders the shape buffer.
+   preset <0..3>                    0 Pump, 1 Hard Cut, 2 Soft, 3 Gate. Device view only: set points, render, emit shapeedit
+   shapebuf <name>                  bind the shape buffer (1024 x 1, gen~ reads it); device view renders its points at once
+ Outlet 0 (outlets = 1): `shapeedit x0 y0 c0 ...` on mouse-up after an edit (add / move / curve / delete) and after a
+        preset. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
+        During a drag the device view re-renders the buffer live, the Big view redraws locally until mouse-up.
+ Buffer channels used by the overlay (1-based peek): 8 = minimum applied duck gain per column (0..1), 3 = trigger flag.
+
+ Mouse (v8ui/jsui event handlers; args x, y, but, cmd, shift, capslock, option, ctrl): onidle/onidleout = hover
+ readout, onclick = pin / unpin reference line, ondrag = readout keeps following while the button is held
  (this also gives a working readout if onidle should not fire in v8ui).
+ With Duck On (Phase 6 fix 2): onclick on a mid-handle (circle on every non-flat segment) = bend drag (curve midpoint
+follows the mouse y), dblclick on it = straighten; label "drag = bend" while over it. Priority point > handle > Option > add.
+Also: onclick on a point = drag it; Alt/Option on a segment = curve drag (vertical); else add a point (x snapped
+ to 1/16 unless Shift) and drag it; ondrag moves, ondrag with but = 0 = mouse-up -> commit + shapeedit; ondblclick on a
+ point deletes it. Readout "gain NN %". No pinning. Duck Off: behaviour as before.
 
  Buffer layout (see docs/PLAN.md 3.3; the side buffer has the same layout as scope):
    scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band RMS (smoothed),
@@ -77,7 +97,7 @@
         p bigview (metro -> window getsize -> script sendbox bigScopeView presentation_rect), not here
         (patcher.wind is not available in v8ui). The device copy is unchanged ("duckScope:" prefix).
 
- PHASES 5 (big view), 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
+ PHASES 6 (duck shape; fix 2: mid-handles, symmetric curve, TEMP render measure removed), 5 (big view), 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -132,7 +152,9 @@ var mPrims = loadModule("js/scope", "prims.js");
 var mGrid = loadModule("js/scope", "grid.js");
 var mHover = loadModule("js/scope", "hover.js");
 var mLanes = loadModule("js/scope", "lanes.js");
-var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes);
+var mDuckOverlay = loadModule("js/scope", "duck_overlay.js");
+var mShape = loadModule("js/shape", "shape_model.js");
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mShape);
 if (loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
@@ -145,7 +167,10 @@ if (colorSC) colorSC.setRamp(5);
 var T = modulesOk ? mTiles.create() : null;                               // incremental tile cache
 var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
 var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
+var duckDraw = modulesOk ? mDuckOverlay.create(mPrims, mShape) : null;
 var COLS = modulesOk ? mColumns.COLS : 2048;   // frames per scope buffer
+
+outlets = 1;                // outlet 0: shapeedit messages (Phase 6)
 
 // ---------------------------------------------------------------- state
 var paintMsSum = 0;         // paint-time measurement (Date.now, ms): total and the three phases
@@ -178,6 +203,13 @@ var gridOn = 1;             // Grid parameter: 1 = draw dB / time grid
 var xUnitsMs = 0;           // X Units parameter: 0 = beats, 1 = milliseconds
 var hover = null;           // {x, y} while the mouse is over the view, else null
 var pinDb = null;           // pinned reference level in dBFS (real signal), null = none
+var duckOn = 0;             // `duck` message: 1 = shape overlay + editing (Phase 6)
+var srcMode = 0;            // `srcmode` message: 0 Beat, 1 Audio trigger, 2 MIDI trigger (display only)
+var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Pump
+var bufShape = null;        // Buffer object of the shape buffer (device view only), null = not bound
+var SHAPE_N = 1024;         // frames of the shape buffer
+var drag = null;            // active shape drag: {mode: "point"|"curve"|"bend", idx, y0, c0, shift} or null
+var duckEdited = false;     // the current drag changed something (commit emits only then)
 
 // toArray(v): convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -311,6 +343,127 @@ function xunits(u) {
     mgraphics.redraw();
 }
 
+// duck(on): Duck switch, 1 = shape overlay drawn and editable.
+function duck(on) {
+    duckOn = on ? 1 : 0;
+    if (!duckOn) drag = null;
+    mgraphics.redraw();
+}
+
+// srcmode(m): Beat / Audio trigger / MIDI trigger (display only).
+function srcmode(m) {
+    srcMode = Math.max(0, Math.min(2, Math.round(Number(m) || 0)));
+    mgraphics.redraw();
+}
+
+// shape(x0, y0, c0, ...): set the points; malformed input is ignored; ignored while this view is dragging.
+// Only the device view renders the buffer. Never emits (no loop through the pattr).
+function shape() {
+    if (!modulesOk || drag) return;
+    var p = mShape.parse(Array.prototype.slice.call(arguments));
+    if (!p) return;
+    duckPts = p;
+    renderShape();
+    mgraphics.redraw();
+}
+
+// preset(i): 0 Pump, 1 Hard Cut, 2 Soft, 3 Gate. Device view only: set points, render, emit shapeedit.
+function preset(i) {
+    if (!modulesOk || isBig) return;
+    duckPts = mShape.presets(Math.round(Number(i) || 0));
+    renderShape();
+    emitShape();
+    mgraphics.redraw();
+}
+
+// shapebuf(name): bind the shape buffer (1024 x 1); the device view renders its current points into it at once.
+function shapebuf(name) {
+    if (isBig) return;
+    try { bufShape = new Buffer(name); } catch (e) { bufShape = null; post(tag + ": shapebuf " + name + " failed: " + e + "\n"); return; }
+    renderShape();
+}
+
+// renderShape(): device view only: write the rendered shape (1024 samples, channel 1) into the shape buffer.
+function renderShape() {
+    if (isBig || !bufShape || !modulesOk) return;
+    try {
+        var d = mShape.render(duckPts, SHAPE_N);
+        for (var i = 0; i < SHAPE_N; i++) bufShape.poke(1, i, d[i]);
+    } catch (e) { post(tag + ": shape buffer write failed: " + e + "\n"); }
+}
+
+// emitShape(): send the points out of outlet 0 as `shapeedit x0 y0 c0 ...`.
+function emitShape() {
+    outlet.apply(null, [0, "shapeedit"].concat(mShape.serialize(duckPts)));
+}
+
+// trackArea(h): the shape area {top, h}: union of all lanes whose source is not the sidechain.
+function trackArea(h) {
+    var geo = mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
+    var top = h, bot = 0;
+    for (var i = 0; i < geo.length; i++) {
+        if (geo[i].src === mLanes.SRC_SC) continue;
+        top = Math.min(top, geo[i].y); bot = Math.max(bot, geo[i].y + geo[i].h);
+    }
+    if (bot <= top) { top = 0; bot = h; }
+    return { top: top, h: bot - top };
+}
+
+// duckGainAt(y, a): gain 0..1 for a mouse y in the area a
+function duckGainAt(y, a) {
+    return Math.max(0, Math.min(1, 1 - (y - a.top) / a.h));
+}
+
+// duckDrag(x, y, shift): apply the active drag at the mouse position (live buffer render in the device view).
+function duckDrag(x, y, shift) {
+    var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]);
+    if (drag.mode === "bend") {
+        var q0 = duckPts[drag.idx], q1 = duckPts[drag.idx + 1];
+        if (Math.abs(q1[1] - q0[1]) >= 0.01) mShape.setCurve(duckPts, drag.idx, mShape.solveCurve((duckGainAt(y, a) - q0[1]) / (q1[1] - q0[1])));
+    } else if (drag.mode === "curve") {
+        var up = (drag.y0 - y) / Math.max(20, a.h * 0.5);
+        var p0 = duckPts[drag.idx], p1 = duckPts[drag.idx + 1];
+        mShape.setCurve(duckPts, drag.idx, drag.c0 + (p1[1] >= p0[1] ? -up : up));
+    } else {
+        var nx = Math.max(0, Math.min(1, x / w));
+        mShape.movePoint(duckPts, drag.idx, (shift || drag.shift) ? nx : mShape.snapX(nx), duckGainAt(y, a));
+    }
+    duckEdited = true;
+    renderShape();
+}
+
+// duckDown(x, y, shift, option): mouse down with Duck On: start a point drag, a curve drag or add a point.
+function duckDown(x, y, shift, option) {
+    var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]), ay = y - a.top;
+    duckEdited = false;
+    var hi = mShape.hitPoint(duckPts, x, ay, w, a.h, 8);
+    if (hi >= 0) { drag = { mode: "point", idx: hi, y0: y, c0: 0, shift: !!shift }; return; }
+    var bi = mShape.hitHandle(duckPts, x, ay, w, a.h, 7);
+    if (bi >= 0) { drag = { mode: "bend", idx: bi, y0: y, c0: duckPts[bi][2], shift: false }; return; }
+    if (option) {
+        var si = mShape.hitSegment(duckPts, x, ay, w, a.h, 8);
+        if (si >= 0) { drag = { mode: "curve", idx: si, y0: y, c0: duckPts[si][2], shift: !!shift }; return; }
+    }
+    var nx = Math.max(0, Math.min(1, x / w));
+    var ni = mShape.addPoint(duckPts, shift ? nx : mShape.snapX(nx), duckGainAt(y, a));
+    if (ni < 0) return;
+    drag = { mode: "point", idx: ni, y0: y, c0: 0, shift: !!shift };
+    duckEdited = true;
+    renderShape();
+}
+
+// ondblclick(x, y): Duck On: delete the point under the mouse (not the first / last) and emit.
+function ondblclick(x, y) {
+    if (!duckOn || !modulesOk) return;
+    var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]);
+    var hi = mShape.hitPoint(duckPts, x, y - a.top, w, a.h, 8);
+    var bi = hi >= 0 ? -1 : mShape.hitHandle(duckPts, x, y - a.top, w, a.h, 7);
+    drag = null; duckEdited = false;
+    if (hi >= 0 && mShape.deletePoint(duckPts, hi)) { renderShape(); emitShape(); }
+    else if (bi >= 0) { mShape.setCurve(duckPts, bi, 0); renderShape(); emitShape(); }   // double-click a handle = straighten
+    mgraphics.redraw();
+}
+
 // onidle(x, y): mouse moves over the view without a button -> hover readout.
 function onidle(x, y) {
     hover = { x: x, y: y };
@@ -324,14 +477,23 @@ function onidleout() {
 }
 
 // ondrag(x, y): mouse moves with a button held -> readout follows (fallback path).
-function ondrag(x, y) {
+function ondrag(x, y, but, cmd, shift) {
     hover = { x: x, y: y };
+    if (duckOn && modulesOk) {
+        if (drag) {
+            if (but === 0) { drag = null; if (duckEdited) emitShape(); duckEdited = false; }   // mouse-up: commit
+            else duckDrag(x, y, shift);
+        }
+        mgraphics.redraw();
+        return;
+    }
     mgraphics.redraw();
 }
 
 // onclick(x, y): pin a reference line at the clicked level; clicking again clears it.
-function onclick(x, y) {
+function onclick(x, y, but, cmd, shift, capslock, option) {
     hover = { x: x, y: y };
+    if (duckOn && modulesOk) { duckDown(x, y, shift, option); mgraphics.redraw(); return; }   // Duck On: edit, no pin
     if (pinDb !== null) {
         pinDb = null;
     } else if (hoverDraw && mLanes) {
@@ -398,6 +560,17 @@ function storeOf(layer) {
 // layers (Mid, Side) the Ramp (color). Phase 4b-2.
 function colorOf(layer) {
     return layer.src === mLanes.SRC_SC ? colorSC : color;
+}
+
+// drawDuck(w, h, applied, trig): the shape overlay over the track area; applied / trig = peeked channels 8 / 3 or null.
+function drawDuck(w, h, applied, trig) {
+    var a = trackArea(h), hot = -1, hotH = -1;
+    if (drag) { if (drag.mode === "point") hot = drag.idx; else if (drag.mode === "bend") hotH = drag.idx; }
+    else if (hover) {
+        hot = mShape.hitPoint(duckPts, hover.x, hover.y - a.top, w, a.h, 8);
+        if (hot < 0) hotH = mShape.hitHandle(duckPts, hover.x, hover.y - a.top, w, a.h, 7);
+    }
+    duckDraw.draw(mgraphics, { w: w, top: a.top, h: a.h, pts: duckPts, applied: applied, trig: trig, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -536,7 +709,7 @@ function paintBody() {
     // grid (under the waveform, per lane; the time grid needs window length + tempo from the meta buffer) + centre lines
     drawLaneGrid(w, h, geo, win, tempo);
 
-    if (!dataOk) { paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC; return; }   // not bound yet
+    if (!dataOk) { if (duckOn) drawDuck(w, h, null, null); paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC; return; }   // not bound yet
 
     // waveform: tiles (incremental) or direct full redraw (fallback). Pixels left of px are
     // fresh, pixels right of it are the previous sweep ("ghost"); while frozen all is fresh.
@@ -572,6 +745,16 @@ function paintBody() {
 
     if (pinDb !== null) for (i = 0; i < geo.length; i++) hoverDraw.drawPin(mgraphics, w, geo[i].mid, geo[i].amp, pinDb, geo[i].half);
 
+    // duck shape overlay (Phase 6): after the waveform, never cached in tiles
+    if (duckOn) {
+        var dApplied = null, dTrig = null;
+        try {
+            dApplied = toArray(bufScope.peek(8, 0, COLS));
+            dTrig = toArray(bufScope.peek(3, 0, COLS));
+        } catch (eDuck) { dApplied = dTrig = null; }
+        drawDuck(w, h, dApplied, dTrig);
+    }
+
     // playhead: white 1 px line at the column being written (only if enabled)
     if (showPlayhead && !frozen) {
         var lx = Math.floor((col + 0.5) * w / COLS) + 0.5;
@@ -582,7 +765,13 @@ function paintBody() {
     }
 
     // hover readout on top of everything: the lane under the mouse decides the level scale and the data
-    if (hover) {
+    if (hover && duckOn) {
+        // Duck On: gain readout instead of the dB tooltip
+        var da = trackArea(h);
+        var bend = !drag && mShape.hitPoint(duckPts, hover.x, hover.y - da.top, w, da.h, 8) < 0 &&
+                   mShape.hitHandle(duckPts, hover.x, hover.y - da.top, w, da.h, 7) >= 0;
+        duckDraw.readout(mgraphics, { w: w, top: da.top, h: da.h, pts: duckPts, bend: bend || !!(drag && drag.mode === "bend") }, hover);
+    } else if (hover) {
         var ln = mLanes.laneAt(geo, hover.y);
         hoverDraw.drawHover(mgraphics, w, h, ln.mid, ln.amp, srcMins[ln.src], srcMaxs[ln.src], win, tempo, hover, xUnitsMs, COLS, ln.y);
     }
