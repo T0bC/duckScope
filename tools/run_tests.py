@@ -16,7 +16,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Phases: 3d (created), 4b redesign (also runs test/sc_routing_test.js), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 4a (Stereo scenarios; the loader-failure check now expects 10 modules = 10 error lines since js/scope/lanes.js).
+Phases: 3d (created), 4b redesign (also runs test/sc_routing_test.js), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 6 (duck_* scenarios + shape_model_test.js), 4a (Stereo scenarios; the loader-failure check now expects 12 modules = 12 error lines since Phase 6 duck_overlay.js + shape_model.js).
 """
 
 import json
@@ -69,7 +69,7 @@ def diff(golden, new):
                 out.append("%s: ERROR %s" % (name, n["error"]))
                 continue
             why = []
-            for key in ("posts", "strokes", "blits", "colors", "surfaces"):
+            for key in ("posts", "strokes", "blits", "colors", "surfaces", "out", "shapeVals"):
                 if g.get(key) != n.get(key):
                     why.append("%s %s -> %s" % (key, g.get(key) if key != "posts" else "...", n.get(key) if key != "posts" else "..."))
             gf, nf = g.get("frames", []), n.get("frames", [])
@@ -120,7 +120,7 @@ def main():
     # loader failure: nothing resolves -> no exception, one error line per module, no success line
     lf = run_mode("none")["loaderFail"]
     errs = [p for p in lf.get("posts", []) if p.startswith("duckScope: could not load module")]
-    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 10 and not any("modules loaded via" in p for p in lf["posts"])
+    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 12 and not any("modules loaded via" in p for p in lf["posts"])
     print("mode none: loader failure handling %s (%d 'could not load module' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), lf["error"]))
     if not ok:
         bad += 1
@@ -129,6 +129,12 @@ def main():
     sc_ok = p.returncode == 0 and "SC ROUTING TEST OK" in p.stdout
     print("sc_routing: %s" % (p.stdout.strip() if sc_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not sc_ok:
+        bad += 1
+    # pure unit test of js/shape/shape_model.js (Phase 6)
+    p = subprocess.run([find_jsc(), "test/shape_model_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    sh_ok = p.returncode == 0 and "SHAPE MODEL TEST OK" in p.stdout
+    print("shape_model: %s" % (p.stdout.strip() if sh_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not sh_ok:
         bad += 1
     print("RESULT: %s" % ("OK, 0 diffs vs golden" if not bad else "FAILED, %d diffs" % bad))
     return 1 if bad else 0
