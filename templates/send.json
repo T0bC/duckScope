@@ -1,0 +1,15 @@
+{
+  "fontname": "Arial",
+  "fontsize": 13.0,
+  "id": "obj-25",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 0,
+  "patching_rect": [
+    63.0,
+    248.0,
+    102.0,
+    23.0
+  ],
+  "text": "send elsewhere"
+}
