@@ -1,0 +1,19 @@
+{
+  "fontname": "Arial",
+  "fontsize": 12.0,
+  "id": "obj-4",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 1,
+  "outlettype": [
+    "int"
+  ],
+  "patching_rect": [
+    84.0,
+    78.0,
+    53.0,
+    22.0
+  ],
+  "style": "",
+  "text": "midiin a"
+}
