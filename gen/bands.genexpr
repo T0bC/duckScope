@@ -1,0 +1,158 @@
+// bands.genexpr  --  duckScope gen~ part: 3-band crossover split + band power envelopes
+//
+// WHAT   Splits the mono sum into low / mid / high at 300 Hz and 3000 Hz and keeps a smoothed POWER
+//        envelope per band (pL / pM / pH, one-pole on b^2, time constant colSmoothMs). The column
+//        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).
+//        Crossover slope = Param bandSlope (dB per octave):
+//          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)
+//          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope
+//                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)
+//          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;
+//                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)
+//        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).
+//        Steeper = bands overlap less = each colour primary dominates more often.
+// WHY    Its own file: the filter network is long (every filter written out inline) and independent
+//        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.
+// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into
+//        gen/analysis.genexpr where the line "// @include gen/bands.genexpr" stands (genexpr has
+//        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,
+//        bandSlope, History lo_a_z1 ... hg_b_z2, op300a ... op3kc, srPrev, cw300, al300, cw3k, al3k,
+//        G300, G3k, pL, pM, pH) and the input `mono` live at the top of analysis.genexpr: History /
+//        Param declarations must stay in one block at the top of the codebox, so parts contain code only.
+// INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)
+// CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope "spectral energy" mode
+//        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.
+// PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;
+//        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)
+
+// --- 0. band split ----------------------------------------------------------
+// low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).
+// genexpr functions cannot own History state, so each filter is written out inline.
+//
+// Coefficients depend only on samplerate: recomputed when it changes (first sample too).
+bq = 0.70710678;
+if (srPrev != samplerate) {
+    srPrev = samplerate;
+    w300 = 6.283185307 * 300 / samplerate;
+    w3k = 6.283185307 * 3000 / samplerate;
+    cw300 = cos(w300);
+    al300 = sin(w300) / (2 * bq);
+    cw3k = cos(w3k);
+    al3k = sin(w3k) / (2 * bq);
+    G300 = tan(3.141592654 * 300 / samplerate);   // 1st-order TPT one-pole: G = g / (1 + g), g = tan(pi fc / sr)
+    G300 = G300 / (1 + G300);
+    G3k = tan(3.141592654 * 3000 / samplerate);
+    G3k = G3k / (1 + G3k);
+}
+
+bandL = 0;
+bandM = 0;
+bandH = 0;
+slopeSel = (bandSlope < 9) ? 0 : ((bandSlope < 18) ? 1 : 2);   // 0 = 6, 1 = 12, 2 = 24 dB/oct
+if (slopeSel == 2) {
+    // ---- 24 dB/oct: LR4, RBJ Butterworth biquads ----
+    // 300 Hz: shared a1/a2 (normalised by a0); LP / HP differ in b0,b1 (b2 = b0)
+    n300 = 1 / (1 + al300);
+    a1_300 = -2 * cw300 * n300;
+    a2_300 = (1 - al300) * n300;
+    lpb0_300 = (1 - cw300) * 0.5 * n300;   // LP: b0 = b2 = (1-cos)/2, b1 = 1-cos
+    lpb1_300 = (1 - cw300) * n300;
+    hpb0_300 = (1 + cw300) * 0.5 * n300;   // HP: b0 = b2 = (1+cos)/2, b1 = -(1+cos)
+    hpb1_300 = -(1 + cw300) * n300;
+    // 3000 Hz
+    n3k = 1 / (1 + al3k);
+    a1_3k = -2 * cw3k * n3k;
+    a2_3k = (1 - al3k) * n3k;
+    lpb0_3k = (1 - cw3k) * 0.5 * n3k;
+    lpb1_3k = (1 - cw3k) * n3k;
+    hpb0_3k = (1 + cw3k) * 0.5 * n3k;
+    hpb1_3k = -(1 + cw3k) * n3k;
+
+    // Transposed DF-II biquad: sy = b0*sx + z1; z1 = b1*sx - a1*sy + z2; z2 = b2*sx - a2*sy  (b2 = b0)
+    // LOW = LP300 twice
+    sx = mono;
+    sy = lpb0_300 * sx + lo_a_z1;
+    lo_a_z1 = lpb1_300 * sx - a1_300 * sy + lo_a_z2;
+    lo_a_z2 = lpb0_300 * sx - a2_300 * sy;
+    sx = sy;
+    sy = lpb0_300 * sx + lo_b_z1;
+    lo_b_z1 = lpb1_300 * sx - a1_300 * sy + lo_b_z2;
+    lo_b_z2 = lpb0_300 * sx - a2_300 * sy;
+    bandL = sy;
+    // REST = HP300 twice
+    sx = mono;
+    sy = hpb0_300 * sx + hi3_a_z1;
+    hi3_a_z1 = hpb1_300 * sx - a1_300 * sy + hi3_a_z2;
+    hi3_a_z2 = hpb0_300 * sx - a2_300 * sy;
+    sx = sy;
+    sy = hpb0_300 * sx + hi3_b_z1;
+    hi3_b_z1 = hpb1_300 * sx - a1_300 * sy + hi3_b_z2;
+    hi3_b_z2 = hpb0_300 * sx - a2_300 * sy;
+    rest = sy;
+    // MID = LP3000 twice on REST
+    sx = rest;
+    sy = lpb0_3k * sx + md_a_z1;
+    md_a_z1 = lpb1_3k * sx - a1_3k * sy + md_a_z2;
+    md_a_z2 = lpb0_3k * sx - a2_3k * sy;
+    sx = sy;
+    sy = lpb0_3k * sx + md_b_z1;
+    md_b_z1 = lpb1_3k * sx - a1_3k * sy + md_b_z2;
+    md_b_z2 = lpb0_3k * sx - a2_3k * sy;
+    bandM = sy;
+    // HIGH = HP3000 twice on REST
+    sx = rest;
+    sy = hpb0_3k * sx + hg_a_z1;
+    hg_a_z1 = hpb1_3k * sx - a1_3k * sy + hg_a_z2;
+    hg_a_z2 = hpb0_3k * sx - a2_3k * sy;
+    sx = sy;
+    sy = hpb0_3k * sx + hg_b_z1;
+    hg_b_z1 = hpb1_3k * sx - a1_3k * sy + hg_b_z2;
+    hg_b_z2 = hpb0_3k * sx - a2_3k * sy;
+    bandH = sy;
+} else {
+    // ---- 6 / 12 dB/oct: 1st-order TPT one-poles (bilinear, prewarped). One section:
+    //      v = (x - s) * G; lp = v + s; s = lp + v; hp = x - lp. 12 dB = a second section in series
+    //      on each side (LP of LP, HP of HP) = LR2. ----
+    opV = (mono - op300a) * G300;           // 300 Hz, section 1 (shared by low and rest)
+    opLp = opV + op300a;
+    op300a = opLp + opV;
+    xLo = opLp;
+    xRs = mono - opLp;
+    if (slopeSel == 1) {
+        opV = (xLo - op300b) * G300;        // low: second LP section
+        opLp = opV + op300b;
+        op300b = opLp + opV;
+        xLo = opLp;
+        opV = (xRs - op300c) * G300;        // rest: second HP section
+        opLp = opV + op300c;
+        op300c = opLp + opV;
+        xRs = xRs - opLp;
+    }
+    opV = (xRs - op3ka) * G3k;              // 3000 Hz, section 1 on rest (shared by mid and high)
+    opLp = opV + op3ka;
+    op3ka = opLp + opV;
+    xMd = opLp;
+    xHg = xRs - opLp;
+    if (slopeSel == 1) {
+        opV = (xMd - op3kb) * G3k;          // mid: second LP section
+        opLp = opV + op3kb;
+        op3kb = opLp + opV;
+        xMd = opLp;
+        opV = (xHg - op3kc) * G3k;          // high: second HP section
+        opLp = opV + op3kc;
+        op3kc = opLp + opV;
+        xHg = xHg - opLp;
+    }
+    bandL = xLo;
+    bandM = xMd;
+    bandH = xHg;
+}
+
+// Power envelope per band: one-pole on b^2, state = b^2 + pole * (state - b^2).
+// colSmoothMs = time constant. rmsX (sqrt of the state) is stored at the END of the
+// sample, so at a column flush it still holds the value of the column's last sample
+// = the envelope at the column end (chosen over max-in-column: smoother, no zero-crossing jitter).
+pole = exp(-1 / (max(colSmoothMs, 0.01) * 0.001 * samplerate));
+pL = bandL * bandL + pole * (pL - bandL * bandL);
+pM = bandM * bandM + pole * (pM - bandM * bandM);
+pH = bandH * bandH + pole * (pH - bandH * bandH);
