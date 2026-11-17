@@ -7,6 +7,9 @@
  WHY    This is the only place that knows the buffer channel layout and how columns merge into
         pixels; draw_wave.js only reads the finished per-pixel arrays, so Phase 4 (Mid / Side /
         sidechain lanes) adds more sources here without touching the stroke builders.
+        Phase 4a: one store per SIGNAL. scope_view.js calls create() twice (Mid = ---scope0, Side = ---side0,
+        which has the identical 13-channel layout), so Side runs through the very same code path. A store can
+        be placed in a vertical lane of the view: setScale(amp, mid, h, top) (top = lane y, default 0).
  DATA   create() returns one pixel store P (typed arrays are reused every frame, re-allocated only when
         the width changes):
           P.yTops / P.yBots   y of column max / min (clamped to the view)
@@ -14,14 +17,14 @@
           P.silent            1 = pixel below -80 dBFS (not drawn, breaks lines)
           P.keys              color key (-1 for silent), see js/color/pixel_color.js
           P.brk               1 = a buffer column merged into this pixel carries the break flag (transport jump)
-        Per frame: P.begin(mins, maxs) -> P.setScale(amp, mid, h) -> P.loadExtra(...) -> P.compute(...).
+        Per frame: P.begin(mins, maxs) -> P.setScale(amp, mid, h, top) -> P.loadExtra(...) -> P.compute(...).
  CHANNELS (1-based, as Buffer.peek wants them) 1 min, 2 max, 5 / 6 / 7 low / mid / high band RMS, 9 first
         sample, 10 last sample, 11 order flag (1 = min before max), 12 break flag.
  CHANNEL 13 (optional, 1-based) = total variation of the column (sum of |sample step|). Per pixel:
         N = (sum of the merged columns' TV) / (merged max - min), clamped >= 1 = how often the waveform
         sweeps over the pixel = overlap for the screen-blend emulation (Band Mix only, js/color/pixel_color.js).
         A buffer with only 12 channels (or another ramp) -> no TV, N = 1 (feature off).
- PHASES 2026-11-17 screen-blend emulation (TV channel, N), 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
+ PHASES 4a (lane offset top in setScale), 2026-11-17 screen-blend emulation (TV channel, N), 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
         flag), 3d (moved out of scope_view.js)
 */
 
@@ -43,7 +46,7 @@ function create() {
         mins: null, maxs: null, bl: null, bm: null, bh: null, brkCh: null,
         firsts: null, lasts: null, ords: null, tvs: null,
         needBands: false, haveLine: false,
-        amp: 1, mid: 0, h: 0                                   // y scale for this frame
+        amp: 1, mid: 0, h: 0, top: 0                           // y scale for this frame (lane: top .. top + h)
     };
 
     // ensure(w): (re)allocate the per-pixel work arrays when the width changes.
@@ -65,9 +68,11 @@ function create() {
         P.needBands = false; P.haveLine = false;
     };
 
-    // setScale(amp, mid, h): y scale of this frame (amp = pixels for amplitude 1.0 incl. display gain)
-    P.setScale = function (amp, mid, h) {
-        P.amp = amp; P.mid = mid; P.h = h;
+    // setScale(amp, mid, h, top): y scale of this frame (amp = pixels for amplitude 1.0 incl. display gain,
+    // mid = y of the centre line, h = height of the lane the data is clamped to, top = y of the lane's
+    // upper edge; Phase 4a: default 0 = the whole view, as before).
+    P.setScale = function (amp, mid, h, top) {
+        P.amp = amp; P.mid = mid; P.h = h; P.top = top || 0;
     };
 
     // loadExtra(buf, drawMode, wantBands): peek the channels pixel computation needs for this mode:
@@ -106,7 +111,7 @@ function create() {
     // xa..xb-1: min/max over the buffer columns each pixel covers (Line mode also needs the
     // signal order: ys = 4 y values per pixel: first, a, b, last) and the color key (color = js/color/pixel_color.js).
     P.compute = function (xa, xb, w, color) {
-        var mid = P.mid, amp = P.amp, h = P.h;
+        var mid = P.mid, amp = P.amp, h = P.h, top = P.top, bot = top + h;   // clamp range of the lane: top .. bot
         var dMins = P.mins, dMaxs = P.maxs, dBL = P.bl, dBM = P.bm, dBH = P.bh, dBrk = P.brkCh, dTv = P.tvs;
         var yTops = P.yTops, yBots = P.yBots, ys = P.ys, brk = P.brk, silent = P.silent, keys = P.keys;
         var dNeedBands = P.needBands, dHaveLine = P.haveLine;
@@ -135,17 +140,17 @@ function create() {
             var isSilent = Math.max(hi, -lo) < SILENCE;   // |min| and |max| both below -80 dBFS
             silent[x] = isSilent ? 1 : 0;
             keys[x] = isSilent ? -1 : color.key(bl, bm, bh, nOv);
-            yTops[x] = Math.max(0, Math.min(h, mid - hi * amp));   // clamp to the view
-            yBots[x] = Math.max(0, Math.min(h, mid - lo * amp));
+            yTops[x] = Math.max(top, Math.min(bot, mid - hi * amp));   // clamp to the view
+            yBots[x] = Math.max(top, Math.min(bot, mid - lo * amp));
             if (dHaveLine) {
                 // time order of min vs max: same buffer column -> its order flag, else column order
                 var minFirst = (cLo === cHi) ? P.ords[cLo] > 0.5 : cLo < cHi;
                 var cl = Math.min(c1, COLS) - 1;
                 var vA = minFirst ? lo : hi, vB = minFirst ? hi : lo;
-                ys[x * 4] = Math.max(0, Math.min(h, mid - P.firsts[c0] * amp));
-                ys[x * 4 + 1] = Math.max(0, Math.min(h, mid - vA * amp));
-                ys[x * 4 + 2] = Math.max(0, Math.min(h, mid - vB * amp));
-                ys[x * 4 + 3] = Math.max(0, Math.min(h, mid - P.lasts[cl] * amp));
+                ys[x * 4] = Math.max(top, Math.min(bot, mid - P.firsts[c0] * amp));
+                ys[x * 4 + 1] = Math.max(top, Math.min(bot, mid - vA * amp));
+                ys[x * 4 + 2] = Math.max(top, Math.min(bot, mid - vB * amp));
+                ys[x * 4 + 3] = Math.max(top, Math.min(bot, mid - P.lasts[cl] * amp));
             } else {
                 ys[x * 4] = ys[x * 4 + 1] = yTops[x];   // fallback (Fill/Outline / 8-channel buffer): band
                 ys[x * 4 + 2] = ys[x * 4 + 3] = yBots[x];
