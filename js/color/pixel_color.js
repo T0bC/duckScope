@@ -9,13 +9,22 @@
  KEYS   Band Mix: key = r4 << 8 | g4 << 4 | b4 (16 levels per channel).
         Ramps: key = hue step 0..HUE_STEPS-1 (t = (0.5 M + H) / (L + M + H)); Mono: key 0.
         Silent pixels are marked -1 by the caller (js/scope/columns.js), never passed here.
- API    create(ramps, bandMix) -> { setRamp(i), index(), needsBands(), key(L, M, H), rgb(key) }
+ API    create(ramps, bandMix) -> { setRamp(i), index(), needsBands(), needsOverlap(), key(L, M, H, N), rgb(key) }
         ramps / bandMix = the loaded modules (null allowed: then everything is grey, as before
         when colormaps.js could not be loaded).
+ SCREEN 2026-11-17 screen-blend emulation (Band Mix only): the reference plugin draws one line per sample with
+        GL blend ONE, ONE_MINUS_SRC_COLOR, so a colour channel c hit by N overlapping segments becomes
+        1 - (1 - c)^N (dense noise gets lighter / whiter, a smooth bass sine N ~ 1 stays pure). key() takes the
+        overlap N (columns.js: total variation / range of the pixel) and applies it before quantising.
  PHASES 3 (keyRgb / pixelKey in scope_view.js), 3d (own module)
 */
 
 var HUE_STEPS = 32;          // hue quantization (t = 0..1 in 32 steps)
+var SCREEN_STRENGTH = 0.5;   // screen-blend emulation: exponent = 1 + (N - 1) * SCREEN_STRENGTH (N = overlap per pixel;
+                             // 0.5 -> N 10 gives exponent 5.5, N 30 gives 15.5 (capped); 1.0 = true screen blending of N
+                             // opaque copies. Was 0.1 (Live test 2026-11-17: snare core stayed pink where the reference
+                             // turns white); tune by eye against the reference)
+var SCREEN_MAX_EXP = 12;     // cap of that exponent (was 8) so very dense noise gets near-white but zero channels stay 0
 
 // create(ramps, bandMix): new color state (one per scope view)
 function create(ramps, bandMix) {
@@ -47,13 +56,21 @@ function create(ramps, bandMix) {
             return c;
         },
 
-        // key(L, M, H): quantized color key for one non-silent pixel column from the band RMS values
-        // (brightness is always 1). Band Mix: band mix, quiet -> grey. Ramps: hue step from
+        // needsOverlap(): true if key() uses the overlap N (Band Mix only), so columns.js peeks the TV channel
+        needsOverlap: function () { return rampIdx === 0; },
+
+        // key(L, M, H, N): quantized color key for one non-silent pixel column from the band RMS values
+        // (brightness is always 1). Band Mix: band mix, quiet -> grey, then screen-blend lightening for the
+        // optional overlap N (c = 1 - (1 - c)^exp, exp = min(SCREEN_MAX_EXP, 1 + (N - 1) * SCREEN_STRENGTH); N missing / <= 1 = off). Ramps: hue step from
         // t = (0.5 M + H) / (L + M + H); constant ramps (Mono) use step 0.
-        key: function (L, M, H) {
+        key: function (L, M, H, N) {
             if (rampIdx === 0) {
                 if (!bandMix) return 0;
                 if (!bandMix.bandMix(L, M, H, sigTmp)) { sigTmp[0] = sigTmp[1] = sigTmp[2] = 0.69; }   // Mono grey
+                if (N > 1) {
+                    var ex = Math.min(SCREEN_MAX_EXP, 1 + (N - 1) * SCREEN_STRENGTH);
+                    for (var k = 0; k < 3; k++) sigTmp[k] = 1 - Math.pow(1 - sigTmp[k], ex);
+                }
                 return (Math.round(sigTmp[0] * 15) << 8) | (Math.round(sigTmp[1] * 15) << 4) | Math.round(sigTmp[2] * 15);
             }
             var t = (0.5 * M + H) / (L + M + H + 1e-9);
@@ -63,5 +80,5 @@ function create(ramps, bandMix) {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { create: create, HUE_STEPS: HUE_STEPS };
+    module.exports = { create: create, HUE_STEPS: HUE_STEPS, SCREEN_STRENGTH: SCREEN_STRENGTH, SCREEN_MAX_EXP: SCREEN_MAX_EXP };
 }
