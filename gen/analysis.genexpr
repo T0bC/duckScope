@@ -1,6 +1,8 @@
 // analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)
 //
-// Phase 6 (ducker): gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7 + ch 2.
+// Phase 6 (ducker): gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7.
+// Phase 6d (clean duck onset): 256 samples lookahead = latency (patcher.json), audio + scope + sidechain lane on the delayed timeline,
+// scope column from phaseScope = phase shifted back by scopeShift. See gen/ducker.genexpr.
 //
 // 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
 // column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
@@ -73,8 +75,8 @@
 //                scope's ms grid / time readout)
 //   duckOn, srcMode, depth, duckMix, threshDb, scopePost, midiTrig   Phase 6 ducker, see gen/ducker.genexpr
 //   duckShape  Phase 6: buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
-//   scope0 ch 7 (Phase 6) = minimum applied gain (incl. mix) in the column, 1 when Duck is Off; ch 2 = 1 if a duck
-//            trigger fired in the column (both main instance only, written by columns.genexpr)
+//   scope0 ch 7 (Phase 6) = minimum applied gain (incl. mix) in the column, 1 when Duck is Off (main instance only,
+//            written by columns.genexpr); ch 2 (trigger flag) unused since 6d
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
 //   out2 / out3 = Phase 6: ducked left / right audio (-> plugout~; = the input samples while Duck is Off)
@@ -92,6 +94,7 @@ Param srcMode(0);          // 0 Beat (shape follows the scope phase) / 1 Audio t
 Param depth(1);            // 0..1 duck depth (Depth dial)
 Param duckMix(1);          // (named duckMix: "mix" is a gen operator) 0..1 dry/wet of the ducked signal (Mix dial, Duck settings page)
 Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
+Param duckCh(0);           // which stereo part is ducked: 0 Mid+Side (all) / 1 Mid / 2 Side (Duck Ch menu)
 Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
 Param midiTrig(0);         // counter: every change = one MIDI note-on (midiin -> midiparse -> counter)
 Param playing(0);
@@ -112,9 +115,19 @@ History dkSlow(0);     // Phase 6 fix 2: slow envelope (10 ms attack, 100 ms rel
 History dkArmed(1);    // 1 = detector may trigger
 History dkSince(1000000000);  // samples since the last trigger
 History dkTpos(1);     // triggered shape position 0..1 (1 = finished / no trigger yet)
-History dkGs(1);       // smoothed duck gain
 History dkMinG(1);     // min applied gain (dkK) in the current column (scope0 ch 7)
-History dkTrigAcc(0);  // 1 if a trigger fired in the current column (scope0 ch 2)
+// Phase 6d: all start at 0 = no reduction -> no duck at load
+History dkHeld(0);     // max-held duck reduction r = 1 - gain (undelayed timeline)
+History dkHoldCnt(0);  // samples left in the hold
+History dkSumA(0);     // running sum of moving average A (dkN samples)
+History dkSumB(0);     // running sum of moving average B
+History dkZA(0);       // consecutive exact-zero inputs of A (drift guard)
+History dkZB(0);       // same for B
+Delay dkDlyL(512);     // main audio left delayed by dkLA (read before write)
+Delay dkDlyR(512);     // right
+Delay dkDlySc(512);    // sidechain mono sum, delayed by dkLA (sidechain lane)
+Delay dkDlyA(256);     // input of moving average A, read at dkN
+Delay dkDlyB(256);     // input of moving average B, read at dkN
 // @instance begin
 History lastCol@@(-1);   // column we were accumulating into
 History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
@@ -163,6 +176,12 @@ History rmsH@@(0);
 // Phase 4b-2: the sidechain instance's per-instance states (same lines again, names + "C")
 // @instance-decls sc
 
+// Phase 6d constants (plain variables: no const in GenExpr). The device latency in samples; MUST equal "latency" in src/patch/patcher.json.
+dkLA = 256;
+dkHoldM = 32;                 // safety margin (samples) for the detector delay; ramp = dkLA - dkHoldM samples
+dkN = (dkLA - dkHoldM) / 2;   // length of each of the two moving averages (112)
+scopeShift = dkLA;            // scope column shift in samples; set 0 if the Live test shows Live already shifts the transport for the device latency
+
 ramp = in3;
 
 // --- 1. beat counter ------------------------------------------------------
@@ -190,7 +209,11 @@ if (playing > 0.5) {
 // --- 3. beat position -> column ------------------------------------------
 win = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats
 phase = wrap(pos / win, 0, 1);        // 0..1 across the window
-col = min(floor(phase * 2048), 2047);
+// Phase 6d: the scope sees the DELAYED audio (dkLA samples old), so its column comes from phaseScope = phase shifted back
+// by scopeShift samples. `phase` itself stays undelayed for the ducker (shape position). col feeds the column accumulator,
+// the break flag (lastCol compare in columns.genexpr), the meta playhead column and out1; frozen / pos are unaffected.
+phaseScope = wrap(phase - scopeShift * tempo / (60 * samplerate * win), 0, 1);
+col = min(floor(phaseScope * 2048), 2047);
 
 // --- 3b. freeze -----------------------------------------------------------
 // frozen = user wants the picture kept AND the transport is stopped. While
@@ -251,7 +274,7 @@ if (scOn < 0.5) {
     lastColC = -1;
 }
 if (scOn > 0.5) {
-    monoC = (in4 + in5) * 0.5;
+    monoC = dkScDel;   // Phase 6d: delayed sidechain mono sum (same timeline as the scope), made in gen/ducker.genexpr
     // @include gen/bands.genexpr as sc
     // @include gen/columns.genexpr as sc
     rmsLC = sqrt(pLC);
