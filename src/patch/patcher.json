@@ -11,7 +11,7 @@
   "boxanimatetime": 500,
   "boxes": "@sections",
   "lines": "@sections",
-  "latency": 0,
+  "latency": 256,
   "is_mpe": 0,
   "external_mpe_tuning_enabled": 0,
   "minimum_live_version": "",
