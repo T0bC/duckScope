@@ -39,9 +39,18 @@
         ghost are shared; the hover readout and the pin use the lane under the mouse. Without a bound side buffer
         (or unreadable side data) a non-Mid mode falls back to drawing Mid, with ONE Console line.
 
+ SIDECHAIN (Phase 4b-2): with SC Source = Audio gen~ analyses the sidechain pair into buffer~ ---sc0 (same layout again) and
+        `sc 1` tells this file to draw it (only if the buffer is bound and readable; else one Console line and the
+        track only). `scview` 0 = Lane above (extra lane on top, same time axis, hover / pin per lane) / 1 = On top (SC drawn
+        over the dimmed track layers, one lane); `scramp` = colour ramp of the SC layer (its own colour object colorSC;
+        the track keeps `ramp`). lanes.js builds the plan, a third columns.js store PSC holds the SC pixels.
+
  Messages (from the patch):
-   buffers <scopeName> <metaName> [<sideName>]   bind the buffer~ names (sent at loadbang); the side buffer is optional
+   buffers <scopeName> <metaName> [<sideName> [<scName>]]   bind the buffer~ names (sent at loadbang); side / sc are optional
    stereo <0..3>                    Mid (default), Side, M+S Overlay, M/S Stacked
+   sc <0|1>                         1 = draw the sidechain audio (SC Source = Audio); 0 = off (default)
+   scview <0|1>                     0 = Lane above (default), 1 = On top
+   scramp <0..9>                    colour ramp of the SC layer (same list as ramp; default 5 = Viridis)
    bang                             redraw (driven by a qmetro, ~30 fps)
    draw <0|1|2>                     0 = Line (default), 1 = Fill, 2 = Outline
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
@@ -61,7 +70,7 @@
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 
- PHASES 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
+ PHASES 4b-2 (sidechain layer), 4a (stereo modes, lanes), 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules), 2026-11-17 screen-blend emulation (passes color.needsOverlap() to loadExtra)
  Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
@@ -116,6 +125,9 @@ if (loadedVia.length > 0) post("duckScope: modules loaded via " + loadedVia.join
 var color = modulesOk ? mPixelColor.create(mRamps, mBandMix) : null;   // Ramp state + color keys
 var P = modulesOk ? mColumns.create() : null;                             // per-pixel data of Mid (---scope0)
 var PS = modulesOk ? mColumns.create() : null;                            // per-pixel data of Side (---side0), Phase 4a
+var PSC = modulesOk ? mColumns.create() : null;                           // per-pixel data of the sidechain (---sc0), Phase 4b-2
+var colorSC = modulesOk ? mPixelColor.create(mRamps, mBandMix) : null;    // SC Ramp state (Phase 4b-2); starts as Viridis (5), like the param default
+if (colorSC) colorSC.setRamp(5);
 var T = modulesOk ? mTiles.create() : null;                               // incremental tile cache
 var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
 var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
@@ -134,6 +146,12 @@ var bufSide = null;         // Buffer object for the Side data (Phase 4a), null 
 var stereoMode = 0;         // Stereo parameter: 0 Mid, 1 Side, 2 M+S Overlay, 3 M/S Stacked
 var effStereo = 0;          // mode actually drawn by the last paint (= stereoMode unless the side data is missing)
 var lastEffStereo = 0;      // effStereo of the previous paint (a change invalidates the tiles)
+var bufSc = null;           // Buffer object for the sidechain data (Phase 4b-2), null = not bound
+var scOn = 0;               // `sc` message: 1 = SC Source Audio, draw the sidechain
+var scView = 0;             // `scview` message: 0 Lane above, 1 On top
+var effSc = 0;              // 1 if the last paint really drew the SC layer (scOn and the sc buffer readable)
+var lastEffSc = 0;          // effSc of the previous paint (a change invalidates the tiles)
+var scWarned = false;       // the "no sc buffer" Console line was posted (at most once per buffers())
 var sideWarned = false;     // the "no side buffer" Console line was posted (at most once per buffers())
 var seenGenWrite = false;   // becomes true once gen~ has written a column > 0
 var drawMode = 0;           // 0 = Line, 1 = Fill, 2 = Outline (Draw parameter)
@@ -152,20 +170,29 @@ function toArray(v) {
     return modulesOk ? mColumns.toArray(v) : [];
 }
 
-// buffers(scopeName, metaName, sideName): create Buffer objects and run a one-off self test. sideName (Phase 4a)
-// is optional: without it (old 2-argument message) or if it cannot be bound, only Mid can be drawn.
-function buffers(scopeName, metaName, sideName) {
+// buffers(scopeName, metaName, sideName, scName): create Buffer objects and run a one-off self test. sideName (Phase 4a)
+// is optional: without it (old 2-argument message) or if it cannot be bound, only Mid can be drawn. scName (Phase 4b-2)
+// is optional too: without it the sidechain cannot be drawn (the 2- and 3-argument forms still work).
+function buffers(scopeName, metaName, sideName, scName) {
     try {
         bufScope = new Buffer(scopeName);
         bufMeta = new Buffer(metaName);
         bufSide = null;
+        bufSc = null;
         sideWarned = false;
+        scWarned = false;
         var sideInfo = "";
         if (sideName !== undefined && sideName !== null && String(sideName) !== "") {
             try {
                 bufSide = new Buffer(sideName);
                 sideInfo = " / " + sideName + " (channels=" + bufSide.channelcount() + ")";
             } catch (e2) { bufSide = null; sideInfo = ""; }
+        }
+        if (scName !== undefined && scName !== null && String(scName) !== "") {
+            try {
+                bufSc = new Buffer(scName);
+                sideInfo += " / " + scName + " (channels=" + bufSc.channelcount() + ")";
+            } catch (e3) { bufSc = null; }
         }
         post("duckScope: bound buffers " + scopeName + " / " + metaName +
              " (frames=" + bufScope.framecount() + ", channels=" + bufScope.channelcount() + ")" + sideInfo + "\n");
@@ -176,6 +203,7 @@ function buffers(scopeName, metaName, sideName) {
         bufScope = null;
         bufMeta = null;
         bufSide = null;
+        bufSc = null;
     }
     mgraphics.redraw();
 }
@@ -203,6 +231,27 @@ function draw(mode) {
 // stereo(mode): 0 Mid (default), 1 Side, 2 M+S Overlay, 3 M/S Stacked. Full invalidate (different geometry).
 function stereo(mode) {
     stereoMode = Math.max(0, Math.min(3, Math.round(Number(mode) || 0)));
+    invalidate();
+    mgraphics.redraw();
+}
+
+// sc(on): 1 = draw the sidechain audio (SC Source = Audio), 0 = off. Full invalidate (lanes / layers change).
+function sc(on) {
+    scOn = on ? 1 : 0;
+    invalidate();
+    mgraphics.redraw();
+}
+
+// scview(v): SC View parameter: 0 = Lane above (SC lane at the top), 1 = On top (SC over the dimmed track). Full invalidate.
+function scview(v) {
+    scView = Number(v) >= 0.5 ? 1 : 0;
+    invalidate();
+    mgraphics.redraw();
+}
+
+// scramp(i): colour ramp of the SC layer (0..9, same list as ramp). Full invalidate; the track colours are untouched.
+function scramp(i) {
+    if (colorSC) colorSC.setRamp(i);
     invalidate();
     mgraphics.redraw();
 }
@@ -273,7 +322,7 @@ function onclick(x, y) {
         pinDb = null;
     } else if (hoverDraw && mLanes) {
         // level of the lane under the mouse (one lane = the whole view, as before 4a); null if exactly on its centre line
-        var ln = mLanes.laneAt(mLanes.layout(mLanes.plan(effStereo).lanes, mgraphics.size[1], gainLin), y);
+        var ln = mLanes.laneAt(mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, mgraphics.size[1], gainLin), y);
         pinDb = hoverDraw.pinLevelAt(y - ln.y, ln.h, gainLin);
     }
     mgraphics.redraw();
@@ -321,13 +370,20 @@ function paintBroken() {
 // (Phase 4a: Mid, or Side, or Side then Mid, or one layer per lane).
 function drawFull(w, px, layers) {
     for (var i = 0; i < layers.length; i++) {
-        mDrawWave.drawWave(mgraphics, storeOf(layers[i]), color, drawMode, 0, 0, showGhost ? w : px, 0, layers[i].alpha);
+        mDrawWave.drawWave(mgraphics, storeOf(layers[i]), colorOf(layers[i]), drawMode, 0, 0, showGhost ? w : px, 0, layers[i].alpha);
     }
 }
 
-// storeOf(layer): the pixel store (columns.js instance) a layer draws from: Mid = P, Side = PS.
+// storeOf(layer): the pixel store (columns.js instance) a layer draws from: Mid = P, Side = PS, sidechain = PSC.
 function storeOf(layer) {
+    if (layer.src === mLanes.SRC_SC) return PSC;
     return layer.src === mLanes.SRC_SIDE ? PS : P;
+}
+
+// colorOf(layer): the colour object (pixel_color.js) of a layer: the SC layer uses the SC Ramp (colorSC), all track
+// layers (Mid, Side) the Ramp (color). Phase 4b-2.
+function colorOf(layer) {
+    return layer.src === mLanes.SRC_SC ? colorSC : color;
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -412,10 +468,25 @@ function paintBody() {
         post("duckScope: Stereo mode " + stereoMode + " needs the side buffer, which is not bound / readable - drawing Mid only\n");
     }
     if (effStereo !== lastEffStereo) { lastEffStereo = effStereo; invalidate(); }   // new geometry = redraw everything
-    var lp = mLanes.plan(effStereo);
+    // Sidechain data (Phase 4b-2): only while `sc 1`. Missing / unreadable sc buffer -> draw without SC, one Console line.
+    var cMins = null, cMaxs = null, scOk = false;
+    if (scOn && bound && bufSc) {
+        try {
+            cMins = toArray(bufSc.peek(1, 0, COLS));
+            cMaxs = toArray(bufSc.peek(2, 0, COLS));
+            scOk = cMins.length >= COLS && cMaxs.length >= COLS;
+        } catch (eSc) { scOk = false; }
+    }
+    effSc = scOk ? 1 : 0;
+    if (scOn && bound && !scOk && !scWarned) {
+        scWarned = true;
+        post("duckScope: SC Source Audio needs the sc buffer, which is not bound / readable - drawing the track only\n");
+    }
+    if (effSc !== lastEffSc) { lastEffSc = effSc; invalidate(); }
+    var lp = mLanes.plan(effStereo, effSc, scView);
     var layers = lp.layers;
     var geo = mLanes.layout(lp.lanes, h, gainLin);           // lane y / height / centre / scale
-    var srcMins = [mins, sMins], srcMaxs = [maxs, sMaxs], srcBuf = [bufScope, bufSide];
+    var srcMins = [mins, sMins, cMins], srcMaxs = [maxs, sMaxs, cMaxs], srcBuf = [bufScope, bufSide, bufSc];
 
     // 2) which tiles to redraw
     T.plan(dataOk, w, h, win, col, wp, COLS);
@@ -427,7 +498,7 @@ function paintBody() {
         S = storeOf(layers[li]);
         gm = geo[layers[li].lane];
         S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
-        if (dataOk && anyDirty) S.loadExtra(srcBuf[layers[li].src], drawMode, color.needsBands(), color.needsOverlap());
+        if (dataOk && anyDirty) S.loadExtra(srcBuf[layers[li].src], drawMode, colorOf(layers[li]).needsBands(), colorOf(layers[li]).needsOverlap());
         S.setScale(gm.amp, gm.mid, gm.h, gm.y);
         S.ensure(w);
     }
@@ -437,8 +508,8 @@ function paintBody() {
     if (dataOk && anyDirty) {
         for (li = 0; li < layers.length; li++) {
             S = storeOf(layers[li]);
-            if (!useIncr) S.compute(0, w, w, color);
-            else for (i = 0; i < flags.length; i++) if (flags[i]) S.compute(Math.max(0, i * mTiles.TILE - 1), Math.min(w, (i + 1) * mTiles.TILE + 1), w, color);
+            if (!useIncr) S.compute(0, w, w, colorOf(layers[li]));
+            else for (i = 0; i < flags.length; i++) if (flags[i]) S.compute(Math.max(0, i * mTiles.TILE - 1), Math.min(w, (i + 1) * mTiles.TILE + 1), w, colorOf(layers[li]));
         }
     }
     var tC = Date.now();
@@ -461,7 +532,7 @@ function paintBody() {
             for (i = 0; i < flags.length; i++) if (flags[i]) {
                 T.renderTile(i, w, h, silent,
                     function (off, x0, lo, hi) {
-                        for (var k = 0; k < layers.length; k++) mDrawWave.drawWave(off, storeOf(layers[k]), color, drawMode, x0, lo, hi, lo, layers[k].alpha);
+                        for (var k = 0; k < layers.length; k++) mDrawWave.drawWave(off, storeOf(layers[k]), colorOf(layers[k]), drawMode, x0, lo, hi, lo, layers[k].alpha);
                     },
                     function (tw, th) { return new MGraphics(tw, th); },
                     function (off) { return new Image(off); });
@@ -474,8 +545,8 @@ function paintBody() {
             for (li = 0; li < layers.length; li++) {   // this frame still gets a complete picture
                 S = storeOf(layers[li]);
                 S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
-                S.loadExtra(srcBuf[layers[li].src], drawMode, color.needsBands(), color.needsOverlap());
-                S.compute(0, w, w, color);
+                S.loadExtra(srcBuf[layers[li].src], drawMode, colorOf(layers[li]).needsBands(), colorOf(layers[li]).needsOverlap());
+                S.compute(0, w, w, colorOf(layers[li]));
             }
             drawFull(w, px, layers);
         }
