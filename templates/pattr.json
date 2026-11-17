@@ -1,0 +1,34 @@
+{
+  "fontname": "Arial",
+  "fontsize": 13.0,
+  "id": "obj-12",
+  "maxclass": "newobj",
+  "numinlets": 1,
+  "numoutlets": 3,
+  "outlettype": [
+    "",
+    "",
+    ""
+  ],
+  "patching_rect": [
+    288.0,
+    386.0,
+    90.0,
+    23.0
+  ],
+  "saved_attribute_attributes": {
+    "valueof": {
+      "parameter_invisible": 1,
+      "parameter_longname": "Function",
+      "parameter_modmode": 0,
+      "parameter_shortname": "Function",
+      "parameter_type": 3
+    }
+  },
+  "saved_object_attributes": {
+    "parameter_enable": 1,
+    "parameter_mappable": 0
+  },
+  "text": "pattr duckShapePts",
+  "varname": "duckShapePts"
+}
