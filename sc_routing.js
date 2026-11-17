@@ -1,0 +1,243 @@
+// sc_routing.js - sidechain source menus through the Live API (Phase 4b redesign, 2026-11-17)
+//
+// What: fills the strip's "From" menu (track / input) and the Set panel's "Tap" menu (Pre FX /
+//       Post FX / Post Mixer ...) from this device's Live Device I/O objects, and sets the routing
+//       when the user picks an entry. SC Source decides which Device I/O the menus show:
+//       Off / Audio -> the audio SIDECHAIN input, MIDI -> the MIDI input.
+// Why:  Max's live.routing object can point at only one port per device and, when switched from
+//       audio_inputs to midi_inputs, reported "types <none>" (Live test 2026-11-17). The Live API
+//       reads both Device I/O objects at the same time (probe 2026-11-17), so no port switching.
+// Safety: audio_inputs[0] is the device's MAIN input and audio_outputs[0] its main output - this
+//       file never reads or writes them. Only audio_inputs[1] (sidechain pair 3/4 of
+//       `plugin~ 1 2 3 4`) and midi_inputs[0] are used.
+// Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
+//       type <menu index>, channel <menu index>.
+// Outlets: 0 -> From umenu, 1 -> Tap umenu (clear / append <name> / set <index>).
+// From lists only tracks, return tracks, Main and No Input (hardware inputs hidden, user 2026-11-17).
+// Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
+//       so setRouting() tries three forms and reads the value back; the first that works is kept
+//       and reported once in the Max Console ("duckScope: routing set via ...").
+
+autowatch = 0;
+inlets = 1;
+outlets = 2;
+
+var AUDIO_SC_INDEX = 1;   // audio_inputs[1] = sidechain pair (index 0 = main input, never touched)
+var MIDI_INDEX = 0;       // midi_inputs[0]
+var SET_FORMS = ["object", "json", "key-value"];
+
+var mode = 0;             // SC Source: 0 Off, 1 Audio, 2 MIDI
+var ready = false;        // true after init() found the Device I/O objects
+var io = { audio: null, midi: null };
+var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
+var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
+var shownKey = ["", ""];  // per outlet: names signature, to skip re-filling an unchanged menu
+var setForm = -1;         // index into SET_FORMS that worked, -1 = unknown yet
+
+// log(text): one Max Console line, only for problems and the one-time set-form note.
+function log(text) {
+    post("duckScope: " + text + "\n");
+}
+
+// idsOf(value): object ids from a LiveAPI list value like ["id", 28, "id", 29].
+function idsOf(value) {
+    var ids = [];
+    if (!value) return ids;
+    for (var i = 0; i < value.length - 1; i++) {
+        if (value[i] === "id") ids.push(value[i + 1]);
+    }
+    return ids;
+}
+
+// readProp(api, prop): a dict property of a Device I/O as a JS value (list or {display_name,
+// identifier}); LiveAPI returns it as a JSON string like '{"routing_type": {...}}'. null on error.
+function readProp(api, prop) {
+    try {
+        var v = api.get(prop);
+        var s = (v && v.join) ? v.join(" ") : String(v);
+        var o = JSON.parse(s);
+        return (o && o[prop] !== undefined) ? o[prop] : null;
+    } catch (e) {
+        return null;
+    }
+}
+
+// currentIO(): the Device I/O the menus show for the current SC Source (MIDI -> MIDI input, else audio SC).
+function currentIO() {
+    return mode === 2 ? io.midi : io.audio;
+}
+
+// fillMenu(out, list, current): rebuild one umenu (only if its names changed) and select `current`.
+function fillMenu(out, list, current) {
+    list = list || [];
+    var names = [];
+    for (var i = 0; i < list.length; i++) names.push(list[i].display_name || "-");
+    var key = names.join("\u0001");
+    if (key !== shownKey[out] || names.length === 0) {
+        outlet(out, "clear");
+        for (var k = 0; k < names.length; k++) outlet(out, "append", names[k]);
+        shownKey[out] = key;
+    }
+    shown[out] = list;
+    var idx = -1;
+    if (current) {
+        for (var j = 0; j < list.length; j++) {
+            if (list[j].identifier === current.identifier) idx = j;
+        }
+    }
+    if (idx >= 0) outlet(out, "set", idx);
+}
+
+// nameOf(api): the "name" property of a LiveAPI object as one string.
+function nameOf(api) {
+    var v = api.get("name");
+    return (v && v.join) ? v.join(" ") : String(v);
+}
+
+// sourceNames(): set of allowed From entries = names of the set's tracks, return tracks (also
+// with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". null if the Live
+// API fails (then nothing is filtered).
+function sourceNames() {
+    var names = { "Main": 1, "No Input": 1 };
+    try {
+        var set = new LiveAPI("live_set");
+        var tracks = idsOf(set.get("tracks"));
+        for (var i = 0; i < tracks.length; i++) names[nameOf(new LiveAPI("id " + tracks[i]))] = 1;
+        var rets = idsOf(set.get("return_tracks"));
+        for (var r = 0; r < rets.length; r++) {
+            var n = nameOf(new LiveAPI("id " + rets[r]));
+            names[n] = 1;
+            names[String.fromCharCode(65 + r) + "-" + n] = 1;
+        }
+        names[nameOf(new LiveAPI("live_set master_track"))] = 1;
+    } catch (e) {
+        return null;
+    }
+    return names;
+}
+
+// tracksOnly(list): drop hardware entries (Ext. In, All Ins, Computer Keyboard, audio / MIDI
+// interfaces) from a routing type list, keep tracks, return tracks, Main, No Input (user 2026-11-17).
+function tracksOnly(list) {
+    var names = sourceNames();
+    if (!list || !names) return list;
+    var out = [];
+    for (var i = 0; i < list.length; i++) {
+        if (names[list[i].display_name]) out.push(list[i]);
+    }
+    return out;
+}
+
+// refresh(): show the current Device I/O's types (From) and channels (Tap) with their selection.
+function refresh() {
+    if (!ready) return;
+    var cur = currentIO();
+    if (!cur) {
+        fillMenu(0, [], null);
+        fillMenu(1, [], null);
+        return;
+    }
+    fillMenu(0, tracksOnly(readProp(cur, "available_routing_types")), readProp(cur, "routing_type"));
+    fillMenu(1, readProp(cur, "available_routing_channels"), readProp(cur, "routing_channel"));
+}
+
+// onLiveChange(): observer callback (track added / renamed / routing changed) -> refresh the menus.
+function onLiveChange() {
+    refresh();
+}
+
+// observe(id): watch the four routing properties of one Device I/O.
+function observe(id) {
+    var props = ["available_routing_types", "routing_type", "available_routing_channels", "routing_channel"];
+    for (var i = 0; i < props.length; i++) {
+        var o = new LiveAPI(onLiveChange, "id " + id);
+        o.property = props[i];
+        observers.push(o);
+    }
+}
+
+// init(): find the sidechain audio input and the MIDI input of this device, start observing them.
+function init() {
+    ready = false;
+    observers = [];
+    shownKey = ["", ""];
+    try {
+        var dev = new LiveAPI("this_device");
+        var ain = idsOf(dev.get("audio_inputs"));
+        var mid = idsOf(dev.get("midi_inputs"));
+        io.audio = ain.length > AUDIO_SC_INDEX ? new LiveAPI("id " + ain[AUDIO_SC_INDEX]) : null;
+        io.midi = mid.length > MIDI_INDEX ? new LiveAPI("id " + mid[MIDI_INDEX]) : null;
+        if (!io.audio) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
+        if (!io.midi) log("no MIDI input (midi_inputs count " + mid.length + ")");
+        if (io.audio) observe(ain[AUDIO_SC_INDEX]);
+        if (io.midi) observe(mid[MIDI_INDEX]);
+        ready = true;
+        refresh();
+    } catch (e) {
+        log("sidechain routing init failed: " + e);
+    }
+}
+
+// trySet(api, prop, id, form): one attempt to set a dict property in one syntax form.
+function trySet(api, prop, id, form) {
+    if (SET_FORMS[form] === "object") api.set(prop, { identifier: id });
+    else if (SET_FORMS[form] === "json") api.set(prop, JSON.stringify({ identifier: id }));
+    else api.set(prop, "identifier", id);
+}
+
+// setRouting(api, prop, id): set routing_type / routing_channel to the entry with this identifier,
+// verified by reading it back. Tries the known-good form first, then the others.
+function setRouting(api, prop, id) {
+    var order = [];
+    if (setForm >= 0) order.push(setForm);
+    for (var f = 0; f < SET_FORMS.length; f++) if (f !== setForm) order.push(f);
+    for (var i = 0; i < order.length; i++) {
+        try {
+            trySet(api, prop, id, order[i]);
+        } catch (e) {
+            // wrong form for this LiveAPI version - try the next one
+        }
+        var now = readProp(api, prop);
+        if (now && now.identifier === id) {
+            if (setForm !== order[i]) {
+                setForm = order[i];
+                log("routing set via " + SET_FORMS[setForm] + " form");
+            }
+            return true;
+        }
+    }
+    log("could not set " + prop + " (identifier " + id + ")");
+    return false;
+}
+
+// pick(out, prop, idx): user chose menu entry idx in umenu `out` -> set that property, refresh.
+function pick(out, prop, idx) {
+    if (!ready) return;
+    var cur = currentIO();
+    var item = shown[out][idx];
+    if (!cur || !item) return;
+    setRouting(cur, prop, item.identifier);
+    refresh();
+}
+
+// bang(): live.thisdevice fired, the Live API is ready.
+function bang() {
+    init();
+}
+
+// source(v): SC Source changed (0 Off, 1 Audio, 2 MIDI) -> show that Device I/O's lists.
+function source(v) {
+    mode = v | 0;
+    shownKey = ["", ""];
+    refresh();
+}
+
+// type(idx): From menu pick.
+function type(idx) {
+    pick(0, "routing_type", idx | 0);
+}
+
+// channel(idx): Tap menu pick.
+function channel(idx) {
+    pick(1, "routing_channel", idx | 0);
+}
