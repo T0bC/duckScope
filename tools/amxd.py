@@ -48,8 +48,8 @@ DEFAULT_AMXD = ROOT / "duckScope.amxd"
 SRC_JSON = ROOT / "src" / "duckScope.json"
 SRC_HEADER = ROOT / "src" / "header.json"
 
-# Strings that must never appear in the device (tracking / phone-home code
-# of any kind). Checked case-insensitively on every lint.
+# Strings that must never appear in the device (tracking / phone-home code).
+# Checked case-insensitively on every lint.
 TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
 
 INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")           # first line of a codebox
