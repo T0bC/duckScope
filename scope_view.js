@@ -4,14 +4,14 @@
  WHAT   The beat-synced oscilloscope view. gen~ writes beat-locked columns into buffer~ ---scope0
         (docs/PLAN.md 3.3); this file reads them and draws on dark #141414 in one of three modes
         (Draw parameter): Line (default, one continuous colored polyline), Fill (vertical min..max line
-        per pixel) or Outline (max path + min path). Colors: Ramp 0 "Signalizer" (default, per-pixel band
+        per pixel) or Outline (max path + min path). Colors: Ramp 0 "Band Mix" (default, per-pixel band
         energy mix, level-independent) or ramps 1-8 (hue = frequency) / Mono 9. Gain-aware dB grid +
         beat / ms grid, mouse readout (hover crosshair, peak tick, tooltip) and a pinnable reference line.
  WHY    Phase 3d split the former ~890-line file by concern. THIS file keeps only what must be a v8ui
         global: the message handlers called from the patch, the state they set, and the paint() order.
         The logic is in modules (loaded with require, see loadModule below):
           js/color/ramps.js        ramp tables + interpolation (hue = frequency)
-          js/color/signalizer.js   Signalizer band-energy mix (model after Signalizer, GPL-3, Janus Thorborg,
+          js/color/band_mix.js     band-energy color mix (inspired by Signalizer, GPL-3, Janus Thorborg,
                                    github.com/jthorborg/signalizer, re-implemented)
           js/color/pixel_color.js  Ramp state, color keys (quantized colors)
           js/scope/columns.js      buffer channels -> per-pixel min / max / order / color key / break flag
@@ -39,7 +39,7 @@
    ghost <0|1>                      1 = also show the previous sweep right of the playhead (default), 0 = hide it
    grid <0|1>                       1 = draw dB + time grid (default), 0 = hide it
    xunits <0|1>                     time axis / readout unit: 0 = beats (default), 1 = ms
-   ramp <0..9>                      color mode: Signalizer (default), Spectral, RdYlBu, PuOr,
+   ramp <0..9>                      color mode: Band Mix (default), Spectral, RdYlBu, PuOr,
                                     RdBu, Viridis, Heatmap, Magma, Inferno, Mono
 
  Mouse (v8ui/jsui event handlers): onidle/onidleout = hover readout, onclick = pin /
@@ -52,7 +52,7 @@
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
 
  PHASES 1 (sweep), 2 / 2b (controls, grid, hover), 3 / 3b / 3c (colors, Line, tiles), 3d (modules)
- Credit: the Signalizer color model lives in js/color/signalizer.js.
+ Credit: the band color model (inspired by Signalizer) lives in js/color/band_mix.js.
 */
 
 autowatch = 1;              // re-load this file automatically when it is saved
@@ -90,7 +90,7 @@ function loadModule(sub, name) {
 }
 
 var mRamps = loadModule("js/color", "ramps.js");
-var mSignalizer = loadModule("js/color", "signalizer.js");
+var mBandMix = loadModule("js/color", "band_mix.js");
 var mPixelColor = loadModule("js/color", "pixel_color.js");
 var mColumns = loadModule("js/scope", "columns.js");
 var mDrawWave = loadModule("js/scope", "draw_wave.js");
@@ -98,11 +98,11 @@ var mTiles = loadModule("js/scope", "tiles.js");
 var mPrims = loadModule("js/scope", "prims.js");
 var mGrid = loadModule("js/scope", "grid.js");
 var mHover = loadModule("js/scope", "hover.js");
-var modulesOk = !!(mRamps && mSignalizer && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover);
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover);
 if (loadedVia.length > 0) post("duckScope: modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
-var color = modulesOk ? mPixelColor.create(mRamps, mSignalizer) : null;   // Ramp state + color keys
+var color = modulesOk ? mPixelColor.create(mRamps, mBandMix) : null;   // Ramp state + color keys
 var P = modulesOk ? mColumns.create() : null;                             // per-pixel data
 var T = modulesOk ? mTiles.create() : null;                               // incremental tile cache
 var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
@@ -193,7 +193,7 @@ function ghost(on) {
     mgraphics.redraw();
 }
 
-// ramp(i): select the color mode (0 Signalizer, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu,
+// ramp(i): select the color mode (0 Band Mix, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu,
 // 5 Viridis, 6 Heatmap, 7 Magma, 8 Inferno, 9 Mono).
 function ramp(i) {
     if (color) color.setRamp(i);
