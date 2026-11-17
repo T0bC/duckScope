@@ -5,8 +5,6 @@
     {"box": {"fontname": "Arial Bold", "fontsize": 10.0, "id": "obj-2", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [48.0, 114.0, 53.0, 20.0], "text": "plugout~"}}
   ],
   "lines": [
-    {"patchline": {"source": ["obj-1", 1], "destination": ["obj-2", 1]}},
-    {"patchline": {"source": ["obj-1", 0], "destination": ["obj-2", 0]}},
     {"patchline": {"source": ["obj-1", 0], "destination": ["obj-11", 0]}},
     {"patchline": {"source": ["obj-1", 1], "destination": ["obj-11", 1]}},
     {"patchline": {"source": ["obj-1", 2], "destination": ["obj-11", 3]}},
