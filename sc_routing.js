@@ -12,7 +12,8 @@
 //       `plugin~ 1 2 3 4`) and midi_inputs[0] are used.
 // Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
 //       type <menu index>, channel <menu index>.
-// Outlets: 0 -> From umenu, 1 -> Tap umenu (clear / append <name> / set <index>).
+// Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`; 2026-11-18).
+//       Trailing "-" items (empty list / own track hidden) are placeholders: picking one is ignored.
 // Phase 6 fix 2026-11-17: own track hidden - the From menu never lists the track this device sits
 //       on (Live delays an own-track sidechain by one buffer, and it feeds back with the ducker).
 //       Excluded by track id; kept (with a log line) if another track has the same name. A saved
@@ -36,7 +37,8 @@ var ready = false;        // true after init() found the Device I/O objects
 var io = { audio: null, midi: null };
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
-var shownKey = ["", ""];  // per outlet: names signature, to skip re-filling an unchanged menu
+var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an unchanged menu
+var shownSel = [-1, -1];  // per outlet: index last sent with `set` (re-sent after an ignored "-" pick)
 var ownHidden = false;    // true if sourceNames() hid the own track from the From menu
 var ownNames = {};        // display names of the hidden own track
 var ownLogged = "";       // last own-track log note ("dup" / "cur"), avoids repeating it
@@ -75,26 +77,31 @@ function currentIO() {
     return mode === 2 ? io.midi : io.audio;
 }
 
-// fillMenu(out, list, current): rebuild one umenu (only if its names changed) and select `current`.
+// fillMenu(out, list, current): rebuild one live.menu (only if its items changed) and select `current`.
+// Protocol (live.menu, verified 2026-11-18): ONE `_parameter_range <item> ...` message replaces all items
+// (each name is one atom, names with spaces stay one symbol), then `set <index>`. Empty list -> item "-" + set 0.
+// Current entry not in the list (own track hidden) -> extra trailing "-" item, selected; real names keep 0..n-1.
 function fillMenu(out, list, current) {
     list = list || [];
     var names = [];
     for (var i = 0; i < list.length; i++) names.push(list[i].display_name || "-");
-    var key = names.join("\u0001");
-    if (key !== shownKey[out] || names.length === 0) {
-        outlet(out, "clear");
-        for (var k = 0; k < names.length; k++) outlet(out, "append", names[k]);
-        shownKey[out] = key;
-    }
-    shown[out] = list;
     var idx = -1;
     if (current) {
         for (var j = 0; j < list.length; j++) {
             if (list[j].identifier === current.identifier) idx = j;
         }
     }
-    if (idx >= 0) outlet(out, "set", idx);
-    else if (current && out === 0) outlet(out, "set", -1);   // current entry hidden (own track): no selection
+    var items = names.slice();
+    var sel = idx;
+    if (names.length === 0) { items = ["-"]; sel = 0; }
+    else if (idx < 0 && current && out === 0) { items.push("-"); sel = names.length; }
+    var key = items.join("\u0001");
+    if (key !== shownKey[out] || names.length === 0) {
+        outlet.apply(this, [out, "_parameter_range"].concat(items));
+        shownKey[out] = key;
+    }
+    shown[out] = list;
+    if (sel >= 0) { outlet(out, "set", sel); shownSel[out] = sel; }
 }
 
 // nameOf(api): the "name" property of a LiveAPI object as one string.
@@ -213,6 +220,7 @@ function init() {
     ready = false;
     observers = [];
     shownKey = ["", ""];
+    shownSel = [-1, -1];
     try {
         var dev = new LiveAPI("this_device");
         var ain = idsOf(dev.get("audio_inputs"));
@@ -267,6 +275,10 @@ function pick(out, prop, idx) {
     if (!ready) return;
     var cur = currentIO();
     var item = shown[out][idx];
+    if (idx >= shown[out].length) {   // trailing "-" placeholder picked: no routing change, show the real state
+        if (shownSel[out] >= 0) outlet(out, "set", shownSel[out]);
+        return;
+    }
     if (!cur || !item) return;
     setRouting(cur, prop, item.identifier);
     refresh();
@@ -281,6 +293,7 @@ function bang() {
 function source(v) {
     mode = v | 0;
     shownKey = ["", ""];
+    shownSel = [-1, -1];
     refresh();
 }
 
