@@ -135,6 +135,12 @@ dkInL = dkDlyL.read(dkLA);
 dkInR = dkDlyR.read(dkLA);
 dkDlyL.write(in1);
 dkDlyR.write(in2);
+// declared here, outside the if blocks: GenExpr makes a variable first assigned inside a block local to that block
+// ("variable dkL is not defined" -> gen~ fails to compile -> no audio out)
+dkL = dkInL;
+dkR = dkInR;
+dkM = 0;
+dkS = 0;
 if (duckCh < 0.5) {
     dkL = dkInL * dkK;                       // Mid+Side: unchanged formula
     dkR = dkInR * dkK;
