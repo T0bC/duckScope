@@ -86,17 +86,21 @@ LiveAPI.prototype.set = function (prop, a, b) {
 var posts = [];
 var outs = [[], []];
 function post(s) { posts.push(String(s)); }
-function outlet(n) { outs[n].push(Array.prototype.slice.call(arguments, 1).join(" ")); }
+// outlet(n, ...): _parameter_range is recorded as "R:<item>|<item>" (items stay separate atoms), others joined by space.
+function outlet(n) {
+    var a = Array.prototype.slice.call(arguments, 1);
+    outs[n].push(a[0] === "_parameter_range" ? "R:" + a.slice(1).join("|") : a.join(" "));
+}
 
 load(ROOT + "/sc_routing.js");
 
 // check(cond, msg): throw with msg if cond is false.
 function check(cond, msg) { if (!cond) throw new Error("FAIL: " + msg + "\n outs0=" + JSON.stringify(outs[0]) + "\n outs1=" + JSON.stringify(outs[1]) + "\n posts=" + JSON.stringify(posts)); }
-// lastMenu(n): the items and selection of umenu n after the last clear.
+// lastMenu(n): the items and selection of live.menu n after the last _parameter_range.
 function lastMenu(n) {
-    var o = outs[n], start = o.lastIndexOf("clear"), items = [], sel = null;
+    var o = outs[n], items = [], sel = null;
     for (var i = 0; i < o.length; i++) {
-        if (i > start && o[i].indexOf("append ") === 0) items.push(o[i].slice(7));
+        if (o[i].indexOf("R:") === 0) items = o[i].slice(2).split("|");
         if (o[i].indexOf("set ") === 0) sel = parseInt(o[i].slice(4), 10);
     }
     return { items: items, sel: sel };
@@ -155,10 +159,20 @@ IO[29].type = { display_name: "Bass", identifier: 35 };
 posts.length = 0; var nw = writes.length;
 bang(); bang();
 check(writes.length === nw && IO[29].type.identifier === 35, "own-track routing not changed");
-check(lastMenu(0).sel === -1, "no selection when own track is current");
+check(lastMenu(0).sel === lastMenu(0).items.length - 1 && lastMenu(0).items[lastMenu(0).sel] === "-", "trailing - selected when own track is current");
+var nr = outs[0].length; nw = writes.length;
+type(lastMenu(0).items.length - 1);
+check(writes.length === nw && outs[0].length === nr + 1 && outs[0][nr].indexOf("set ") === 0, "pick of trailing - ignored, set re-sent");
 var ownLines = posts.join("").split("own track selected as sidechain - choose another track").length - 1;
 check(ownLines === 1, "own-track-current logged once, got " + ownLines);
 IO[29].type = { display_name: "No Input", identifier: 18 };
+
+// 9b. empty list -> "-" item + set 0; pick of it ignored
+var saveTypes = IO[29].types; IO[29].types = mkList([]); onLiveChange();
+check(lastMenu(0).items.join("|") === "-" && lastMenu(0).sel === 0, "empty list -> - and set 0");
+nw = writes.length; type(0);
+check(writes.length === nw, "pick of empty-list - ignored");
+IO[29].types = saveTypes; onLiveChange();
 
 // 10. duplicate name: another track also called Bass -> entry kept, one log line, ids decide
 TRACK_NAMES[104] = "Bass";
