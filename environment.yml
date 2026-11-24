@@ -1,0 +1,16 @@
+# duckScope dev tools env (offline DSP checks + Quarto notebooks, e.g. test/phase/xover_phase.qmd).
+# Create: conda env create -f environment.yml   Update: conda env update -f environment.yml --prune
+# The device itself needs none of this; tools/amxd.py, patch.py and run_tests.py stay stdlib-only.
+name: m4l-dev
+channels:
+  - conda-forge
+  - nodefaults
+dependencies:
+  - python=3.12
+  - numpy          # vector math for filter responses
+  - scipy          # signal.sosfreqz / lfilter as an independent cross-check of the ported gen formulas
+  - matplotlib     # magnitude / phase / group delay / waveform plots
+  - pysoundfile    # read WAV renders exported from Live (null tests, impulse responses)
+  - jupyter        # kernel for Quarto python cells
+  - ipykernel
+  - quarto         # renders .qmd -> self-contained HTML
