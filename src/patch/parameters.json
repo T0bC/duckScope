@@ -6,7 +6,7 @@
   "obj-66": ["Ghost", "Ghost", 0],
   "obj-67": ["Playhead", "Playhead", 0],
   "obj-68": ["Freeze", "Freeze", 0],
-  "parameterbanks": {"0": {"index": 0, "name": "", "parameters": ["Window", "Gain", "Draw", "Offset", "Ghost", "Playhead", "Freeze", "Grid"]}, "1": {"index": 1, "name": "View", "parameters": ["X Units", "Ramp", "Stereo", "SC View", "SC Ramp", "-", "-", "-"]}, "2": {"index": 2, "name": "Sidechain", "parameters": ["Duck", "SC Source", "Depth", "Threshold", "Mix", "Scope Src", "Duck Ch", "-"]}},
+  "parameterbanks": {"0": {"index": 0, "name": "", "parameters": ["Window", "Gain", "Draw", "Offset", "Ghost", "Playhead", "Freeze", "Grid"]}, "1": {"index": 1, "name": "View", "parameters": ["X Units", "Ramp", "Stereo", "SC View", "SC Ramp", "-", "-", "-"]}, "2": {"index": 2, "name": "Sidechain", "parameters": ["Duck", "SC Source", "Depth", "Threshold", "Mix", "Scope Src", "Duck Ch", "Depth Low"]}, "3": {"index": 3, "name": "Split", "parameters": ["Depth High", "X-Over", "X-Over Slope", "-", "-", "-", "-", "-"]}},
   "inherited_shortname": 1,
   "obj-81": ["Grid", "Grid", 0],
   "obj-82": ["X Units", "X Units", 0],
@@ -24,5 +24,9 @@
   "obj-400": ["Duck Ch", "Duck Ch", 0],
   "obj-230": ["SC From", "SC From", 0],
   "obj-237": ["SC Tap", "SC Tap", 0],
+  "obj-402": ["Depth Low", "Lo", 0],
+  "obj-405": ["Depth High", "Hi", 0],
+  "obj-408": ["X-Over", "X-Over", 0],
+  "obj-424": ["X-Over Slope", "Slope", 0],
   "obj-362": ["duckShapePts", "duckShapePts", 0]
 }
