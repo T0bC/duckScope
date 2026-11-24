@@ -4,3 +4,7 @@
 Backup/
 __pycache__/
 *.als
+test/phase/*.html
+test/phase/*_files/
+test/phase/renders/
+.quarto/
