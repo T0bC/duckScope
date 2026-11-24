@@ -225,4 +225,178 @@ else:
 
 ## Linear phase (Phase 9)
 
-Added when Phase 9 builds the Linear slope.
+Offline model (`tools/linear_model.py`, numpy only, Phase 9 model) of the planned linear-phase crossover, so the FFT size can be chosen
+before anything is built. **No device change.**
+
+**What the Max reference pages say** (`msp-ref/pfft~`, `fftin~`, `fftout~` `.maxref.xml`):
+
+- pfft~: "The I/O delay is equal to the window size minus the hop size (e.g., for a 1024-sample FFT window with an overlap factor of 4, the hop size is equal to 256, and the overall delay from input to output is 768 samples)." Hop = FFT size / overlap; "A value of 4 is recommended for most applications."
+- fftin~: window options "square, hanning (the default), triangle, hamming and blackman"; fftout~: "square, hanning (the default), and hamming".
+- fftout~: with overlap > 2 the overlapping frames "accumulate to a value N times greater than desired" unless `@overlapscale 1` (divide by the number of overlapping frames) or `@windowsqueeze` is used; both are documented as options for the nofft mode / full spectrum mode.
+- Silent / ambiguous: the exact overlap-add gain of the default half-spectrum mode with a Hann window (the pages say fftin~ / fftout~ "ignore the windowing function" in half spectrum mode, in the sense of the outer frame), and whether the delay is uniform over positions inside the hop.
+
+**Modelling assumptions:** Hann analysis and Hann synthesis window (periodic), overlap 4, overlap-add scaled by 1/1.5 (Hann x Hann sums to 1.5 at overlap 4, i.e. unity gain; on the device this is a constant to be set or checked), uniform delay D = N - hop (taken from the refpage; the model measures it on the identity path, see 1.). The mask is real (zero phase) per bin: 1 below fc / 2^(w/2), 0 above fc * 2^(w/2), raised cosine in log frequency between. If the transition is narrower than 3 bins (bin = sr / N) it is widened to 3 bins centred (log-centre) on fc. High = input delayed by D minus low. Because the mask is zero-phase, each STFT frame filters symmetrically around the signal; the delay D is only the causal buffering.
+
+```{python}
+# linear model setup, kick, helpers
+import linear_model as lm
+import soundfile as sf
+NS = (4096, 8192); FCS = (40, 160, 500); W3 = 1 / 3
+kick_path = "/Users/tmc5/Music/03_Samples/01 Drums/27_UTO_BIAS/01_Kick/E_El_Baile.wav"
+kd, ksr = sf.read(kick_path); kd = kd.mean(axis=1) if kd.ndim > 1 else kd
+assert ksr == 44100
+SR9 = 44100
+PAD = int(0.2 * SR9)
+kick = np.concatenate([np.zeros(PAD), kd, np.zeros(int(.3 * SR9))])
+rng = np.random.default_rng(1)
+noise = rng.standard_normal(40000)
+db9 = lambda z: 20 * np.log10(np.abs(z) + 1e-12)
+```
+
+### 1. Latency
+
+```{python}
+print('N | hop | D samples | ms @44.1k | ms @48k')
+LAT = {}
+for n in NS:
+    D = lm.latency(n); LAT[n] = D
+    assert D == n - n // 4          # refpage: window size minus hop
+    print(f'{n} | {n // 4} | {D} | {1000 * D / 44100:.2f} | {1000 * D / 48000:.2f}')
+```
+
+Measured delay equals the refpage statement (N - hop). On top of the 256 samples of the existing lookahead this is the Linear mode's latency.
+
+### 2. Reconstruction (kLo = kHi = 1)
+
+```{python}
+REC = {}
+for n in NS:
+    for name, x in (("noise", noise), ("kick", kick)):
+        y, lo, hi, D = lm.process(x, n, 160, SR9)
+        err = np.abs(y[D:] - x).max(); REC[(n, name)] = err
+        assert np.abs(y[:D]).max() == 0 and err < 1e-12
+        print(f"N {n:5d}  {name:5s}  max|y - delayed x| = {err:.2e}")
+```
+
+### 3. Magnitude of low / high / sum
+
+Measured from impulse responses at 4 positions inside the hop; "time variance" = largest spread (max - min over positions, in dB) of the band magnitude where it is above -50 dB. The sum is exactly the delayed input, hence 0 dB with no spread.
+
+```{python}
+def imp_mag(n, fc, w, nfft=1 << 16):
+    """Low / high magnitude (mean over 4 impulse positions in the hop, power mean) and time variance in dB."""
+    hop = n // 4; ls, hs = [], []
+    for j in (0, hop // 4, hop // 2, 3 * hop // 4):
+        x = np.zeros(4 * n); x[2 * n + j] = 1
+        y, lo, hi, D = lm.process(x, n, fc, SR9, w)
+        ls.append(np.abs(np.fft.rfft(lo, nfft))); hs.append(np.abs(np.fft.rfft(hi, nfft)))
+    ls, hs = np.array(ls), np.array(hs)
+    fr = np.fft.rfftfreq(nfft, 1 / SR9)
+    tv = 0.0
+    for a in (ls, hs):
+        ok = (fr > 20) & (fr < 20000) & (a.mean(0) > 10 ** (-50 / 20))
+        tv = max(tv, (db9(a[:, ok].max(0)) - db9(a[:, ok].min(0))).max())
+    return fr, ls.mean(0), hs.mean(0), tv
+
+MAG = {}
+fig, ax = plt.subplots(2, 3, figsize=(14, 6.5), sharey=True)
+for r, n in enumerate(NS):
+    for c, fc in enumerate(FCS):
+        fr, lo, hi, tv = imp_mag(n, fc, W3); MAG[(n, fc)] = tv
+        a = ax[r, c]
+        a.semilogx(fr[1:], db9(lo[1:]), "C0", label="Linear Lo"); a.semilogx(fr[1:], db9(hi[1:]), "C1", label="Linear Hi")
+        a.semilogx(fr[1:], db9(lo[1:] + hi[1:]), "k:", lw=1, label="sum (linear)")
+        ff = np.geomspace(20, 20000, 800); Rr = np.array([xm.response(x, fc, SR9, 1) for x in ff])
+        a.semilogx(ff, db9(Rr[:, 0]), "C0--", lw=1, label="LR4 Lo"); a.semilogx(ff, db9(Rr[:, 1]), "C1--", lw=1, label="LR4 Hi")
+        a.set_xlim(20, 20000); a.set_ylim(-80, 6); a.grid(True, which="both", alpha=.3)
+        a.set_title(f"N {n}, fc {fc} Hz (time variance {tv:.2f} dB)"); a.set_xlabel("Hz")
+ax[0, 0].legend(fontsize=7); plt.tight_layout(); plt.show()
+```
+
+You hear: both Linear bands cross at -6 dB at fc like LR4, with a slightly different (gentler, raised-cosine) slope; their sum is flat. The small time variance (STFT filtering is not exactly time-invariant) is the only deviation from a true FIR crossover.
+
+### 4. Pre-ringing on the kick
+
+Onset = first sample above -40 dBFS of the input peak. Pre-ring energy = energy of the output before the onset, in dB relative to the output peak; duration = how long before the onset |y| first exceeds -60 dB of the output peak. Output is aligned by the latency. LR4 = tools/xover_model.py bands (slope 24 dB, no delay).
+
+```{python}
+onset = int(np.argmax(np.abs(kick) > np.abs(kick).max() * 10 ** (-40 / 20)))
+
+def pre_stats(y):
+    """(pre-ring energy dB re peak, pre-ring duration ms) of an onset-aligned output."""
+    pk = np.abs(y).max()
+    e = np.sum(y[:onset] ** 2) / pk ** 2
+    idx = np.nonzero(np.abs(y[:onset]) > pk * 1e-3)[0]
+    dur = (onset - idx[0]) / SR9 * 1000 if len(idx) else 0.0
+    return 10 * np.log10(e + 1e-20), dur
+
+def variants(fc, w=W3, ns=NS):
+    """dict name -> (y_lo_only, y_hi_only) on the kick timeline (latency removed)."""
+    out = {}
+    b = np.array(xm._bands(list(kick), fc, SR9, 1))
+    out["LR4"] = (b[:, 0], b[:, 1])
+    for n in ns:
+        y, lo, hi, D = lm.process(kick, n, fc, SR9, w)
+        out[f"Linear N {n}"] = (lo[D:], hi[D:])
+    return out
+
+PRE = {}
+tms = (np.arange(len(kick)) - onset) / SR9 * 1000
+for fc in FCS:
+    V = variants(fc)
+    fig, ax = plt.subplots(3, 2, figsize=(13, 8), sharex=True)
+    for r, (name, (lo, hi)) in enumerate(V.items()):
+        for c, (y, lab) in enumerate(((hi, "Lo 0 % / Hi 100 % (high band only)"), (lo, "Lo 100 % / Hi 0 % (low band only)"))):
+            e, d = pre_stats(y); PRE[(name, fc, c)] = (e, d)
+            a = ax[r, c]; a.plot(tms, kick / np.abs(kick).max() * np.abs(y).max(), color="0.7", label="input kick (scaled)")
+            a.plot(tms, y, "C0", lw=.9, label="output"); a.axvline(0, color="r", lw=.6)
+            a.set_xlim(-200, 150); a.set_title(f"{name}, fc {fc}: {lab}\npre-ring {e:.1f} dB, {d:.1f} ms", fontsize=8); a.grid(alpha=.3)
+    for a in ax[-1]: a.set_xlabel("ms re onset")
+    ax[0, 0].legend(fontsize=7); plt.tight_layout(); plt.show()
+    print(f"fc {fc} Hz: you hear in the Linear rows a faint swell before the click (pre-echo, mostly in the low band, mirrored in the high band); LR4 starts exactly at the onset but its phase smears the waveform.")
+```
+
+The first plot per fc (high band only): LR4 starts at the onset, Linear adds a mirror-image copy of the low band's pre-ring before the onset. The second column (low band only): Linear shows the symmetric bass swell ringing in before the kick, LR4 does not; larger N rings longer.
+
+### 5. Transition width (N 4096, fc 160)
+
+```{python}
+WS = (1 / 3, 2 / 3, 1.0); WPRE = {}
+fig, ax = plt.subplots(1, 2, figsize=(13, 4))
+for w in WS:
+    fr, lo, hi, tv = imp_mag(4096, 160, w); y, l9, h9, D = lm.process(kick, 4096, 160, SR9, w)
+    lo_k, hi_k = l9[D:], h9[D:]
+    WPRE[w] = (pre_stats(hi_k), pre_stats(lo_k), tv)
+    ax[0].semilogx(fr[1:], db9(lo[1:]), label=f"Lo w={w:.2f} oct"); ax[0].semilogx(fr[1:], db9(hi[1:]), "--", label=f"Hi w={w:.2f}")
+    ax[1].plot(tms, lo_k, label=f"low band, w={w:.2f}")
+ax[0].set_xlim(40, 640); ax[0].set_ylim(-60, 6); ax[0].grid(True, which="both", alpha=.3); ax[0].legend(fontsize=7); ax[0].set_xlabel("Hz")
+ax[1].set_xlim(-100, 100); ax[1].grid(alpha=.3); ax[1].legend(fontsize=7); ax[1].set_xlabel("ms re onset"); plt.tight_layout(); plt.show()
+print("w oct | pre-ring dB (hi only / lo only) | duration ms (hi / lo) | time variance dB")
+for w in WS:
+    (eh, dh), (el, dl), tv = WPRE[w]; print(f"{w:5.2f} | {eh:7.1f} / {el:7.1f} | {dh:5.1f} / {dl:5.1f} | {tv:.2f}")
+```
+
+You hear: a wider transition (steeper in time, shallower in frequency) shortens the pre-swell but lets the bands overlap over a wider range; a narrower one is closer to a brickwall but rings longer before the kick.
+
+### 6. Summary
+
+```{python}
+print("Pre-ring energy dB re peak / duration ms (worst of Lo-only, Hi-only), w = 1/3 oct, kick")
+print(f"{'':14s}{'D ms@48k':>9s}{'fc 40':>16s}{'fc 160':>16s}{'fc 500':>16s}{'rec err':>10s}{'t-var dB':>9s}")
+for name in ("LR4", "Linear N 4096", "Linear N 8192"):
+    n = int(name.split()[-1]) if name.startswith("Linear") else None
+    cells = []
+    for fc in FCS:
+        c = max((PRE[(name, fc, k)] for k in (0, 1)), key=lambda t: t[0])
+        cells.append(f"{c[0]:7.1f}/{c[1]:5.1f}")
+    D = LAT[n] / 48 if n else 0.0
+    rec = max(REC[(n, "noise")], REC[(n, "kick")]) if n else 0.0
+    tv = max(MAG[(n, fc)] for fc in FCS) if n else 0.0
+    print(f"{name:14s}{D:9.1f}" + "".join(f"{c:>16s}" for c in cells) + f"{rec:10.1e}{tv:9.2f}")
+```
+
+**Model's suggestion (for the user to decide):**
+
+- N 4096 (about 64 ms at 48 kHz) is the shorter-latency, shorter-pre-ring choice; N 8192 (about 128 ms) only pays off for fc 40 Hz where a 3-bin transition at N 4096 is already wider than 1/3 octave.
+- Transition width: start at about 2/3 octave as default (less pre-ring and fewer bins problems at low fc), 1/3 octave as the sharper option.
+- Treat Linear as a "mix / master" mode (latency, pre-echo on kicks); LR4 stays the default for tracking.
