@@ -353,10 +353,9 @@ for fc in FCS:
             a.set_xlim(-200, 150); a.set_title(f"{name}, fc {fc}: {lab}\npre-ring {e:.1f} dB, {d:.1f} ms", fontsize=8); a.grid(alpha=.3)
     for a in ax[-1]: a.set_xlabel("ms re onset")
     ax[0, 0].legend(fontsize=7); plt.tight_layout(); plt.show()
-    print(f"fc {fc} Hz: you hear in the Linear rows a faint swell before the click (pre-echo, mostly in the low band, mirrored in the high band); LR4 starts exactly at the onset but its phase smears the waveform.")
 ```
 
-The first plot per fc (high band only): LR4 starts at the onset, Linear adds a mirror-image copy of the low band's pre-ring before the onset. The second column (low band only): Linear shows the symmetric bass swell ringing in before the kick, LR4 does not; larger N rings longer.
+Per fc, the Linear rows show a swell (pre-echo) before the click that LR4 does not have, while LR4 starts exactly at the onset but smears the waveform by its phase. The first column per plot (high band only): LR4 starts at the onset, Linear adds a mirror-image copy of the low band's pre-ring before the onset. The second column (low band only): Linear shows the symmetric bass swell ringing in before the kick, LR4 does not; larger N rings longer.
 
 ### 5. Transition width (N 4096, fc 160)
 
@@ -376,7 +375,7 @@ for w in WS:
     (eh, dh), (el, dl), tv = WPRE[w]; print(f"{w:5.2f} | {eh:7.1f} / {el:7.1f} | {dh:5.1f} / {dl:5.1f} | {tv:.2f}")
 ```
 
-You hear: a wider transition (steeper in time, shallower in frequency) shortens the pre-swell but lets the bands overlap over a wider range; a narrower one is closer to a brickwall but rings longer before the kick.
+You hear: a wider transition shortens and lowers the swell before the kick but lets the bands overlap over a wider frequency range; a narrower one is closer to a brickwall but rings longer before the kick and filters less time-invariantly.
 
 ### 6. Summary
 
@@ -397,6 +396,6 @@ for name in ("LR4", "Linear N 4096", "Linear N 8192"):
 
 **Model's suggestion (for the user to decide):**
 
-- N 4096 (about 64 ms at 48 kHz) is the shorter-latency, shorter-pre-ring choice; N 8192 (about 128 ms) only pays off for fc 40 Hz where a 3-bin transition at N 4096 is already wider than 1/3 octave.
-- Transition width: start at about 2/3 octave as default (less pre-ring and fewer bins problems at low fc), 1/3 octave as the sharper option.
+- N 4096 (64 ms at 48 kHz) is the better choice: in this model N 8192 doubles the latency and rings longer before the kick (fc 40 Hz: 99 ms vs 29 ms pre-ring), with no gain in reconstruction (both about 1e-16).
+- Transition width: 2/3 octave as default (pre-ring about 4 dB lower and 7 ms shorter than 1/3 octave, time variance 0.18 dB instead of about 4 dB at N 4096); 1/3 octave only as a "sharper" option, since its mask edge is only about 3 bins wide at 160 Hz.
 - Treat Linear as a "mix / master" mode (latency, pre-echo on kicks); LR4 stays the default for tracking.
