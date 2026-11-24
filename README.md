@@ -19,15 +19,16 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - Audio sidechain is drawn in the scope, on top of the track (default) or in its own lane above it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact.
 - MIDI sidechain is not drawn; its notes trigger the ducker.
 
-**Ducker** (working, full band)
+**Ducker** (working, full band or Lo / Hi split)
 - **Duck** (on / off, in the strip) switches the ducker. While it is on, the yellow line on the scope is the duck shape: top = full level, bottom = silence. Its length is one Window.
 - Edit the shape on the scope: click to add a point, drag to move it, drag the small middle handle of a segment to bend it, double-click a point to delete it or a middle handle to straighten the segment. Points snap to 1/16 of the Window; hold Shift for free placement.
-- Trigger by Source: **Beat** plays the shape in sync with the scope (what you see is what you hear); **Audio** restarts it on every sidechain hit above Threshold (onset detector, one trigger per kick even for long 808s); **MIDI** restarts it on every note-on.
-- **Depth** (strip) scales the duck; Threshold, Mix (dry / wet), Scope shows (scope shows the track before or after ducking) and Ducks (Mid+Side / Mid / Side: which part of the stereo sound is ducked) are in Set, group Duck.
+- Trigger menu (next to "Sidechain" in the strip): **Beat** plays the shape in sync with the scope (what you see is what you hear); **Audio** restarts it on every sidechain hit above Threshold (onset detector, one trigger per kick even for long 808s); **MIDI** restarts it on every note-on.
+- **Depth** bar (strip) is the master amount; **Lo** and **Hi** dials set how far the lows and the highs below / above **X-Over** (40 to 500 Hz, default 160 Hz) are ducked. While Lo and Hi are equal nothing is split (no filter, no phase shift) and X-Over is greyed out; when they differ, a Linkwitz-Riley crossover splits the sound, with a 20 ms crossfade so moving a dial never clicks. **Slope** (Set, group Duck): 12, 24 or 48 dB per octave, default 24.
+- Threshold, Mix (dry / wet), Scope shows (scope shows the track before or after ducking) and Ducks (Mid+Side / Mid / Side: which part of the stereo sound is ducked) are in Set, group Duck.
 - **Lookahead:** duckScope delays its audio by 256 samples (about 5 ms at 48 kHz) and reports this as device latency, so Live compensates it. The duck is fully down when the kick arrives, with no transient leaking through. The latency is always there, also with Duck off.
 - **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
-- Planned: optional low / high split (zero-latency and linear-phase) with separate depth per band.
+- Planned: linear-phase split (no phase shift around X-Over, adds latency) as a fourth Slope option.
 
 ## Requirements
 
