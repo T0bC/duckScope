@@ -136,6 +136,14 @@ def main():
     print("shape_model: %s" % (p.stdout.strip() if sh_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not sh_ok:
         bad += 1
+    # crossover flatness (Phase 8 phase test): LP + HP sum of tools/xover_model.py must stay within 0.01 dB
+    sys.path.insert(0, str(ROOT / "tools"))
+    import xover_model
+    worst = max(xover_model.sum_deviation_db(fc, sr, sl) for fc in (40, 160, 500) for sr in (44100, 48000, 96000) for sl in (0, 1, 2))
+    xo_ok = worst < 0.01
+    print("xover flatness: %s (max deviation %.6f dB)" % ("ok" if xo_ok else "FAILED", worst))
+    if not xo_ok:
+        bad += 1
     print("RESULT: %s" % ("OK, 0 diffs vs golden" if not bad else "FAILED, %d diffs" % bad))
     return 1 if bad else 0
 
