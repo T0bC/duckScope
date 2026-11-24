@@ -2,7 +2,7 @@
 //
 // WHAT   Applies a user-drawn gain shape (buffer duckShape, 1024 points, 0..1, 1 = no ducking) to the main audio:
 //          g   = 1 - depth * (1 - shape(pos))      (duckOn = 0 -> g = 1)
-//          out = dry * (1 - duckMix) + dry * g * duckMix   = dry * (1 + duckMix * (g - 1)), per channel
+//          out = dry * g, per channel (Phase 8b 2026-11-24: the Duck Mix control was removed = always 100 % wet)
 //        Where the shape is read ("pos", 0..1 across the shape = one scope Window) depends on Param srcMode:
 //          0 Beat  pos = phase, the scope's own beat phase -> the gain at a scope position is exactly the drawn
 //                  curve at that position (WYSIWYG with the scope, offset included).
@@ -39,7 +39,7 @@
 //        delayed by dkLA (k = 1 exactly) -> bit-identical apart from the fixed latency.
 // OUTPUTS  dkL / dkR (-> out2 / out3 -> plugout~). scL / scR = the stereo pair the scope analysis sees
 //        (Param scopePost = 1: the ducked signal, 0: the dry input). dkK = applied gain of this sample
-//        (per channel factor incl. mix), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns dkK
+//        (per channel factor), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns dkK
 //        into scope0 ch 7 (min dkK in the column; scope0 ch 2, the trigger flag, is unused since 6d).
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it into gen/analysis.genexpr at the line
 //        "// @include gen/ducker.genexpr", AFTER the beat clock (phase, win) and BEFORE mono is computed.
@@ -50,7 +50,7 @@
 // PHASE 6  new file; fix 2: onset trigger (fast/slow envelope). Main path only (no side / sc instance).
 // PHASE 6d  lookahead (latency 256), reduction max-hold + 2 moving averages replace the 3 ms one-pole, delayed scope inputs.
 // PHASE 8  Lo / Hi split ducking. Band gains from the ONE smoothed reduction dkSm (max-hold + moving averages are linear in a
-//        constant scale): kLo = 1 + duckMix * depthLo * ((1 - dkSm) - 1) (= dkK at depthLo 1), kHi likewise. Selectable-slope Linkwitz-Riley crossover (xoSlope 0 = 12 dB LR2: 1 stage Q 0.5, HP band
+//        constant scale): kLo = 1 + depthLo * ((1 - dkSm) - 1) (= dkK at depthLo 1), kHi likewise. Selectable-slope Linkwitz-Riley crossover (xoSlope 0 = 12 dB LR2: 1 stage Q 0.5, HP band
 //        polarity-inverted; 1 = 24 dB LR4: 2 stages Q 0.7071; 2 = 48 dB LR8: 4 stages Q 0.5412 / 1.3066 / 0.5412 / 1.3066; >= 2.5 acts as 1 until Phase 9;
 //        cascaded RBJ biquads per LP / HP, transposed direct form II, all 4 stages always computed, inactive ones bypassed on the output, fc = clamp(xover, 40, 500)) runs ALWAYS on the
 //        delayed input (states stay warm). Split output = Duck Ch logic on the low bands with kLo + on the high bands with kHi
@@ -133,8 +133,8 @@ dkDlyB.write(dkOutA);
 if (dkOutA == 0) { dkZB = dkZB + 1; } else { dkZB = 0; }
 if (dkZB >= dkN) { dkSumB = 0; }
 dkSm = clamp(dkSumB / dkN, 0, 1);          // smoothed reduction, aligned with the DELAYED audio
-// per channel factor incl. mix; settled Off (reduction exactly 0): k = 1 -> output = delayed input, bit-identical
-dkK = 1 + clamp(duckMix, 0, 1) * ((1 - dkSm) - 1);
+// per channel factor; Phase 8b (2026-11-24): Mix removed, the expression shape 1 + (x - 1) is KEPT so the output stays bit-identical to the Mix 100 % build (1 - dkSm differs for deep ducks); settled Off (reduction exactly 0): k = 1 -> output = delayed input, bit-identical
+dkK = 1 + ((1 - dkSm) - 1);
 if (duckOn < 0.5 && dkSm == 0) {
     dkK = 1;
 }
@@ -147,8 +147,8 @@ dkDlyR.write(in2);
 // ("variable dkL is not defined" -> gen~ fails to compile -> no audio out)
 // Phase 8 band gains (exact bypass when Duck is settled Off)
 // same expression shape as dkK, so Lo = 100 % gives bit-identical samples to Phase 6d (x * 1 is exact in float)
-kLo = 1 + clamp(duckMix, 0, 1) * clamp(depthLo, 0, 1) * ((1 - dkSm) - 1);
-kHi = 1 + clamp(duckMix, 0, 1) * clamp(depthHi, 0, 1) * ((1 - dkSm) - 1);
+kLo = 1 + clamp(depthLo, 0, 1) * ((1 - dkSm) - 1);
+kHi = 1 + clamp(depthHi, 0, 1) * ((1 - dkSm) - 1);
 if (duckOn < 0.5 && dkSm == 0) {
     kLo = 1;
     kHi = 1;
