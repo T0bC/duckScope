@@ -73,9 +73,9 @@
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
-//   duckOn, srcMode, depth, duckMix, threshDb, scopePost, midiTrig   Phase 6 ducker, see gen/ducker.genexpr
+//   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   Phase 6 ducker, see gen/ducker.genexpr
 //   duckShape  Phase 6: buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
-//   scope0 ch 7 (Phase 6) = minimum applied gain (incl. mix) in the column, 1 when Duck is Off (main instance only,
+//   scope0 ch 7 (Phase 6) = minimum applied gain in the column, 1 when Duck is Off (main instance only,
 //            written by columns.genexpr); ch 2 (trigger flag) unused since 6d
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
@@ -96,7 +96,6 @@ Param depthLo(1);          // Phase 8: 0..1 duck amount below X-Over (Lo dial / 
 Param xoSlope(1);   // Phase 8: crossover slope 0 = 12 dB (LR2), 1 = 24 dB (LR4), 2 = 48 dB (LR8) (X-Over Slope menu)
 Param depthHi(1);          // Phase 8: 0..1 duck amount above X-Over (Hi dial / 100)
 Param xover(160);          // Phase 8: crossover Hz, 40..500 (X-Over dial)
-Param duckMix(1);          // (named duckMix: "mix" is a gen operator) 0..1 dry/wet of the ducked signal (Mix dial, Duck settings page)
 Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
 Param duckCh(0);           // which stereo part is ducked: 0 Mid+Side (all) / 1 Mid / 2 Side (Duck Ch menu)
 Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
