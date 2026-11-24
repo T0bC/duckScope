@@ -49,10 +49,10 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `settings_toggle` | the Set button: opens / closes the settings area and widens the device (`setwidth 874 / 548` -> live.thisdevice obj-320; live.thisdevice ready / preset load -> Set closes). Scope never shrinks (Phase 6c) |
 | `settings_pages` | show / hide / park messages of the Scope sidechain-display and Duck settings groups (Phase 6c: no pages any more; the `Settings Page` live.tab parameter stays, permanently hidden) |
 | `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
-| `sidechain_source` | sidechain source (Off / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
+| `sidechain_source` | sidechain source (Beat / Audio / MIDI, a live.menu "Trigger" on the heading row since Phase 8), Duck switch, `live.thisdevice`, `midiin` |
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
 | `big_view` | the Big button -> `pcontrol` -> `p bigview` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
-| `ducker` | Phase 6: drawable ducker wiring: Duck button / SC Source tab / Depth dial -> gen~ + views, the Shape preset menu, `midiin -> midiparse -> counter` MIDI trigger, hidden `pattr duckShapePts` (Blob, stores the shape points), the Duck settings group (header `duckHdrLabel`, Threshold, Mix, Scope Src labelled "Scope shows"). The DSP is `gen/ducker.genexpr`; gen~ out2 / out3 feed `plugout~`. |
+| `ducker` | Phase 6 (+ Phase 8: Lo / Hi / X-Over dials obj-402/405/408, Depth label obj-410, Slope menu obj-424/425/426, X-Over dimming chain obj-411..423 (pak / expr == / sel -> theme-token queries -> live.colors -> route -> prepend attr -> dkXover)): drawable ducker wiring: Duck button / SC Source tab / Depth bar (live.numbox) -> gen~ + views, the Shape preset menu, `midiin -> midiparse -> counter` MIDI trigger, hidden `pattr duckShapePts` (Blob, stores the shape points), the Duck settings group (header `duckHdrLabel`, Threshold, Mix, Scope Src labelled "Scope shows"). The DSP is `gen/ducker.genexpr`; gen~ out2 / out3 feed `plugout~`. |
 
 ## Subpatchers
 
