@@ -6,7 +6,7 @@
         are cleared (a fresh surface is transparent) and redrawn; then all tiles are composited onto the
         main canvas. Everything that changes the picture as a whole (size, Gain, Draw, Ramp, window
         length, buffers, a jump of the write column) invalidates all tiles.
- WHY    Phase 3c: mgraphics strokes were ~97 % of the paint time (11.5 ms avg, limit 8 ms); redrawing only
+ WHY    mgraphics strokes were ~97 % of the paint time (11.5 ms avg, limit 8 ms); redrawing only
         ~2-3 tiles per frame brought it to 2-4 ms. This file owns the cache and the dirty logic; the drawing
         itself comes in as a callback (draw_wave.js), and the offscreen constructors come in as functions
         so the entry file decides what MGraphics / Image are (and tests can fake them).
@@ -14,11 +14,12 @@
         (path of the last frame, for the Console line), T.flags / T.useIncr / T.anyDirty (result of plan()).
  FLOW (per frame, from scope_view.js): plan() -> renderTile(i) for every flagged tile -> endRender() ->
         composite(); on an exception in that block: fail() and fall back to the full redraw path.
- NOTE   Ghost: Ghost On composites every tile at alpha 1 (no dimming, no split at the playhead; 3c fix 2);
+ NOTE   Ghost: Ghost On composites every tile at alpha 1 (no dimming, no split at the playhead);
         Ghost Off draws only x < playhead. Alpha is applied through the source color alpha before
         image_surface_draw (the way Max's own CanvasExtension.js does it).
- PHASES 3c fix round 1 (tiles), 3c fix round 2 (ghost undimmed), 3d (own module)
 */
+
+"use strict";
 
 var TILE = 16;               // tile width in px (waveform offscreen surfaces)
 
@@ -133,7 +134,7 @@ function create() {
             var im = T.tiles[i];
             if (!im) continue;
             var x0 = i * TILE, x1 = Math.min(w, x0 + TILE);
-            // 3c fix 2: Ghost On = whole tile at alpha 1 (no dimming, no split); Off = only x0..px
+            // Ghost On = whole tile at alpha 1 (no dimming, no split); Off = only x0..px
             var cut = ghostOn ? x1 : Math.max(x0, Math.min(x1, px));
             if (cut > x0) T.blit(g, im, 0, x0, cut - x0, h, 1);
         }
