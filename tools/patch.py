@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-patch.py — query the split patch source in src/patch/ without opening whole files (Phase 4c).
+patch.py — query the split patch source in src/patch/ without opening whole files.
 
 Why: the device patch is ~120 boxes in 11 section files. Agents (and humans) usually need one box,
 its wires or one section; reading all files costs many tokens. This tool prints just that.
