@@ -1,4 +1,4 @@
-# ramps.py -- generates the 16-stop color ramps of docs/PLAN.md 3.7 and prints their
+# ramps.py -- generates the 16-stop color ramps and prints their
 # contrast against the scope background #141414. Run: python3 tools/ramps.py
 #
 # Two kinds of ramps:
@@ -14,7 +14,7 @@
 LMIN, LMAX = 0.64, 0.86      # lightness band for banded ramps
 VIVID = 1.3                  # chroma boost before gamut mapping
 SEQ_START = 0.45             # sequential ramps start here (cut the near-black end)
-FLOOR = 0.5                  # brightness floor for quiet columns (PLAN 3.7)
+FLOOR = 0.5                  # brightness floor for quiet columns
 
 SRC = {
     # ColorBrewer 11-class (Cynthia Brewer, colorbrewer2.org), low freq = warm end
