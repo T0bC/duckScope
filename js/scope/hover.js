@@ -11,15 +11,16 @@
  API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols[, laneTop]),
                            drawPin(g, w, mid, amp, pinDb[, laneHalf]), pinLevelAt(y, h, gainLin) }
         hover = {x, y}, mins / maxs = buffer channels 1 / 2 (cols = frames per buffer, 2048).
- PHASES 2b (in scope_view.js), 3d (own module), 4a (lane arguments: laneTop, half)
 */
+
+"use strict";
 
 // create(prims): hover drawing functions bound to the shared helpers
 function create(prims) {
     var label = prims.label, hline = prims.hline, dbToPx = prims.dbToPx, pxToDb = prims.pxToDb, fmtDb = prims.fmtDb;
 
     // drawHover(...): crosshair, peak tick, tooltip (Peak / Cursor / Time). mid / amp / mins / maxs belong
-    // to the lane under the mouse; laneTop (Phase 4a, optional, default 0) = y of that lane's upper edge:
+    // to the lane under the mouse; laneTop (optional, default 0) = y of that lane's upper edge:
     // the peak tick is only drawn inside the lane. The crosshair spans the whole view.
     function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols, laneTop) {
         laneTop = laneTop || 0;
@@ -56,7 +57,8 @@ function create(prims) {
         var lines = ["Peak   " + fmtDb(pkDb), "Cursor " + fmtDb(pxToDb(hy - mid, amp)), "Time   " + timeStr];
 
         // tooltip box, kept inside the view
-        g.select_font_face("Arial");
+        // Ableton Sans like the patch labels; Max falls back to its default face if the font is missing. VERIFY in Live that it renders.
+        g.select_font_face("Ableton Sans Medium Regular");
         g.set_font_size(10);
         var bw = 0;
         for (i = 0; i < 3; i++) bw = Math.max(bw, g.text_measure(lines[i])[0]);
@@ -77,7 +79,7 @@ function create(prims) {
     }
 
     // drawPin(g, w, mid, amp, pinDb, laneHalf): the pinned reference line (both halves) with its dB value.
-    // laneHalf (Phase 4a, optional) = half height of the lane (default mid = the whole view).
+    // laneHalf (optional) = half height of the lane (default mid = the whole view).
     function drawPin(g, w, mid, amp, pinDb, laneHalf) {
         if (laneHalf === undefined) laneHalf = mid;
         var d = dbToPx(pinDb, amp);
@@ -92,7 +94,7 @@ function create(prims) {
 
     // pinLevelAt(y, h, gainLin): dBFS of the real signal at mouse y in a view of height h with
     // display gain gainLin; null if exactly on the centre line. For a lane pass y relative to the lane
-    // top and the lane height (Phase 4a).
+    // top and the lane height.
     function pinLevelAt(y, h, gainLin) {
         var amp = (h * 0.5 - 2) * gainLin;
         return pxToDb(y - h * 0.5, amp);
