@@ -4,29 +4,29 @@
  WHAT   Holds the selected Ramp (0 Band Mix, 1..8 ramps, 9 Mono) and turns the band RMS of a
         pixel column into a small integer KEY (quantized color), and a key back into RGB.
         Pixels with the same key are drawn with one stroke (js/scope/draw_wave.js groups by key).
- WHY    Quantizing to a key is what keeps a frame at ~30-40 strokes instead of ~420 (Phase 3c).
+ WHY    Quantizing to a key is what keeps a frame at ~30-40 strokes instead of ~420.
         The ramp state lives here so the entry file only forwards the `ramp` message.
  KEYS   Band Mix: key = r4 << 8 | g4 << 4 | b4 (16 levels per channel).
         Ramps: key = hue step 0..HUE_STEPS-1 (t = (0.5 M + H) / (L + M + H)); Mono: key 0.
         Silent pixels are marked -1 by the caller (js/scope/columns.js), never passed here.
  API    create(ramps, bandMix) -> { setRamp(i), index(), needsBands(), needsOverlap(), key(L, M, H, N), rgb(key) }
-        ramps / bandMix = the loaded modules (null allowed: then everything is grey, as before
-        when colormaps.js could not be loaded).
- SCREEN 2026-11-17 screen-blend emulation (Band Mix only): the reference plugin draws one line per sample with
+        ramps / bandMix = the loaded modules (null allowed: then everything is grey
+        when ramps.js could not be loaded).
+ SCREEN screen-blend emulation (Band Mix only): the reference plugin draws one line per sample with
         GL blend ONE, ONE_MINUS_SRC_COLOR, so a colour channel c hit by N overlapping segments becomes
         1 - (1 - c)^N (dense noise gets lighter / whiter, a smooth bass sine N ~ 1 stays pure). key() takes the
         overlap N (columns.js: total variation / range of the pixel) and applies it before quantising.
- PHASE 4b-2: scope_view.js makes TWO instances: `color` (Ramp, track layers) and `colorSC` (SC Ramp, the sidechain layer); a layer picks its
-        instance by its source, so no state in here changed.
- PHASES 3 (keyRgb / pixelKey in scope_view.js), 3d (own module)
+ INSTANCES: scope_view.js makes TWO instances: `color` (Ramp, track layers) and `colorSC` (SC Ramp, the sidechain layer); a layer picks its
 */
+
+"use strict";
 
 var HUE_STEPS = 32;          // hue quantization (t = 0..1 in 32 steps)
 var SCREEN_STRENGTH = 0.5;   // screen-blend emulation: exponent = 1 + (N - 1) * SCREEN_STRENGTH (N = overlap per pixel;
                              // 0.5 -> N 10 gives exponent 5.5, N 30 gives 15.5 (capped); 1.0 = true screen blending of N
-                             // opaque copies. Was 0.1 (Live test 2026-11-17: snare core stayed pink where the reference
+                             // opaque copies. 0.1 left a snare core pink where the reference
                              // turns white); tune by eye against the reference)
-var SCREEN_MAX_EXP = 12;     // cap of that exponent (was 8) so very dense noise gets near-white but zero channels stay 0
+var SCREEN_MAX_EXP = 12;     // cap of that exponent so very dense noise gets near-white but zero channels stay 0
 
 // create(ramps, bandMix): new color state (one per scope view)
 function create(ramps, bandMix) {
