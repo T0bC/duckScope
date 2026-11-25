@@ -10,10 +10,11 @@
  WHY    Pure drawing of the background layer, independent of the waveform. Beats / ms are only a
         labelling of the same fixed x axis (window = x range).
  API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs) }
-        (Phase 4a: laneHalf = lane half height; one call per lane, the time grid is drawn once over the full height)
+        (laneHalf = lane half height; one call per lane, the time grid is drawn once over the full height)
         prims = js/scope/prims.js, g = drawing context (the main mgraphics).
- PHASES 2b (in scope_view.js), 3d (own module), 4a (optional lane half height in drawDbGrid)
 */
+
+"use strict";
 
 var DB_MAJOR = [0, -6, -12, -18, -24, -36, -48];   // labelled grid lines
 var DB_MINOR = [-3, -9, -15, -21, -27, -30, -33, -39, -42, -45];   // unlabelled
@@ -37,7 +38,7 @@ function create(prims) {
 
     // drawDbGrid(g, w, mid, amp, laneHalf): horizontal grid lines at the linear positions of dB values,
     // both halves. Majors are labelled and >= 12 px apart, all lines >= 6 px apart; lines
-    // outside the view are skipped. 0 dBFS gets a faint red tint. laneHalf (Phase 4a, optional) = half the
+    // outside the view are skipped. 0 dBFS gets a faint red tint. laneHalf (optional) = half the
     // height of the lane the grid belongs to (default mid = the whole view); lines farther than that from
     // the centre line mid are outside the lane.
     function drawDbGrid(g, w, mid, amp, laneHalf) {
