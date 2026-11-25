@@ -230,7 +230,7 @@ Offline model (`tools/linear_model.py`, numpy only) of the planned linear-phase 
 before anything is built. **No device change.**
 
 ::: {.callout-important title="Used in the device (decision 2026-11-25)"}
-**N 4096, overlap 4, hop 1024, D = 3072 samples (about 64 ms at 48 kHz, 70 ms at 44.1 kHz), total latency 256 + 3072 = 3328 samples. Mask transition width 2/3 octave, fixed (no Width control). Hann analysis / Hann synthesis. "Linear" = 4th item of the X-Over Slope menu.**
+**N 4096, overlap 4, hop 1024, D = 3072 samples (about 64 ms at 48 kHz, 70 ms at 44.1 kHz), total latency in the model 256 + 3072 = 3328 samples. Inside the device (Max in Live, signal vector size 64) the measured delay is 4032 = N - vector size, so the total latency is 256 + 4032 = 4288 samples (about 89 ms at 48 kHz, 97 ms at 44.1 kHz); the model's own STFT uses N - hop. Mask transition width 2/3 octave, fixed (no Width control). Hann analysis / Hann synthesis. "Linear" = 4th item of the X-Over Slope menu.**
 
 Basis: [1. Latency](#sec-lat) (N 4096 row), [3. Magnitude, w 2/3 (USED)](#sec-mag-used), [4. Pre-ringing, w 2/3 (USED)](#sec-pre-used), [5. Transition width](#sec-width) (w = 2/3 row / curve) and [6. Summary](#sec-summary). Not used: N 8192, w 1/3, w 1 (kept for comparison).
 :::
@@ -271,7 +271,7 @@ for n in NS:
     print(f'{n} | {n // 4} | {D} | {1000 * D / 44100:.2f} | {1000 * D / 48000:.2f}' + ('   <== USED (total with lookahead 256: %d)' % (D + 256) if n == 4096 else '   (not used)'))
 ```
 
-Measured delay equals the refpage statement (N - hop). On top of the 256 samples of the existing lookahead this is the Linear mode's latency.
+In this model the delay equals the refpage statement (N - hop); inside the device (vector size 64) the measured delay is 4032 = N - vector size, total latency 4288. On top of the 256 samples of the existing lookahead this is the Linear mode's latency.
 
 ### 2. Reconstruction (kLo = kHi = 1)
 
