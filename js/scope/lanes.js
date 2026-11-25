@@ -8,33 +8,34 @@
           layout(lanes, h, gain) turns the lane list into pixel geometry: y offset, height, centre line y and
                                  the pixels-per-amplitude scale (amp) of every lane for a view of height h.
         plus laneAt(geo, y), the lane under a mouse y (hover readout, pin).
-        Stereo modes (Phase 4a):  0 Mid            1 lane, Mid
+        Stereo modes:  0 Mid            1 lane, Mid
                                   1 Side           1 lane, Side in place of Mid
                                   2 M+S Overlay    1 lane, Side first at SIDE_OVERLAY_ALPHA, then Mid at 1
                                   3 M/S Stacked    2 lanes (Mid top half, Side bottom half), one layer each
- SIDECHAIN (Phase 4b-2): plan(stereo, sc, scView) with sc = 1 adds the sidechain audio (source SRC_SC) to the Stereo plan:
+ SIDECHAIN: plan(stereo, sc, scView) with sc = 1 adds the sidechain audio (source SRC_SC) to the Stereo plan:
           scView 0 "Lane above"  one extra lane at the TOP (index 0) holding the SC layer; the track lanes follow below
                                  (Stereo Stacked = 3 lanes: SC, Mid, Side); same time axis, every lane its own scale
           scView 1 "On top"      no extra lane: the SC layer is drawn LAST (over everything) in the first lane, alpha 1,
                                  while every track layer is dimmed by TRACK_DIM_ALPHA (Overlay: Side 0.25, Mid 0.5, then SC;
                                  Stacked: SC goes over the top (Mid) lane, the Side lane stays as it is, undimmed)
         The SC layer is drawn with the SC Ramp colours (scope_view.js picks the colour object by layer.src).
-        sc = 0 returns exactly the 4a plan.
- WHY    scope_view.js must not know how many lanes a mode has. Phase 4b (sidechains) adds lanes / layers by
+        sc = 0 returns the plan without the SC layer.
+ WHY    scope_view.js must not know how many lanes a mode has. New layers (sidechains) add lanes / layers by
         adding entries to plan(); the paint loop, the tile drawing, the grid and the hover readout already
-        iterate over these lists. The single-lane geometry is exactly the pre-4a one (mid = h / 2,
+        iterate over these lists. The single-lane geometry is the classic one (mid = h / 2,
         amp = (h / 2 - 2) * gain), so the Mid picture is unchanged.
  DATA   source ids: SRC_MID = 0 (buffer ---scope0), SRC_SIDE = 1 (buffer ---side0), SRC_SC = 2 (buffer ---sc0).
         lane  = { src }                      (src = the source whose min / max the hover readout uses)
         layer = { src, lane, alpha }         (lane = index into the lane list)
         geo   = [{ src, y, h, mid, half, amp }]   y = top, h = height, mid = centre line y, half = h / 2,
                                                   amp = pixels for amplitude 1.0 incl. display gain
- PHASES 4a (new), 4b-2 (SRC_SC, sc / scView arguments of plan)
 */
+
+"use strict";
 
 var SRC_MID = 0;                   // source id: main (Mid) signal, buffer ---scope0
 var SRC_SIDE = 1;                  // source id: Side signal, buffer ---side0
-var SRC_SC = 2;                    // source id: sidechain audio, buffer ---sc0 (Phase 4b-2)
+var SRC_SC = 2;                    // source id: sidechain audio, buffer ---sc0
 var SIDE_OVERLAY_ALPHA = 0.5;      // M+S Overlay: alpha of the Side layer drawn behind Mid
 var TRACK_DIM_ALPHA = 0.5;         // SC View "On top": factor applied to the alpha of every track layer behind the SC layer
 
@@ -60,7 +61,7 @@ function stereoPlan(stereo) {
 
 // plan(stereo, sc, scView): lane list + layer list for Stereo mode 0..3, with the sidechain audio when sc is truthy
 // (scView 0 = Lane above: SC lane at the top; 1 = On top: SC layer over the track layers, which are dimmed).
-// Without sc the result is the Stereo plan unchanged (Phase 4a).
+// Without sc the result is the Stereo plan unchanged.
 function plan(stereo, sc, scView) {
     var base = stereoPlan(stereo), i;
     if (!sc) return base;
