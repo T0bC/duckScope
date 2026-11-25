@@ -9,8 +9,7 @@
                   plus a connector from the previous pixel's last point; width 1.5 px, round caps / joins.
                   Silent pixels and break-flag pixels (transport jumps) interrupt the path.
           Fill    (1) solid body: one vertical min..max line per pixel at FILL_BODY_ALPHA (grid shows
-                  through), plus the Outline edge on top at full alpha (3d follow-up: before, the body
-                  was full alpha with no edge and looked almost the same as Line at normal windows)
+                  through), plus the Outline edge on top at full alpha (distinct from Line)
           Outline (2) colored segments along the max path and along the min path
  WHY    Pure drawing code: no state, everything comes in as arguments, so tiles.js (offscreen) and the
         full-redraw fallback call the same functions and produce identical geometry.
@@ -18,9 +17,9 @@
           g = drawing context, P = pixel store (columns.js), color = pixel_color.js object,
           mode = drawMode, x is shifted by -xoff, pixels from..to-1, lo = first pixel whose data is valid
           (Outline / Line need the previous pixel, so their first connector is at lo+1), alpha = 0..1.
- PHASES 2 (Fill / Outline), 3 (colors), 3b (Line), 3c (stroke grouping), 3c fix 2 (break flag), 3d (own module,
-        Fill = dim body + bright edge)
 */
+
+"use strict";
 
 var LINE_W = 1.5;            // Line mode stroke width in px
 var FILL_BODY_ALPHA = 0.4;   // Fill mode body alpha (x the alpha argument); the edge is drawn at full alpha
@@ -38,7 +37,7 @@ function drawRange(g, P, color, mode, xoff, from, to, lo, alpha) {
     // collect pixel lists per color key
     for (x = (mode === 1 ? from : Math.max(lo + 1, from)); x < to; x++) {
         if (silent[x]) continue;
-        if (mode === 2 && (silent[x - 1] || brk[x])) continue;   // outline needs both ends; break flag (3c fix 2) = no segment into x
+        if (mode === 2 && (silent[x - 1] || brk[x])) continue;   // outline needs both ends; break flag = no segment into x
         k = keys[x];
         grp = groups[k];
         if (!grp) { grp = groups[k] = []; order.push(k); }
