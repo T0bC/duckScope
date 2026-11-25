@@ -8,7 +8,7 @@
         Prints one JSON document; tools/run_tests.py compares it with test/golden/regression.json.
         Because only the public interface is used, the same scenarios run before and after
         internal refactors.
- WHY    Phase 3d refactor must be a pure refactor: identical commands = identical picture.
+ WHY    The module split must be a pure refactor: identical commands = identical picture.
  SCENARIOS
    matrix_<incr|full>_r<ramp>_m<mode>_g<ghost>  all 10 ramps x 3 draw modes x Ghost on/off, incremental
         tiles and forced full redraw; frames: ~25 (fill, incremental steps, wrap, freeze, forward and backward jumps)
@@ -18,11 +18,11 @@
    console     210 frames: the "paint avg ... [incr]/[full]" Console lines
    unbound     paint before buffers() (no data)
    fixtures    sine / noise / silence signal kinds in Line / Fill / Outline
- Phase 4a (stereo_*): Stereo 1 Side / 2 M+S Overlay / 3 M/S Stacked via the `stereo` message and the 3-argument
+ Stereo (stereo_*): Stereo 1 Side / 2 M+S Overlay / 3 M/S Stacked via the `stereo` message and the 3-argument
    buffers message: matrix (3 modes x 2 ramps x 3 draw modes x incr / full), resize, hover + pin in both Stacked lanes and in
    the single-lane modes, switching incl. back to Mid and out-of-range values, missing side buffer (fallback to Mid, one
    Console line), paint Console lines, signal kinds, Ghost off, freeze, jumps.
- Phase 4b-2 (sc_*): sidechain layer via `sc` / `scview` / `scramp` and the 4-argument buffers message: sc off (= today),
+ Sidechain (sc_*): sidechain layer via `sc` / `scview` / `scramp` and the 4-argument buffers message: sc off (= today),
    SC View Lane above / On top x Stereo Mid / Side / Overlay / Stacked x incr / full x ramps / draw modes, SC Ramp change,
    missing sc buffer, hover + pin in the SC lane, resize, switching, Console lines, signal kinds.
  Usage: jsc mocks.js fixtures.js regression.js -- <deviceRoot> [requireMode]
@@ -33,7 +33,7 @@ var ENTRY = "scope_view.js";
 var RESULTS = {};
 var LOADER = {};         // distinct "modules loaded via ..." Console lines seen (not part of the golden)
 var cur = null;          // current scenario record
-var patcher = { filepath: "/Users/tester/Music/Test Project/duckScope.amxd" };   // Phase 6 fix 3: global `this.patcher` of the loaded entry file; library -> /Users/tester/Music/duckScope-shapes.json
+var patcher = { filepath: "/Users/tester/Music/Test Project/duckScope.amxd" };   // global `this.patcher` of the loaded entry file; library -> /Users/tester/Music/duckScope-shapes.json
 var LIBP = "/Users/tester/Music/duckScope-shapes.json";
 
 // begin(kind): fresh buffers + a freshly loaded entry file, buffers bound, size 420x169
@@ -44,6 +44,7 @@ function begin(kind) {
     mgraphics.size = [420, 169];
     mgraphics.cmds = [];
     cur = { frames: [], meta: {} };
+    DEBUG_ON = true;   // goldens include the informational Console lines
     load(TEST.root + ENTRY);
 }
 
@@ -78,7 +79,7 @@ function finish(name) {
         frames: cur.frames, posts: posts,
         strokes: TEST.nStrokes, blits: TEST.nBlits, colors: Object.keys(TEST.colors).length, surfaces: TEST.surfaces
     };
-    // Phase 6: outlet messages + shape buffer values (only when something was recorded: old scenarios stay identical)
+    // outlet messages + shape buffer values (only when something was recorded: old scenarios stay identical)
     if (TEST.out.length) RESULTS[name].out = TEST.out.slice();
     if (cur.shapeVals) RESULTS[name].shapeVals = cur.shapeVals;
 }
@@ -212,7 +213,7 @@ run("unbound", function () {
     });
 });
 
-// ---------------------------------------------------------------- Phase 4a: Stereo modes (Mid scenarios above are unchanged)
+// ---------------------------------------------------------------- Stereo modes (Mid scenarios above are unchanged)
 // bind3(): the buffers message with the side buffer as third argument (as the patch sends it since 4a)
 function bind3() { buffers("s", "m", "side"); }
 
@@ -361,7 +362,7 @@ run("stereo_console_full", function () {
 });
 
 
-// ---------------------------------------------------------------- Phase 4b-2: sidechain layer (all scenarios above unchanged)
+// ---------------------------------------------------------------- sidechain layer (all scenarios above unchanged)
 // bind4(): the buffers message with the side and sc buffers (as the patch sends it since 4b-2)
 function bind4() { buffers("s", "m", "side", "sc"); }
 
@@ -503,7 +504,7 @@ run("sc_console_full", function () {
     });
 });
 
-// ---- Phase 6: duck shape overlay + editing -------------------------------------------------
+// ---- duck shape overlay + editing -------------------------------------------------
 // bindShape(): shapebuf message; sv(): record a few shape-buffer samples (device view) for the golden
 function bindShape() { shapebuf("shape"); TEST.out.length = 0; }   // menu build output is tested in duck_menu_* only
 function sv() {
@@ -548,7 +549,7 @@ run("duck_gestures", function () {
     ondblclick(0, 0); frame();                                                            // first point cannot be deleted
     onidleout(); frame();
 });
-// Phase 6 fix 2: mid-handles. Pump: segment (0,0)->(0.6,1) has its handle at x = 0.3 (126 px of 420); area height 169
+// mid-handles. Pump: segment (0,0)->(0.6,1) has its handle at x = 0.3 (126 px of 420); area height 169
 function gy(g) { return 169 * (1 - g); }
 run("duck_handles", function () {
     duckBegin(0, 0, 0); duck(1);
@@ -610,7 +611,7 @@ run("duck_missing_data", function () {
     preset(1); TEST.out.push("--- end");
 });
 
-// Phase 6 fix 3: preset menu + user library (mocked Dict / file system in TEST.fs; menu messages in TEST.out)
+// preset menu + user library (mocked Dict / file system in TEST.fs; menu messages in TEST.out)
 // menuBegin(): fresh device instance with an empty fake file system; the bind-time menu output is kept (not cleared)
 function menuBegin(fs) {
     TEST.fs = fs || {}; TEST.failWrite = false;
@@ -668,6 +669,15 @@ run("duck_menu_path_forms", function () {
     });
     patcher.filepath = keep;
     TEST.out.length = 0; outp.forEach(function (l) { TEST.out.push(l); });
+});
+
+// device off (power button): active 0 veils the frame, active 1 restores it
+run("device_inactive", function () {
+    begin("kick"); bind();
+    FX.advance(300); frame({ win: 1 });
+    active(0); frame();
+    frames(2, 60);
+    active(1); frame();
 });
 
 // output: one JSON document between markers (jsc prints everything to stdout)
