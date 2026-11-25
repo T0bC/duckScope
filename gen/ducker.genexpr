@@ -1,5 +1,8 @@
 // ducker.genexpr  --  duckScope gen~ part: drawable ducker (Phase 6)
 //
+// PHASE 9 (Linear crossover): with X-Over Slope = Linear (xoSlope 3) the audio delay is dkLat = dkLA + dkLinD (dkLinD = 3072 = pfft~ N - hop),
+//   the low band comes from pfft~ duck_split~ (in6 / in7, FFT mask, zero phase), high = delayed input - low. The reduction target is delayed by dkLinD
+//   (dkDlyRt); the scope shift and the sidechain lane use dkLat. TEMP probe outputs out4..out6 (remove after the Live test).
 // WHAT   Applies a user-drawn gain shape (buffer duckShape, 1024 points, 0..1, 1 = no ducking) to the main audio:
 //          g   = 1 - depth * (1 - shape(pos))      (duckOn = 0 -> g = 1)
 //          out = dry * g, per channel (Phase 8b 2026-11-24: the Duck Mix control was removed = always 100 % wet)
@@ -111,15 +114,18 @@ dkShape = clamp(peek(duckShape, dkI0, 0) * (1 - dkFr) + peek(duckShape, dkI1, 0)
 // target gain on the UNDELAYED timeline (unchanged: shape at phase / tpos), as reduction r (0 = no ducking)
 dkGt = (duckOn > 0.5) ? (1 - clamp(depth, 0, 1) * (1 - dkShape)) : 1;
 dkRt = 1 - dkGt;
+// Phase 9: in Linear the audio is dkLinD samples later, so the reduction target is delayed by the same amount (read BEFORE write)
+dkRtD = (dkLin > 0.5) ? dkDlyRt.read(dkLinD) : dkRt;
+dkDlyRt.write(dkRt);
 // max-hold of r over dkLA - dkHoldM samples: a deeper (or equal) target is taken at once and restarts the hold,
 // a shallower one only after the hold ran out
-if (dkRt >= dkHeld) {
-    dkHeld = dkRt;
+if (dkRtD >= dkHeld) {
+    dkHeld = dkRtD;
     dkHoldCnt = dkLA - dkHoldM;
 } else if (dkHoldCnt > 0) {
     dkHoldCnt = dkHoldCnt - 1;
 } else {
-    dkHeld = dkRt;
+    dkHeld = dkRtD;
 }
 // moving average A of dkN samples on the held reduction: sum += x - x(t - dkN)  (read BEFORE write -> read(dkN) = x(t - dkN))
 dkSumA = dkSumA + dkHeld - dkDlyA.read(dkN);
@@ -139,8 +145,15 @@ if (duckOn < 0.5 && dkSm == 0) {
     dkK = 1;
 }
 // delayed audio: read BEFORE write so read(dkLA) = x(t - dkLA); the same delayed samples feed the scope (6e)
-dkInL = dkDlyL.read(dkLA);
-dkInR = dkDlyR.read(dkLA);
+dkInL = dkDlyL.read(dkLat);   // Phase 9: dkLat = dkLA (+ dkLinD in Linear)
+dkInR = dkDlyR.read(dkLat);
+// Phase 9: Linear bands. Low = pfft~ output (in6 / in7, delayed by D) delayed dkLA more; high = delayed input - low (perfect reconstruction)
+dkLoLinL = dkDlyLoL.read(dkLA) * dkLinScale;
+dkLoLinR = dkDlyLoR.read(dkLA) * dkLinScale;
+dkDlyLoL.write(in6);
+dkDlyLoR.write(in7);
+dkHiLinL = dkInL - dkLoLinL;
+dkHiLinR = dkInR - dkLoLinR;
 dkDlyL.write(in1);
 dkDlyR.write(in2);
 // declared here, outside the if blocks: GenExpr makes a variable first assigned inside a block local to that block
@@ -153,7 +166,7 @@ if (duckOn < 0.5 && dkSm == 0) {
     kLo = 1;
     kHi = 1;
 }
-// Phase 8 slope index dkSlope: 0 = 12 dB (LR2), 1 = 24 dB (LR4), 2 = 48 dB (LR8); 3 (Linear, Phase 9) and anything >= 2.5 acts like 1
+// Phase 8 slope index dkSlope: 0 = 12 dB (LR2), 1 = 24 dB (LR4), 2 = 48 dB (LR8); 3 (Linear, Phase 9) and anything >= 2.5 maps to 1: the LR4 cascade then keeps running in the background (warm states) while Linear replaces lo / hi below
 dkSlope = (xoSlope < 0.5) ? 0 : ((xoSlope < 1.5) ? 1 : ((xoSlope < 2.5) ? 2 : 1));
 // Phase 8 coefficients (RBJ cookbook), only when fc, the sample rate or the slope changed.
 // Set A = stages 1 + 3 (Q 0.5 / 0.7071 / 0.5412 for 12 / 24 / 48 dB), set B = stages 2 + 4 (Q 0.7071 / 0.7071 / 1.3066; unused at 12 dB)
@@ -229,6 +242,11 @@ hiR = dkY4;
 dkPol = (dkSlope == 0) ? -1 : 1;
 hiL = hiL * dkPol;
 hiR = hiR * dkPol;
+// Phase 9: Linear replaces the LR bands by the FFT split (dkLin from analysis.genexpr); Lo = Hi and Duck Off paths below stay untouched
+loL = (dkLin > 0.5) ? dkLoLinL : loL;
+loR = (dkLin > 0.5) ? dkLoLinR : loR;
+hiL = (dkLin > 0.5) ? dkHiLinL : hiL;
+hiR = (dkLin > 0.5) ? dkHiLinR : hiR;
 // Phase 8 unsplit Duck Ch (unchanged Phase 6d formulas, factor kLo). Declared outside the if blocks (block scope rule).
 uL = dkInL;
 uR = dkInR;
@@ -276,7 +294,7 @@ if (duckOn < 0.5 && dkK == 1) {
     dkR = dkInR;
 }
 // sidechain mono sum on the same delayed timeline (sidechain lane of the scope); written every sample, even with scOn = 0
-dkScDel = dkDlySc.read(dkLA);
+dkScDel = dkDlySc.read(dkLat);
 dkDlySc.write((in4 + in5) * 0.5);
 
 // --- 6e. what the scope analysis sees (Param scopePost) ---------------------
