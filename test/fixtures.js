@@ -1,15 +1,15 @@
 /*
  fixtures.js  --  synthetic scope buffers for the regression tests
 
- WHAT   Builds the buffer contents gen~ would write (see docs/PLAN.md 3.3): 2048 columns x 13
+ WHAT   Builds the buffer contents gen~ would write: 2048 columns x 13
         channels (0-based: 0 min, 1 max, 4/5/6 low/mid/high band RMS, 8 first, 9 last,
         10 order flag, 11 break flag, 12 total variation = sum of |sample steps|; 2026-11-17 screen-blend emulation) plus the meta buffer (current column, window beats,
         playing, frozen, tempo). Signals are deterministic (own PRNG, no Math.random).
  WHY    The renderer is tested against fixed inputs so any change in its drawing output shows up.
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
         and transport jumps with break flags.
- Phase 4a: a second buffer TEST.store.side (Side signal, same layout) is written alongside Mid.
- Phase 4b-2: a third buffer TEST.store.sc (sidechain audio, same layout): kick-like decaying sine bursts on every
+ a second buffer TEST.store.side (Side signal, same layout) is written alongside Mid.
+ a third buffer TEST.store.sc (sidechain audio, same layout): kick-like decaying sine bursts on every
  beat quarter (every 512 columns), silent in between; deterministic, no rnd() -> existing fixture data unchanged.
  PHASES 4b-2 (sc buffer), 4a (side buffer), 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
 
@@ -19,8 +19,8 @@
 var FX = (function () {
     var COLS = 2048;
     var S = null, M = null;          // scope buffer arrays, meta array
-    var SD = null;                   // side buffer arrays (Phase 4a): same 13-channel layout as S
-    var SC = null;                   // sidechain buffer arrays (Phase 4b-2): same 13-channel layout as S
+    var SD = null;                   // side buffer arrays: same 13-channel layout as S
+    var SC = null;                   // sidechain buffer arrays: same 13-channel layout as S
     var colNow = 0, sweepNo = 0, kind = "kick", seed = 12345;
 
     // rnd(): deterministic uniform 0..1 (LCG)
@@ -47,7 +47,7 @@ var FX = (function () {
         return v;
     }
 
-    // sideSig(c, sub, sweep): Side sample (Phase 4a). Deterministic, uses NO rnd() (so the Mid fixtures and their golden
+    // sideSig(c, sub, sweep): Side sample. Deterministic, uses NO rnd() (so the Mid fixtures and their golden
     // frames are untouched) and differs visibly from Mid: other frequency, ~0.4 x level, a burst around 600..700
     // and a different silent tail (silent from 1700); the "silence" kind stays silent.
     function sideSig(c, sub, sweep) {
@@ -59,7 +59,7 @@ var FX = (function () {
         return v;
     }
 
-    // scSig(c, sub, sweep): sidechain sample (Phase 4b-2): a kick every 512 columns = a decaying sine burst (50 / 18
+    // scSig(c, sub, sweep): sidechain sample: a kick every 512 columns = a decaying sine burst (50 / 18
     // columns per cycle), level changes a little per sweep, silent from 330 columns after each kick. NO rnd().
     function scSig(c, sub, sweep) {
         if (kind === "silence") return 0;
@@ -140,7 +140,7 @@ var FX = (function () {
         var span = mx - mn;
         var dense = (kind === "noise" || (kind === "kick" && c > 1200 && c < 1300)) ? 12 : 1;
         S.d[12][c] = on ? Math.max(span, tv) * dense : 0;
-        // Phase 6: ch 8 (0-based 7) = applied duck gain:
+        // ch 8 (0-based 7) = applied duck gain:
         // a pump-like dip after every trigger (0 at the trigger, back to 1 after 300 columns). Not read by old scenarios.
         S.d[7][c] = Math.min(1, Math.pow((c % 512) / 300, 0.5));
         writeSide(c, sweep);
