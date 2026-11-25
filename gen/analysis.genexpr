@@ -1,24 +1,24 @@
 // analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)
 //
-// Phase 6 (ducker): gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7.
-// Phase 6d (clean duck onset): 256 samples lookahead = latency (patcher.json), audio + scope + sidechain lane on the delayed timeline,
+// Ducker: gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7.
+// Clean duck onset: 256 samples lookahead = latency (patcher.json), audio + scope + sidechain lane on the delayed timeline,
 // scope column from phaseScope = phase shifted back by scopeShift. See gen/ducker.genexpr.
 //
-// 2026-11-17 screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
+// Screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
 // column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
 // screen-like additive blending (js/color/pixel_color.js, Band Mix only).
 //
-// Phase 4a (Stereo modes): a second, Side instance of the band split + column writer. tools/amxd.py pastes the SAME
+// Stereo modes: a second, Side instance of the band split + column writer. tools/amxd.py pastes the SAME
 // part files again with `// @include <file> as side` (per-instance names carry a two-at-sign token in the parts:
 // "" for main, "S" for side; see the amxd.py header). The declarations of the per-instance History states are
 // cloned from the block marked `@instance begin / end` below by one `@instance-decls side` line, so there is
 // no hand-copied filter code. The Side instance runs only while Param sideOn = 1 (section 6 at the end).
 //
-// Phase 4b-2 (sidechain): a third instance `sc` (suffix "C", scope0 -> sc0) analyses the sidechain audio (plugin~ outlets 2 / 3
+// Sidechain: a third instance `sc` (suffix "C", scope0 -> sc0) analyses the sidechain audio (plugin~ outlets 2 / 3
 // = gen~ in4 / in5) into buffer sc0, only while Param scOn = 1 (SC Source = Audio). Same parts, same layout as side0,
 // shared column clock; see section 7 at the end. Main + Side code is unchanged.
 //
-// Phase 3d: split into parts. tools/amxd.py pack pastes the lines "// @include <file>" textually
+// Split into parts. tools/amxd.py pack pastes the lines "// @include <file>" textually
 // (recursively, in order) before the code goes into the gen~ codebox:
 //   gen/bands.genexpr       section 0: 3-band split (6 / 12 / 24 dB/oct, Param bandSlope) + band power envelopes
 //   gen/columns.genexpr     section 4: column accumulator + flush (min / max / bands / first / last / order / break flag)
@@ -34,69 +34,69 @@
 //   every beat always lands in the same column -> it appears at the same x.
 //
 // INPUTS  (gen~ inlets; inlet 1 also accepts messages)
-//   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2 (Phase 4a)
+//   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2
 //   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
-//   in4, in5  Phase 4b-2: sidechain audio left / right (plugin~ outlets 2 / 3); SC mono = (in4 + in5) / 2
-//   in6, in7  Phase 9: low band left / right from pfft~ duck_split~ (FFT mask, already delayed by D = 3072 samples); only used while X-Over Slope = Linear
+//   in4, in5  sidechain audio left / right (plugin~ outlets 2 / 3); SC mono = (in4 + in5) / 2
+//   in6, in7  low band left / right from pfft~ duck_split~ (FFT mask, already delayed by D = 3072 samples); only used while X-Over Slope = Linear
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
 //                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
 //   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)
 //   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
 //                so the last picture stays on screen (0 = sweep keeps free-running)
-//   colSmoothMs  time constant (ms) of the band power envelope, default 10 (Phase 3c)
+//   colSmoothMs  time constant (ms) of the band power envelope, default 10
 //   bandSlope    crossover slope of the colour band split in dB/oct: 6, 12 (default) or 24
-//                (24 = LR4, the Phase 3c behaviour; 12 = LR2 as in the Signalizer source). To test
+//                (24 = LR4, default; 12 = LR2 as in the Signalizer source). To test
 //                another slope: send "bandSlope 6" to gen~ inlet 1, or change the default below + pack.
-//   sideOn       Phase 4a: 0 = Stereo mode Mid (Side analysis idle, no CPU), 1 = Side / M+S Overlay / M/S Stacked
+//   sideOn       0 = Stereo mode Mid (Side analysis idle, no CPU), 1 = Side / M+S Overlay / M/S Stacked
 //                (sent from the Stereo menu); the Side analysis then writes buffer side0
-//   scOn         Phase 4b-2: 1 while SC Source = Audio: the sidechain analysis runs and writes buffer sc0 (else idle)
+//   scOn         1 while SC Source = Audio: the sidechain analysis runs and writes buffer sc0 (else idle)
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
 //                arrives only ~every 50 ms -> used to re-sync the beat counter
 // BUFFERS (bound to buffer~ names by messages, see the patch)
 //   scope0   2048 frames x 13 ch. 0-based channels: 0 = min, 1 = max (mono sum),
-//            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (Phase 3c, for the
+//            4 = low band RMS, 5 = mid band RMS, 6 = high band RMS (for the
 //            scope's frequency colors; smoothed RMS = sqrt of the 10 ms power envelope of the
 //            300 Hz / 3 kHz crossover split (slope = bandSlope) of the mono signal, sampled at the END of
-//            the column; before 3c these channels held band peaks),
+//            the column),
 //            8 = first mono sample of the column, 9 = last mono sample, 10 = order flag
-//            (1 = the column's min occurred before its max) -- Phase 3b: lets the scope
+//            (1 = the column's min occurred before its max) -- lets the scope
 //            draw ONE continuous line first -> (min,max in time order) -> last,
 //            11 = break flag (1 = transport jump before this column),
 //            12 = total variation of the column = sum of |mono[n] - mono[n-1]| over its samples
 //            (incl. the step from the previous column's last sample into its first one). TV / (max - min)
 //            = how often the waveform sweeps over the column's range (overlap N for the screen-blend emulation)
-//   side0    Phase 4a: same layout as scope0 (2048 frames x 13 ch), analysis of Side = (L - R) / 2; written only
+//   side0    same layout as scope0 (2048 frames x 13 ch), analysis of Side = (L - R) / 2; written only
 //            while sideOn = 1, at the same column (shared column clock lastCol, shared meta). ch 2, 3, 7 stay 0.
-//   sc0      Phase 4b-2: same layout as scope0, analysis of the sidechain mono sum; written only while scOn = 1
+//   sc0      same layout as scope0, analysis of the sidechain mono sum; written only while scOn = 1
 //   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout)
-//   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   Phase 6 ducker, see gen/ducker.genexpr
-//   duckShape  Phase 6: buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
-//   scope0 ch 7 (Phase 6) = minimum applied gain in the column, 1 when Duck is Off (main instance only,
-//            written by columns.genexpr); ch 2 (trigger flag) unused since 6d
+//   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   ducker, see gen/ducker.genexpr
+//   duckShape  buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
+//   scope0 ch 7 = minimum applied gain in the column, 1 when Duck is Off (main instance only,
+//            written by columns.genexpr); ch 2 (trigger flag) unused
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
-//   out2 / out3 = Phase 6: ducked left / right audio (-> plugout~; = the input samples while Duck is Off)
+//   out2 / out3 = ducked left / right audio (-> plugout~; = the input samples while Duck is Off)
 
 Param windowIdx(1);
 Param offsetBeats(0);
 Param colSmoothMs(10);
 Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)
 Param freezeOnStop(0);
-Param sideOn(0);           // Phase 4a: 1 = analyse + write the Side channel (Stereo != Mid)
-Param scOn(0);             // Phase 4b-2: 1 = analyse + write the sidechain audio (SC Source = Audio)
-// Phase 6 ducker (gen/ducker.genexpr)
+Param sideOn(0);           // 1 = analyse + write the Side channel (Stereo != Mid)
+Param scOn(0);             // 1 = analyse + write the sidechain audio (SC Source = Audio)
+// ducker (gen/ducker.genexpr)
 Param duckOn(0);           // 1 = apply the drawn duck shape (Duck button)
 Param srcMode(0);          // 0 Beat (shape follows the scope phase) / 1 Audio trigger / 2 MIDI trigger (SC Source tab)
 Param depth(1);            // 0..1 duck depth (Depth dial)
-Param depthLo(1);          // Phase 8: 0..1 duck amount below X-Over (Lo dial / 100)
-Param xoSlope(1);   // Phase 8: crossover slope 0 = 12 dB (LR2), 1 = 24 dB (LR4), 2 = 48 dB (LR8) (X-Over Slope menu)
-Param depthHi(1);          // Phase 8: 0..1 duck amount above X-Over (Hi dial / 100)
-Param xover(160);          // Phase 8: crossover Hz, 40..500 (X-Over dial)
+Param depthLo(1);          // 0..1 duck amount below X-Over (Lo dial / 100)
+Param xoSlope(1);   // crossover slope 0 = 12 dB (LR2), 1 = 24 dB (LR4), 2 = 48 dB (LR8) (X-Over Slope menu)
+Param depthHi(1);          // 0..1 duck amount above X-Over (Hi dial / 100)
+Param xover(160);          // crossover Hz, 40..500 (X-Over dial)
 Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
 Param duckCh(0);           // which stereo part is ducked: 0 Mid+Side (all) / 1 Mid / 2 Side (Duck Ch menu)
 Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
@@ -106,93 +106,93 @@ Param tempo(120);
 Param beatPos(0);
 
 Buffer scope0;
-Buffer side0;          // Phase 4a: Side = (L - R) / 2, same layout as scope0
-Buffer sc0;            // Phase 4b-2: sidechain mono sum (in4 + in5) / 2, same layout as scope0
-Buffer duckShape;      // Phase 6: duck shape, 1024 x 1 ch, 0..1 (1 = no ducking), written by scope_view.js
+Buffer side0;          // Side = (L - R) / 2, same layout as scope0
+Buffer sc0;            // sidechain mono sum (in4 + in5) / 2, same layout as scope0
+Buffer duckShape;      // duck shape, 1024 x 1 ch, 0..1 (1 = no ducking), written by scope_view.js
 Buffer metaBuf;
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
 History pos(0);        // position in beats, including offset
-History dkEnv(0);      // Phase 6 audio detector: fast envelope (instant attack, 100 ms release) of the sidechain mono sum
-History dkSlow(0);     // Phase 6 fix 2: slow envelope (10 ms attack, 100 ms release) for the onset test
+History dkEnv(0);      // Audio detector: fast envelope (instant attack, 100 ms release) of the sidechain mono sum
+History dkSlow(0);     // slow envelope (10 ms attack, 100 ms release) for the onset test
 History dkArmed(1);    // 1 = detector may trigger
 History dkSince(1000000000);  // samples since the last trigger
 History dkTpos(1);     // triggered shape position 0..1 (1 = finished / no trigger yet)
 History dkMinG(1);     // min applied gain (dkK) in the current column (scope0 ch 7)
-// Phase 6d: all start at 0 = no reduction -> no duck at load
+// all start at 0 = no reduction -> no duck at load
 History dkHeld(0);     // max-held duck reduction r = 1 - gain (undelayed timeline)
 History dkHoldCnt(0);  // samples left in the hold
 History dkSumA(0);     // running sum of moving average A (dkN samples)
 History dkSumB(0);     // running sum of moving average B
 History dkZA(0);       // consecutive exact-zero inputs of A (drift guard)
 History dkZB(0);       // same for B
-History dkFcLast(-1);   // Phase 8: crossover fc the coefficients below were computed for (-1 = none yet)
-History dkSrLast(-1);   // Phase 8: sample rate the coefficients below were computed for (-1 = none yet)
-History dkSlLast(-1);   // Phase 8: slope index the coefficients were computed for (-1 = none yet)
-History dkCA_lb0(0);   // Phase 8: crossover biquad coefficient set A (lb0; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_lb1(0);   // Phase 8: crossover biquad coefficient set A (lb1; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_lb2(0);   // Phase 8: crossover biquad coefficient set A (lb2; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_hb0(0);   // Phase 8: crossover biquad coefficient set A (hb0; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_hb1(0);   // Phase 8: crossover biquad coefficient set A (hb1; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_hb2(0);   // Phase 8: crossover biquad coefficient set A (hb2; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_a1(0);   // Phase 8: crossover biquad coefficient set A (a1; l = lowpass, h = highpass, a = shared denominator)
-History dkCA_a2(0);   // Phase 8: crossover biquad coefficient set A (a2; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_lb0(0);   // Phase 8: crossover biquad coefficient set B (lb0; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_lb1(0);   // Phase 8: crossover biquad coefficient set B (lb1; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_lb2(0);   // Phase 8: crossover biquad coefficient set B (lb2; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_hb0(0);   // Phase 8: crossover biquad coefficient set B (hb0; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_hb1(0);   // Phase 8: crossover biquad coefficient set B (hb1; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_hb2(0);   // Phase 8: crossover biquad coefficient set B (hb2; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_a1(0);   // Phase 8: crossover biquad coefficient set B (a1; l = lowpass, h = highpass, a = shared denominator)
-History dkCB_a2(0);   // Phase 8: crossover biquad coefficient set B (a2; l = lowpass, h = highpass, a = shared denominator)
-History dkXf(0);          // Phase 8: split crossfade 0 (unsplit) .. 1 (split), 20 ms linear
-History dkLp1Lz1(0);   // Phase 8: biquad Lp1L state 1 (TDF2)
-History dkLp1Lz2(0);   // Phase 8: biquad Lp1L state 2 (TDF2)
-History dkLp2Lz1(0);   // Phase 8: biquad Lp2L state 1 (TDF2)
-History dkLp2Lz2(0);   // Phase 8: biquad Lp2L state 2 (TDF2)
-History dkLp1Rz1(0);   // Phase 8: biquad Lp1R state 1 (TDF2)
-History dkLp1Rz2(0);   // Phase 8: biquad Lp1R state 2 (TDF2)
-History dkLp2Rz1(0);   // Phase 8: biquad Lp2R state 1 (TDF2)
-History dkLp2Rz2(0);   // Phase 8: biquad Lp2R state 2 (TDF2)
-History dkHp1Lz1(0);   // Phase 8: biquad Hp1L state 1 (TDF2)
-History dkHp1Lz2(0);   // Phase 8: biquad Hp1L state 2 (TDF2)
-History dkHp2Lz1(0);   // Phase 8: biquad Hp2L state 1 (TDF2)
-History dkHp2Lz2(0);   // Phase 8: biquad Hp2L state 2 (TDF2)
-History dkHp1Rz1(0);   // Phase 8: biquad Hp1R state 1 (TDF2)
-History dkHp1Rz2(0);   // Phase 8: biquad Hp1R state 2 (TDF2)
-History dkHp2Rz1(0);   // Phase 8: biquad Hp2R state 1 (TDF2)
-History dkHp2Rz2(0);   // Phase 8: biquad Hp2R state 2 (TDF2)
-History dkLp3Lz1(0);   // Phase 8: biquad Lp3L state 1 (TDF2, stages 3-4 = 48 dB)
-History dkLp3Lz2(0);   // Phase 8: biquad Lp3L state 2 (TDF2, stages 3-4 = 48 dB)
-History dkLp3Rz1(0);   // Phase 8: biquad Lp3R state 1 (TDF2, stages 3-4 = 48 dB)
-History dkLp3Rz2(0);   // Phase 8: biquad Lp3R state 2 (TDF2, stages 3-4 = 48 dB)
-History dkLp4Lz1(0);   // Phase 8: biquad Lp4L state 1 (TDF2, stages 3-4 = 48 dB)
-History dkLp4Lz2(0);   // Phase 8: biquad Lp4L state 2 (TDF2, stages 3-4 = 48 dB)
-History dkLp4Rz1(0);   // Phase 8: biquad Lp4R state 1 (TDF2, stages 3-4 = 48 dB)
-History dkLp4Rz2(0);   // Phase 8: biquad Lp4R state 2 (TDF2, stages 3-4 = 48 dB)
-History dkHp3Lz1(0);   // Phase 8: biquad Hp3L state 1 (TDF2, stages 3-4 = 48 dB)
-History dkHp3Lz2(0);   // Phase 8: biquad Hp3L state 2 (TDF2, stages 3-4 = 48 dB)
-History dkHp3Rz1(0);   // Phase 8: biquad Hp3R state 1 (TDF2, stages 3-4 = 48 dB)
-History dkHp3Rz2(0);   // Phase 8: biquad Hp3R state 2 (TDF2, stages 3-4 = 48 dB)
-History dkHp4Lz1(0);   // Phase 8: biquad Hp4L state 1 (TDF2, stages 3-4 = 48 dB)
-History dkHp4Lz2(0);   // Phase 8: biquad Hp4L state 2 (TDF2, stages 3-4 = 48 dB)
-History dkHp4Rz1(0);   // Phase 8: biquad Hp4R state 1 (TDF2, stages 3-4 = 48 dB)
-History dkHp4Rz2(0);   // Phase 8: biquad Hp4R state 2 (TDF2, stages 3-4 = 48 dB)
+History dkFcLast(-1);   // crossover fc the coefficients below were computed for (-1 = none yet)
+History dkSrLast(-1);   // sample rate the coefficients below were computed for (-1 = none yet)
+History dkSlLast(-1);   // slope index the coefficients were computed for (-1 = none yet)
+History dkCA_lb0(0);   // crossover biquad coefficient set A (lb0; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_lb1(0);   // crossover biquad coefficient set A (lb1; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_lb2(0);   // crossover biquad coefficient set A (lb2; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_hb0(0);   // crossover biquad coefficient set A (hb0; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_hb1(0);   // crossover biquad coefficient set A (hb1; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_hb2(0);   // crossover biquad coefficient set A (hb2; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_a1(0);   // crossover biquad coefficient set A (a1; l = lowpass, h = highpass, a = shared denominator)
+History dkCA_a2(0);   // crossover biquad coefficient set A (a2; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_lb0(0);   // crossover biquad coefficient set B (lb0; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_lb1(0);   // crossover biquad coefficient set B (lb1; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_lb2(0);   // crossover biquad coefficient set B (lb2; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_hb0(0);   // crossover biquad coefficient set B (hb0; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_hb1(0);   // crossover biquad coefficient set B (hb1; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_hb2(0);   // crossover biquad coefficient set B (hb2; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_a1(0);   // crossover biquad coefficient set B (a1; l = lowpass, h = highpass, a = shared denominator)
+History dkCB_a2(0);   // crossover biquad coefficient set B (a2; l = lowpass, h = highpass, a = shared denominator)
+History dkXf(0);          // split crossfade 0 (unsplit) .. 1 (split), 20 ms linear
+History dkLp1Lz1(0);   // biquad Lp1L state 1 (TDF2)
+History dkLp1Lz2(0);   // biquad Lp1L state 2 (TDF2)
+History dkLp2Lz1(0);   // biquad Lp2L state 1 (TDF2)
+History dkLp2Lz2(0);   // biquad Lp2L state 2 (TDF2)
+History dkLp1Rz1(0);   // biquad Lp1R state 1 (TDF2)
+History dkLp1Rz2(0);   // biquad Lp1R state 2 (TDF2)
+History dkLp2Rz1(0);   // biquad Lp2R state 1 (TDF2)
+History dkLp2Rz2(0);   // biquad Lp2R state 2 (TDF2)
+History dkHp1Lz1(0);   // biquad Hp1L state 1 (TDF2)
+History dkHp1Lz2(0);   // biquad Hp1L state 2 (TDF2)
+History dkHp2Lz1(0);   // biquad Hp2L state 1 (TDF2)
+History dkHp2Lz2(0);   // biquad Hp2L state 2 (TDF2)
+History dkHp1Rz1(0);   // biquad Hp1R state 1 (TDF2)
+History dkHp1Rz2(0);   // biquad Hp1R state 2 (TDF2)
+History dkHp2Rz1(0);   // biquad Hp2R state 1 (TDF2)
+History dkHp2Rz2(0);   // biquad Hp2R state 2 (TDF2)
+History dkLp3Lz1(0);   // biquad Lp3L state 1 (TDF2, stages 3-4 = 48 dB)
+History dkLp3Lz2(0);   // biquad Lp3L state 2 (TDF2, stages 3-4 = 48 dB)
+History dkLp3Rz1(0);   // biquad Lp3R state 1 (TDF2, stages 3-4 = 48 dB)
+History dkLp3Rz2(0);   // biquad Lp3R state 2 (TDF2, stages 3-4 = 48 dB)
+History dkLp4Lz1(0);   // biquad Lp4L state 1 (TDF2, stages 3-4 = 48 dB)
+History dkLp4Lz2(0);   // biquad Lp4L state 2 (TDF2, stages 3-4 = 48 dB)
+History dkLp4Rz1(0);   // biquad Lp4R state 1 (TDF2, stages 3-4 = 48 dB)
+History dkLp4Rz2(0);   // biquad Lp4R state 2 (TDF2, stages 3-4 = 48 dB)
+History dkHp3Lz1(0);   // biquad Hp3L state 1 (TDF2, stages 3-4 = 48 dB)
+History dkHp3Lz2(0);   // biquad Hp3L state 2 (TDF2, stages 3-4 = 48 dB)
+History dkHp3Rz1(0);   // biquad Hp3R state 1 (TDF2, stages 3-4 = 48 dB)
+History dkHp3Rz2(0);   // biquad Hp3R state 2 (TDF2, stages 3-4 = 48 dB)
+History dkHp4Lz1(0);   // biquad Hp4L state 1 (TDF2, stages 3-4 = 48 dB)
+History dkHp4Lz2(0);   // biquad Hp4L state 2 (TDF2, stages 3-4 = 48 dB)
+History dkHp4Rz1(0);   // biquad Hp4R state 1 (TDF2, stages 3-4 = 48 dB)
+History dkHp4Rz2(0);   // biquad Hp4R state 2 (TDF2, stages 3-4 = 48 dB)
 Delay dkDlyL(4096);     // main audio left delayed by dkLA (read before write)
 Delay dkDlyR(4096);     // right
 Delay dkDlySc(4096);    // sidechain mono sum, delayed by dkLA (sidechain lane)
-Delay dkDlyRt(4096);    // Phase 9: reduction target delayed by dkLinD in Linear (aligns the undelayed trigger with the D-longer audio delay)
-Delay dkDlyLoL(512);    // Phase 9: pfft~ low band left delayed by dkLA more (total = dkLat)
-Delay dkDlyLoR(512);    // Phase 9: right
+Delay dkDlyRt(4096);    // reduction target delayed by dkLinD in Linear (aligns the undelayed trigger with the D-longer audio delay)
+Delay dkDlyLoL(512);    // pfft~ low band left delayed by dkLA more (total = dkLat)
+Delay dkDlyLoR(512);    // right
 Delay dkDlyA(256);     // input of moving average A, read at dkN
 Delay dkDlyB(256);     // input of moving average B, read at dkN
 // @instance begin
 History lastCol@@(-1);   // column we were accumulating into
-History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush; 3c fix 2)
+History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush)
 History accMin@@(0);     // lowest mono sample in the current column
 History accMax@@(0);     // highest mono sample in the current column
-History accFirst@@(0);   // first mono sample of the current column   (Phase 3b)
+History accFirst@@(0);   // first mono sample of the current column
 History accLast@@(0);    // most recent mono sample of the current column
 History accTv@@(0);      // total variation of the current column: sum of |mono[n] - mono[n-1]| (ch 12)
 History prevMono@@(0);   // mono sample of the previous sample frame (for accTv)
@@ -200,7 +200,7 @@ History cnt@@(0);        // sample counter inside the current column
 History tMin@@(0);       // counter value at which accMin was last lowered
 History tMax@@(0);       // counter value at which accMax was last raised
 // @instance end
-// Phase 3c band split state. Each biquad (transposed direct form II) has 2 state values.
+// Band split state. Each biquad (transposed direct form II) has 2 state values.
 // Names: <filter>_<stage>_z<1|2>; filters: lo = LP300, hi3 = HP300, md = LP3000, hg = HP3000.
 // @instance begin
 History lo_a_z1@@(0);  History lo_a_z2@@(0);  History lo_b_z1@@(0);  History lo_b_z2@@(0);
@@ -230,21 +230,21 @@ History rmsL@@(0);       // sqrt(power) of the previous sample = value written a
 History rmsM@@(0);
 History rmsH@@(0);
 // @instance end
-// Phase 4a: the Side instance's per-instance states (same lines as above, names + "S"), generated by amxd.py
+// the Side instance's per-instance states (same lines as above, names + "S"), generated by amxd.py
 // @instance-decls side
-// Phase 4b-2: the sidechain instance's per-instance states (same lines again, names + "C")
+// the sidechain instance's per-instance states (same lines again, names + "C")
 // @instance-decls sc
 
-// Phase 6d constants (plain variables: no const in GenExpr). The device latency in samples; MUST equal "latency" in src/patch/patcher.json.
+// Constants (plain variables: no const in GenExpr). The device latency in samples; MUST equal "latency" in src/patch/patcher.json.
 dkLA = 256;
 dkHoldM = 32;                 // safety margin (samples) for the detector delay; ramp = dkLA - dkHoldM samples
 dkN = (dkLA - dkHoldM) / 2;   // length of each of the two moving averages (112)
-// Phase 9 Linear: X-Over Slope item 3 ("Linear") = pfft~ FFT-mask split. The audio then runs dkLinD samples later.
+// Linear: X-Over Slope item 3 ("Linear") = pfft~ FFT-mask split. The audio then runs dkLinD samples later.
 dkLinD = 3072;                // pfft~ I/O delay = N - hop = 4096 - 1024. MUST match the pfft~ duck_split~ 4096 4 box and xover_linear.js (3328 - 256)
 dkLin = (xoSlope > 2.5) ? 1 : 0;
 dkLat = dkLA + dkLin * dkLinD;   // total audio delay (= reported device latency, set at runtime by xover_linear.js); dkLA alone keeps the hold / moving-average geometry
-dkLinScale = 1;               // pfft~ overlap-add gain correction for the low band, VERIFY with the TEMP probe; set to 1 / measured lo-in ratio if not unity
-scopeShift = dkLat;           // scope column shift in samples (runtime: dkLA, or dkLA + dkLinD in Linear); set 0 if the Live test shows Live already shifts the transport for the device latency
+dkLinScale = 1;               // pfft~ overlap-add gain correction for the low band, VERIFY with the probe outputs; set to 1 / measured lo-in ratio if not unity
+scopeShift = dkLat;           // scope column shift in samples (runtime: dkLA, or dkLA + dkLinD in Linear); set 0 if Live already shifts the transport for the device latency
 
 ramp = in3;
 
@@ -273,7 +273,7 @@ if (playing > 0.5) {
 // --- 3. beat position -> column ------------------------------------------
 win = pow(2, round(windowIdx) - 1);   // 0.5 .. 16 beats
 phase = wrap(pos / win, 0, 1);        // 0..1 across the window
-// Phase 6d: the scope sees the DELAYED audio (dkLA samples old), so its column comes from phaseScope = phase shifted back
+// the scope sees the DELAYED audio (dkLA samples old), so its column comes from phaseScope = phase shifted back
 // by scopeShift samples. `phase` itself stays undelayed for the ducker (shape position). col feeds the column accumulator,
 // the break flag (lastCol compare in columns.genexpr), the meta playhead column and out1; frozen / pos are unaffected.
 phaseScope = wrap(phase - scopeShift * tempo / (60 * samplerate * win), 0, 1);
@@ -295,7 +295,7 @@ if (change(tempo) != 0) {
     poke(metaBuf, tempo, 4, 0);
 }
 
-// Phase 6: ducker (reads phase / win / tempo, produces dkL / dkR / scL / scR / dkK / dkTrig), then the scope
+// ducker (reads phase / win / tempo, produces dkL / dkR / scL / scR / dkK / dkTrig), then the scope
 // analysis input `mono` (post- or pre-duck, Param scopePost) and the band split (moved here from before the beat clock).
 // @include gen/ducker.genexpr
 
@@ -310,7 +310,7 @@ rmsL = sqrt(pL);
 rmsM = sqrt(pM);
 rmsH = sqrt(pH);
 
-// --- 6. Side channel (Phase 4a) ---------------------------------------------
+// --- 6. Side channel ---------------------------------------------
 // Side = (L - R) / 2 gets its own band split, power envelopes and column accumulator = the very same
 // part files as the main path, pasted a second time `as side` (per-instance names get the suffix "S",
 // the buffer scope0 becomes side0, the meta writes stay with the main instance). Runs ONLY while
@@ -322,7 +322,7 @@ if (sideOn < 0.5) {
     lastColS = -1;
 }
 if (sideOn > 0.5) {
-    monoS = (scL - scR) * 0.5;   // Phase 6: follows Param scopePost like the main path
+    monoS = (scL - scR) * 0.5;   // follows Param scopePost like the main path
     // @include gen/bands.genexpr as side
     // @include gen/columns.genexpr as side
     rmsLS = sqrt(pLS);
@@ -330,7 +330,7 @@ if (sideOn > 0.5) {
     rmsHS = sqrt(pHS);
 }
 
-// --- 7. Sidechain audio (Phase 4b-2) ---------------------------------------
+// --- 7. Sidechain audio ---------------------------------------
 // The sidechain pair (in4 / in5) gets the same analysis as Mid / Side, pasted a third time `as sc` (names + "C",
 // scope0 -> sc0, meta writes stay with main). Runs ONLY while scOn = 1 (SC Source = Audio); while off, lastColC is
 // parked at -1 exactly like lastColS in section 6 (first column after switching on is not flushed / not a jump).
@@ -338,7 +338,7 @@ if (scOn < 0.5) {
     lastColC = -1;
 }
 if (scOn > 0.5) {
-    monoC = dkScDel;   // Phase 6d: delayed sidechain mono sum (same timeline as the scope), made in gen/ducker.genexpr
+    monoC = dkScDel;   // delayed sidechain mono sum (same timeline as the scope), made in gen/ducker.genexpr
     // @include gen/bands.genexpr as sc
     // @include gen/columns.genexpr as sc
     rmsLC = sqrt(pLC);
@@ -347,8 +347,8 @@ if (scOn > 0.5) {
 }
 
 out1 = col;
-out2 = dkL;    // Phase 6: ducked left  -> plugout~ inlet 0
-out3 = dkR;    // Phase 6: ducked right -> plugout~ inlet 1
-out4 = dkLoLinL;   // TEMP Phase 9 probe: Linear low band (left) -> peakamp~
-out5 = dkHiLinL;   // TEMP Phase 9 probe: Linear high band (left)
-out6 = dkInL;      // TEMP Phase 9 probe: delayed input (left)
+out2 = dkL;    // ducked left  -> plugout~ inlet 0
+out3 = dkR;    // ducked right -> plugout~ inlet 1
+out4 = dkLoLinL;   // Probe output: Linear low band (left) -> peakamp~
+out5 = dkHiLinL;   // Probe output: Linear high band (left)
+out6 = dkInL;      // Probe output: delayed input (left)
