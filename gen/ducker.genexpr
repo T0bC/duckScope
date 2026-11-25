@@ -1,8 +1,8 @@
 // ducker.genexpr  --  duckScope gen~ part: drawable ducker
 //
-// LINEAR crossover: with X-Over Slope = Linear (xoSlope 3) the audio delay is dkLat = dkLA + dkLinD (dkLinD = 3072 = pfft~ N - hop),
+// LINEAR crossover: with X-Over Slope = Linear (xoSlope 3) the audio delay is dkLat = dkLA + dkLinD (dkLinD = 4032 = measured pfft~ delay, N - vector size),
 //   the low band comes from pfft~ duck_split~ (in6 / in7, FFT mask, zero phase), high = delayed input - low. The reduction target is delayed by dkLinD
-//   (dkDlyRt); the scope shift and the sidechain lane use dkLat. Probe outputs out4..out6 (latency measurement).
+//   (dkDlyRt); the scope shift and the sidechain lane use dkLat.
 // WHAT   Applies a user-drawn gain shape (buffer duckShape, 1024 points, 0..1, 1 = no ducking) to the main audio:
 //          g   = 1 - depth * (1 - shape(pos))      (duckOn = 0 -> g = 1)
 //          out = dry * g, per channel (always 100 % wet)
