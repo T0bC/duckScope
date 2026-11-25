@@ -6,15 +6,15 @@
             (slightly larger for the hot = hovered / dragged point)
           - the applied gain (scope buffer channel 8, 1-based) as a line in the same yellow at 40 % alpha, one
             value per pixel = minimum of the columns in that pixel; skipped when the whole channel is 0 (old device)
-          - Phase 6 fix 2: a round mid-handle (r 3, yellow outline, filled when hotH = its segment index) at the
+          - a round mid-handle (r 3, yellow outline, filled when hotH = its segment index) at the
             curve midpoint of every non-flat segment (bend by dragging it)
         readout(g, o, hover): small "gain NN %" label of the shape at the mouse x ("drag = bend" when o.bend).
         o = { w, top, h, pts, applied, cols, hot, hotH, bend }  (applied = array of cols values or null)
- WHY    Phase 6: the shape is edited on top of the scope. Drawn every frame AFTER the waveform (never cached in
+ WHY    the shape is edited on top of the scope. Drawn every frame AFTER the waveform (never cached in
         tiles); one path per line keeps the paint cost small (< 1 ms for 420 px).
- PHASES 6 (fix 2: mid-handles)
-        Phase 6c: trigger ticks removed (user: not needed, the waveform shows the ducking)
 */
+
+"use strict";
 
 // create(prims, model): overlay drawing bound to the shared helpers and the shape model
 function create(prims, model) {
