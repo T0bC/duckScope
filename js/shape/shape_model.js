@@ -3,21 +3,22 @@
 
  WHAT   The shape is a list of points [x, y, curve]: x = position in the window 0..1, y = gain 0..1,
         curve = -1..1 (0 = straight) bend of the segment that STARTS at this point. The segment from p0 to p1
-        is y = y0 + (y1 - y0) * f(t), t = (x - x0) / (x1 - x0). Symmetric bend (Phase 6 fix 2): curve >= 0:
+        is y = y0 + (y1 - y0) * f(t), t = (x - x0) / (x1 - x0). Symmetric bend: curve >= 0:
         f = t^(4^curve) (slow start); curve < 0: f = 1 - (1 - t)^(4^-curve) (fast first, then flattens). Midpoint
         f(0.5) = 0.0625 (curve 1) .. 0.9375 (curve -1), curve 0 = straight. The first point always has x = 0,
         the last x = 1; the list stays sorted by x.
         Functions: evalAt, render (n samples for the shape buffer), presets, snapX, hitPoint, hitSegment,
         addPoint, movePoint, setCurve, deletePoint, serialize, parse (flat triples <-> points),
         curveFrac (bend curve value at t), solveCurve (curve for a target midpoint fraction), midHandle, hitHandle.
- WHY    Phase 6 draws the shape on top of the scope and gen~ reads the rendered buffer (1024 frames). The
+ WHY    The duck shape is drawn on top of the scope and gen~ reads the rendered buffer (1024 frames). The
         editing logic is kept free of Max globals so it runs under the jsc regression tests.
         Editing functions change the array they are given (and return a result); the caller owns the array.
- PRESETS (Phase 6 fix 3, menu order) 0 Pump [0,0,-0.48] [0.6,1,0] [1,1,0]; 1 Pump Short (recovers by x 0.3); 2 Pump Long (by 0.9);
+ PRESETS (menu order) 0 Pump [0,0,-0.48] [0.6,1,0] [1,1,0]; 1 Pump Short (recovers by x 0.3); 2 Pump Long (by 0.9);
          3 Two-Stage (0 -> 0.38 by 0.05, plateau to 0.48 by 0.45, curved release to 1 by 0.55); 4 Soft [0,0.4,-0.34] [0.5,1,0] [1,1,0];
          5 Hard Cut (0 until 25 %, then 1); 6 Gate 1/2 (open first half); 7 Gate 1/4 (1 0 1 0 in quarters, steps 0.01 wide)
- PHASES 6
 */
+
+"use strict";
 
 var MIN_DX = 0.002;      // minimum x distance between two points
 
@@ -88,7 +89,7 @@ function render(points, n) {
     return out;
 }
 
-// PRESET_NAMES: factory preset names in menu order (Phase 6 fix 3)
+// PRESET_NAMES: factory preset names in menu order
 var PRESET_NAMES = ["Pump", "Pump Short", "Pump Long", "Two-Stage", "Soft", "Hard Cut", "Gate 1/2", "Gate 1/4"];
 
 // presetNames(): copy of the factory preset names (index = preset number)
