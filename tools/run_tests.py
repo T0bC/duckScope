@@ -16,7 +16,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Phases: 3d (created), 4b redesign (also runs test/sc_routing_test.js), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 6 (duck_* scenarios + shape_model_test.js), 4a (Stereo scenarios; the loader-failure check now expects 12 modules = 12 error lines since Phase 6 duck_overlay.js + shape_model.js).
+Phases: 3d (created), 4b redesign (also runs test/sc_routing_test.js), 4b-2 (sc_* scenarios: sidechain layer, 293 scenarios), 6 (duck_* scenarios + shape_model_test.js), 9 (xover_linear_test.js), 4a (Stereo scenarios; the loader-failure check now expects 12 modules = 12 error lines since Phase 6 duck_overlay.js + shape_model.js).
 """
 
 import json
@@ -129,6 +129,12 @@ def main():
     sc_ok = p.returncode == 0 and "SC ROUTING TEST OK" in p.stdout
     print("sc_routing: %s" % (p.stdout.strip() if sc_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not sc_ok:
+        bad += 1
+    # xover_linear.js mask + latency switch against tools/linear_model.py values (Phase 9)
+    p = subprocess.run([find_jsc(), "test/xover_linear_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    xl_ok = p.returncode == 0 and "XOVER LINEAR TEST OK" in p.stdout
+    print("xover_linear: %s" % (p.stdout.strip() if xl_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not xl_ok:
         bad += 1
     # pure unit test of js/shape/shape_model.js (Phase 6)
     p = subprocess.run([find_jsc(), "test/shape_model_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
