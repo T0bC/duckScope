@@ -5,7 +5,6 @@ What: models Max `pfft~ <sub> N 4` with fftin~ / fftout~ (Hann analysis, Hann sy
       high = delayed input - low.
 Why:  lets the user pick the FFT size from pre-ringing / latency numbers before the device is built.
       NOT imported by run_tests.py (numpy only here).
-Phase 9 model, 2026-11-24.
 """
 import numpy as np
 
