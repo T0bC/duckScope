@@ -8,8 +8,7 @@ jupyter: python3
 ---
 
 <!-- xover_phase.qmd -- offline phase test of the Lo / Hi split crossover (what: port vs scipy, flatness, plots,
-     time domain, switching, in-Live check; why: show what the scope / null test must look like;
-     phases: Phase 8 phase test, 2026-11-24) -->
+     time domain, switching, in-Live check; why: show what the scope / null test must look like) -->
 
 ## Purpose and rendering
 
@@ -19,7 +18,7 @@ magnitude (an allpass) but it shifts phase, so waveforms change shape while the 
 
 Render: `conda run -n m4l-dev quarto render test/phase/xover_phase.qmd`
 
-In the Linear phase section (Phase 9) the items marked **USED** (green frame / thick line) are the configuration the device uses (decision 2026-11-25). Everything else is kept for comparison and marked "not used".
+In the Linear phase section the items marked **USED** (green frame / thick line) are the configuration the device uses (decision 2026-11-25). Everything else is kept for comparison and marked "not used".
 
 ```{python}
 # setup: imports, model path, helpers
@@ -225,9 +224,9 @@ else:
     plt.tight_layout(); plt.show()
 ```
 
-## Linear phase (Phase 9)
+## Linear phase
 
-Offline model (`tools/linear_model.py`, numpy only, Phase 9 model) of the planned linear-phase crossover, so the FFT size can be chosen
+Offline model (`tools/linear_model.py`, numpy only) of the planned linear-phase crossover, so the FFT size can be chosen
 before anything is built. **No device change.**
 
 ::: {.callout-important title="Used in the device (decision 2026-11-25)"}
