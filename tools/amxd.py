@@ -22,9 +22,9 @@ Commands (run from the project root):
     python3 tools/amxd.py lint [file.json]    check the patch (default: merged src/patch/), exit 1 on any error
     python3 tools/amxd.py roundtrip FILE.amxd binary unpack + rebuild in memory, must be byte-identical
     python3 tools/amxd.py check [FILE.amxd]   source roundtrip: split + merge + pack in memory, must give
-                                              the same .amxd bytes (Phase 4c; touches no files)
+                                              the same .amxd bytes (touches no files)
 
-Patch source split (Phase 4c). The patch JSON is not kept as one file; it lives in src/patch/:
+Patch source split. The patch JSON is not kept as one file; it lives in src/patch/:
 
     patcher.json        patcher-level keys in their original order; "boxes" / "lines" / "parameters"
                         hold the placeholders "@sections" / "@sections" / "@parameters.json"
@@ -60,9 +60,8 @@ gen~ code includes (pack time only; Max never sees the part files):
     is replaced by that file's content (textually, in place, recursively; an include
     cycle is an error). genexpr has no includes of its own, so declarations (Param /
     Buffer / History) must stay in the main file; part files contain code only.
-    (Phase 3d: before, only the single top-line include existed.)
 
-    Phase 4a: per-instance includes. The same part can be pasted twice for two signal paths
+    per-instance includes. The same part can be pasted twice for two signal paths
     (main and side) without hand-duplicating the code:
         // @include gen/bands.genexpr as side
     expands the part as instance "side"; a bare include inherits the instance of the file it is in
@@ -77,8 +76,8 @@ gen~ code includes (pack time only; Max never sees the part files):
       * `// @instance begin` ... `// @instance end` marks a block of declarations (History ...) in
         the main file; the line `// @instance-decls side` expands that block once more as the
         side instance (declarations must stay in one block at the top of the codebox).
-    The main instance expands to exactly the pre-4a text (tokens -> "", markers dropped).
-    Phase 4b-2: a third instance "sc" (suffix "C", scope0 -> sc0) pastes the same parts for the sidechain audio
+    The main instance expands to exactly the unsuffixed original text (tokens -> "", markers dropped).
+    a third instance "sc" (suffix "C", scope0 -> sc0) pastes the same parts for the sidechain audio
     (`// @include gen/bands.genexpr as sc`, `// @instance-decls sc`). Pack fails if two declarations of one
     codebox end up with the same name (check_instance_names), so a suffix collision cannot slip through.
 """
@@ -93,7 +92,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent       # project root (duckScope/)
 DEFAULT_AMXD = ROOT / "duckScope.amxd"
 SRC_HEADER = ROOT / "src" / "header.json"
-SRC_PATCH = ROOT / "src" / "patch"                  # Phase 4c split source (see module doc)
+SRC_PATCH = ROOT / "src" / "patch"                  # split source (see module doc)
 SECTIONS_DIR = SRC_PATCH / "sections"
 UNASSIGNED = "unassigned"                           # section for boxes missing from the manifest
 ABOUT_KEY = "_about"                                # one-sentence explanation at the top of sections / order.json
@@ -108,19 +107,19 @@ BOXES_PH, LINES_PH, PARAMS_PH = "@sections", "@sections", "@parameters.json"   #
 TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
 
 INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")           # first line of a codebox
-# a whole line inside a .genexpr; optional "as <instance>" (Phase 4a)
+# a whole line inside a .genexpr; optional "as <instance>"
 NESTED_INCLUDE = re.compile(r"^([ \t]*)// @include (\S+\.genexpr)(?:[ \t]+as[ \t]+(\w+))?[ \t]*$")
-IF_LINE = re.compile(r"^[ \t]*// @if (\w+)[ \t]*$")                  # Phase 4a: keep lines only for that instance
+IF_LINE = re.compile(r"^[ \t]*// @if (\w+)[ \t]*$")                  # keep lines only for that instance
 ENDIF_LINE = re.compile(r"^[ \t]*// @endif[ \t]*$")
-INST_BEGIN = re.compile(r"^[ \t]*// @instance begin[ \t]*$")        # Phase 4a: declaration block to clone
+INST_BEGIN = re.compile(r"^[ \t]*// @instance begin[ \t]*$")        # declaration block to clone
 INST_END = re.compile(r"^[ \t]*// @instance end[ \t]*$")
-INST_DECLS = re.compile(r"^[ \t]*// @instance-decls (\w+)[ \t]*$")   # Phase 4a: emit the block as that instance
+INST_DECLS = re.compile(r"^[ \t]*// @instance-decls (\w+)[ \t]*$")   # emit the block as that instance
 
-# Phase 4a instances: token "@@" -> suffix; whole-word renames. "main" must expand to the pre-4a text.
+# Instances: token "@@" -> suffix; whole-word renames. "main" must expand to the unsuffixed original text.
 INSTANCES = {
     "main": {"suffix": "", "words": {}},
     "side": {"suffix": "S", "words": {"scope0": "side0"}},
-    # Phase 4b-2: sidechain audio instance (suffix "C" is unused by any main / side name; checked at pack time by
+    # sidechain audio instance (suffix "C" is unused by any main / side name; checked at pack time by
     # check_instance_names below). Writes buffer sc0 like main writes scope0.
     "sc": {"suffix": "C", "words": {"scope0": "sc0"}},
 }
@@ -164,7 +163,7 @@ def iter_boxes(patcher, prefix=""):
 
 def rename_for(line, instance):
     """Apply the per-instance renames of INSTANCES[instance] to one line: the token @@ -> suffix and
-    whole-word replacements (Phase 4a)."""
+    whole-word replacements."""
     if instance not in INSTANCES:
         sys.exit(f"unknown include instance '{instance}' (known: {', '.join(INSTANCES)})")
     inst = INSTANCES[instance]
@@ -227,7 +226,7 @@ DECL_PATTERN = re.compile(r"^\s*(?:History|Param|Buffer|Data|Delay)\s+(\w+)")
 
 
 def check_instance_names(code):
-    """Phase 4b-2: exit if a gen~ declaration (History / Param / Buffer ...) name occurs twice in the expanded
+    """exit if a gen~ declaration (History / Param / Buffer ...) name occurs twice in the expanded
     codebox text, e.g. because an instance suffix collides with a main name."""
     seen = set()
     for line in code.split("\n"):
@@ -320,7 +319,7 @@ def lint(patch, raw_text):
 
 
 
-# ================================================================ codebox collapse (Phase 4c)
+# ================================================================ codebox collapse
 def collapse_includes(patch):
     """Inverse of apply_includes, used by unpack: cut every codebox that starts with
     '// @include X.genexpr' back to that one line (pack re-expands it). Returns the box paths whose
@@ -341,7 +340,7 @@ def collapse_includes(patch):
     return stale
 
 
-# ================================================================ split source (Phase 4c)
+# ================================================================ split source
 def compact(obj):
     """One-line JSON of a box / patchline / table entry (UTF-8 kept, key order kept)."""
     return json.dumps(obj, ensure_ascii=False)
@@ -586,7 +585,7 @@ def cmd_roundtrip(path):
 
 
 def cmd_check(path=DEFAULT_AMXD):
-    """Phase 4c source roundtrip in a temp dir: split (with the current manifest) + merge + pack must
+    """Source roundtrip in a temp dir: split (with the current manifest) + merge + pack must
     rebuild the .amxd byte for byte. Touches no project files."""
     import tempfile
     original = Path(path).read_bytes()
