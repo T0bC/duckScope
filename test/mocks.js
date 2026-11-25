@@ -6,10 +6,9 @@
         autowatch and a require() that loads modules from disk relative to the device folder.
         Every drawing command is RECORDED (not rasterised): regression.js hashes the command
         stream per frame and compares it with test/golden/*.json.
- WHY    Phase 3d refactor must not change behaviour. If the recorded command streams (strokes,
+ WHY    The module split must not change behaviour. If the recorded command streams (strokes,
         points, colors, alpha, image blits, text) are identical before and after, the picture is
         identical. Max itself can't run these files, so this is the only automated safety net.
- PHASES 3d: created from the throwaway mocks of the Phase 3c agents (test/legacy-mocks, deleted).
 
  Loaded first by `tools/run_tests.py`: jsc test/mocks.js test/fixtures.js test/regression.js -- <deviceRoot> [mode]
  Globals defined here: TEST (config + recorder), mgraphics, MGraphics, Image, Buffer, post,
@@ -34,7 +33,7 @@ var TEST = {
 };
 
 var autowatch = 0;
-// Phase 6 fix 3: fake file layer for the shape library. TEST.fs = {path: json text}; no disk access.
+// fake file layer for the shape library. TEST.fs = {path: json text}; no disk access.
 TEST.fs = {};
 TEST.failWrite = false;
 function Dict() { this.txt = "{}"; }
@@ -47,7 +46,7 @@ function File(path, mode) { this.isopen = (path in TEST.fs); }
 File.prototype.close = function () { this.isopen = false; };
 
 var outlets = 0;
-// outlet(n, ...): Max outlet; recorded as "n:arg arg ..." in TEST.out (Phase 6: shapeedit messages)
+// outlet(n, ...): Max outlet; recorded as "n:arg arg ..." in TEST.out (shapeedit messages)
 TEST.out = [];
 function outlet() { TEST.out.push(Array.prototype.join.call(arguments, " ")); }
 Date.now = function () { return 1000000; };   // constant: paint timings are all 0.00, runs are deterministic
