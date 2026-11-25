@@ -6,29 +6,27 @@
 //        the playhead column / window / playing flag to metaBuf, then reset the accumulators.
 //        A jump of col (not lastCol + 1) sets the break flag (ch 11, 0-based) on the new column and on
 //        the column after the one left, so the scope does not connect across the seam.
-//        2026-11-17 screen-blend emulation: also accumulates the total variation accTv = sum of
+//        Screen-blend emulation: also accumulates the total variation accTv = sum of
 //        |mono[n] - mono[n-1]| and writes it to ch 12 (0-based). Choice: the step from the previous
 //        column's last sample into the new column's first sample counts towards the NEW column
 //        (accTv restarts at |mono - prevMono|), so a column's TV covers every sample step it contains.
-// WHY    Own file: this is the one place that knows the column buffer layout (docs/PLAN.md 3.3), the
-//        part Phase 4 extends with the Side channel and sidechain buffers.
+// WHY    Own file: this is the one place that knows the column buffer layout, the
+//        part extended with the Side channel and sidechain buffers.
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into
 //        gen/analysis.genexpr at the line "// @include gen/columns.genexpr" (Max never sees this file).
 //        Declarations (History accMin ... accTv, prevMono, curBreak, lastCol, cnt, tMin, tMax, Buffer scope0 / metaBuf)
 //        and the inputs col, win, playing, frozen, mono, rmsL / rmsM / rmsH are in analysis.genexpr.
-// PHASE 4a  INSTANCES: the file is pasted twice (see gen/analysis.genexpr): as the main instance (names without
+// INSTANCES: the file is pasted twice (see gen/analysis.genexpr): as the main instance (names without
 //        suffix, buffer scope0, meta writes) and `as side` (names + "S", buffer renamed scope0 -> side0 by amxd.py, no meta
 //        writes: the column clock lastCol / col and the meta buffer stay shared). Names carrying the two-at-sign
 //        token in this file are per-instance (token -> "" for main, "S" for side); the lines between the
 //        if-main / endif markers exist only in the main instance. The side instance runs only while Param sideOn = 1
 //        (gated in analysis.genexpr); its own lastColS is reset to -1 while off, so the first column after switching
 //        on is neither flushed (stale accumulators) nor counted as a jump.
-// PHASE 4b-2  a third paste `as sc` (names + "C", scope0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr
+//        A third paste `as sc` (names + "C", scope0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr
 //        exactly like the side instance (lastColC parked at -1 while off).
-// PHASE 6  main instance only: ch 7 = min ducker gain in the column (dkMinG, fed by gen/ducker.genexpr). Ch 2 (trigger flag, dkTrigAcc)
-//        was removed in 6d (the scope draws no ticks any more): ch 2 is unused again.
-// PHASE 6d  col now comes from the shifted phaseScope (analysis.genexpr), so it follows the delayed audio; dkK is already delayed-aligned.
-// PHASES 1 (min / max), 3b (first / last / order), 3c fix 2 (break flag), 3d (split out of dsp_analysis.genexpr), 2026-11-17 screen-blend emulation (total variation ch 12)
+// DUCKER  main instance only: ch 7 = min ducker gain in the column (dkMinG, fed by gen/ducker.genexpr). Ch 2 (trigger flag, dkTrigAcc)
+// TIMELINE  col now comes from the shifted phaseScope (analysis.genexpr), so it follows the delayed audio; dkK is already delayed-aligned.
 
 // --- 4. accumulate min/max, flush when the column changes -----------------
 if (col != lastCol@@) {
@@ -44,10 +42,10 @@ if (col != lastCol@@) {
         poke(scope0, curBreak@@, lastCol@@, 11);                // channel 11 = break flag of THIS column (1 = jump before it)
         poke(scope0, accTv@@, lastCol@@, 12);                   // channel 12 = total variation of the column (screen-blend emulation)
         // @if main
-        poke(scope0, dkMinG, lastCol, 7);       // Phase 6: channel 7 = minimum applied duck gain in the column (1 = Duck Off)
+        poke(scope0, dkMinG, lastCol, 7);       // channel 7 = minimum applied duck gain in the column (1 = Duck Off)
         // @endif
     }
-    // Phase 3c fix 2: discontinuity = the new column is not lastCol+1 (mod 2048). The flag
+    // discontinuity = the new column is not lastCol+1 (mod 2048). The flag
     // belongs to the column that starts now; it is written when that column is flushed (the
     // block above, next time round), because only then are its other channels written too.
     // Also mark the column right after the one we leave (old data, left behind by the jump):
@@ -67,7 +65,7 @@ if (col != lastCol@@) {
     }
     // @endif
     // @if main
-    dkMinG = dkK;          // Phase 6: restart the duck accumulators with this sample (it belongs to the new column)
+    dkMinG = dkK;          // restart the duck accumulators with this sample (it belongs to the new column)
     // @endif
     accMin@@ = mono@@;
     accMax@@ = mono@@;
@@ -80,7 +78,7 @@ if (col != lastCol@@) {
     lastCol@@ = col;
 } else {
     // @if main
-    dkMinG = min(dkMinG, dkK);          // Phase 6
+    dkMinG = min(dkMinG, dkK);
     // @endif
     cnt@@ = cnt@@ + 1;
     if (mono@@ < accMin@@) { tMin@@ = cnt@@; }   // strict: ties keep the earlier time
