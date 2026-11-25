@@ -4,9 +4,9 @@ flatten_js.py -- FLAT FALLBACK for the JS module layout (NOT run automatically)
 
 What: moves js/scope/<name>.js -> scope_<name>.js and js/color/<name>.js -> color_<name>.js into the
       device root and rewrites the loadModule(...) calls in scope_view.js to the new names.
-Why:  Phase 3d loads modules from subfolders with require("js/scope/x.js") etc. If v8ui cannot resolve
+Why:  The device loads modules from subfolders with require("js/scope/x.js") etc. If v8ui cannot resolve
       subfolder paths (Console: "duckScope: could not load module ..."), only a bare name like
-      require("colormaps.js") is known to work (verified Phase 3). Run this once, re-add the device
+      require("colormaps.js") is known to work. Run this once, re-add the device
       (or just reload scope_view.js), test again.
 Use:  python3 tools/flatten_js.py [project_root]     (default: the device folder this tool is in)
       The old js/ folders are removed if empty. Not reversible by the tool (use git to undo). Afterwards
