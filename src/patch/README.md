@@ -43,7 +43,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `audio_io` | `plugin~` / `plugout~`: main input -> gen~ -> ducked output (gen~ out2 / out3 into `plugout~`, Phase 6; equals the input while Duck is Off); sidechain enters here |
 | `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis |
 | `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
-| `buffers` | `buffer~` objects (scope columns, meta) + the load-time messages that bind their names |
+| `buffers` | `buffer~` objects (scope columns, meta, Phase 9 `---xmask`) + the load-time messages that bind their names |
 | `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
 | `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
 | `settings_toggle` | the Set button: opens / closes the settings area and widens the device (`setwidth 874 / 548` -> live.thisdevice obj-320; live.thisdevice ready / preset load -> Set closes). Scope never shrinks (Phase 6c) |
@@ -53,6 +53,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
 | `big_view` | the Big button -> `pcontrol` -> `p bigview` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
 | `ducker` | Phase 6 (+ Phase 8: Lo / Hi / X-Over dials obj-402/405/408, Depth label obj-410, Slope menu obj-424/425/426, X-Over dimming chain obj-411..423 (pak / expr == / sel -> theme-token queries -> live.colors -> route -> prepend attr -> dkXover)): drawable ducker wiring: Duck button / SC Source tab / Depth bar (live.numbox) -> gen~ + views, the Shape preset menu, `midiin -> midiparse -> counter` MIDI trigger, hidden `pattr duckShapePts` (Blob, stores the shape points), the Duck settings group (header `duckHdrLabel`, Threshold, Scope Src labelled "Scope shows"). The DSP is `gen/ducker.genexpr`; gen~ out2 / out3 feed `plugout~`. |
+| `linear_split` | Phase 9 Linear crossover (X-Over Slope item 3): `pfft~ duck_split~ 4096 4` (low band, FFT mask from `buffer~ ---xmask`, file `duck_split~.maxpat`) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate via `dspstate~`, reported latency 256 / 3328, pfft~ mute) fed by `buf ---xmask` at loadbang and the X-Over / Slope `prepend` boxes. Includes the TEMP Phase 9 probe (gen~ out4..6 -> `peakamp~` -> Console `duckScope-linprobe`; remove after the Live test). |
 
 ## Subpatchers
 
