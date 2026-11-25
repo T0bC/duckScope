@@ -1,32 +1,36 @@
-// sc_routing.js - sidechain source menus through the Live API (Phase 4b redesign, 2026-11-17)
+// sc_routing.js - sidechain source menus through the Live API
 //
 // What: fills the strip's "From" menu (track / input) and the Set panel's "Tap" menu (Pre FX /
 //       Post FX / Post Mixer ...) from this device's Live Device I/O objects, and sets the routing
 //       when the user picks an entry. SC Source decides which Device I/O the menus show:
 //       Off / Audio -> the audio SIDECHAIN input, MIDI -> the MIDI input.
 // Why:  Max's live.routing object can point at only one port per device and, when switched from
-//       audio_inputs to midi_inputs, reported "types <none>" (Live test 2026-11-17). The Live API
-//       reads both Device I/O objects at the same time (probe 2026-11-17), so no port switching.
+//       audio_inputs to midi_inputs, reported "types <none>". The Live API
+//       reads both Device I/O objects at the same time, so no port switching.
 // Safety: audio_inputs[0] is the device's MAIN input and audio_outputs[0] its main output - this
 //       file never reads or writes them. Only audio_inputs[1] (sidechain pair 3/4 of
 //       `plugin~ 1 2 3 4`) and midi_inputs[0] are used.
 // Messages in: bang (from live.thisdevice: Live API ready -> init), source 0|1|2 (SC Source),
 //       type <menu index>, channel <menu index>.
-// Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`; 2026-11-18).
+// Outlets: 0 -> From live.menu, 1 -> Tap live.menu (`_parameter_range <name> ...` then `set <index>`).
 //       Trailing "-" items (empty list / own track hidden) are placeholders: picking one is ignored.
-// Phase 6 fix 2026-11-17: own track hidden - the From menu never lists the track this device sits
+// Own track hidden - the From menu never lists the track this device sits
 //       on (Live delays an own-track sidechain by one buffer, and it feeds back with the ducker).
 //       Excluded by track id; kept (with a log line) if another track has the same name. A saved
 //       set that already routes from the own track is left unchanged (menu: no selection, log line).
 //       Renames: the own track's menu entry follows via the Device I/O observers (available_routing_types).
-// From lists only tracks, return tracks, Main and No Input (hardware inputs hidden, user 2026-11-17).
+// From lists only tracks, return tracks, Main and No Input (hardware inputs hidden).
 // Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
 //       so setRouting() tries three forms and reads the value back; the first that works is kept
 //       and reported once in the Max Console ("duckScope: routing set via ...").
 
+"use strict";
+
+// Max js globals: plain assignment (a `var` here shadows the js object property, Max then ignores it)
 autowatch = 0;
 inlets = 1;
 outlets = 2;
+var self = this;   // the js object: Max's outlet() needs it as `this` (strict mode: plain calls have none)
 
 var AUDIO_SC_INDEX = 1;   // audio_inputs[1] = sidechain pair (index 0 = main input, never touched)
 var MIDI_INDEX = 0;       // midi_inputs[0]
@@ -37,6 +41,7 @@ var ready = false;        // true after init() found the Device I/O objects
 var io = { audio: null, midi: null };
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
+var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
 var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an unchanged menu
 var shownSel = [-1, -1];  // per outlet: index last sent with `set` (re-sent after an ignored "-" pick)
 var ownHidden = false;    // true if sourceNames() hid the own track from the From menu
@@ -78,7 +83,7 @@ function currentIO() {
 }
 
 // fillMenu(out, list, current): rebuild one live.menu (only if its items changed) and select `current`.
-// Protocol (live.menu, verified 2026-11-18): ONE `_parameter_range <item> ...` message replaces all items
+// Protocol (live.menu, verified): ONE `_parameter_range <item> ...` message replaces all items
 // (each name is one atom, names with spaces stay one symbol), then `set <index>`. Empty list -> item "-" + set 0.
 // Current entry not in the list (own track hidden) -> extra trailing "-" item, selected; real names keep 0..n-1.
 function fillMenu(out, list, current) {
@@ -97,7 +102,7 @@ function fillMenu(out, list, current) {
     else if (idx < 0 && current && out === 0) { items.push("-"); sel = names.length; }
     var key = items.join("\u0001");
     if (key !== shownKey[out] || names.length === 0) {
-        outlet.apply(this, [out, "_parameter_range"].concat(items));
+        outlet.apply(self, [out, "_parameter_range"].concat(items));
         shownKey[out] = key;
     }
     shown[out] = list;
@@ -122,7 +127,7 @@ function ownId() {
 
 // sourceNames(): set of allowed From entries = names of the set's tracks, return tracks (also
 // with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". The device's OWN
-// track is left out (Phase 6 fix 2026-11-17), decided by track id: its names are dropped unless
+// track is left out, decided by track id: its names are dropped unless
 // another track has the same name (then kept, one log line). Sets ownHidden / ownNames for
 // refresh(). null if the Live API fails (then nothing is filtered).
 function sourceNames() {
@@ -154,7 +159,7 @@ function sourceNames() {
     }
     for (var k = 0; k < ownList.length; k++) {
         if (names[ownList[k]]) {
-            if (ownLogged !== "dup") log("own track name is not unique - could not be hidden from the From menu");
+            if (DEBUG && ownLogged !== "dup") log("own track name is not unique - could not be hidden from the From menu");
             ownLogged = "dup";
         } else {
             ownNames[ownList[k]] = 1;
@@ -165,7 +170,7 @@ function sourceNames() {
 }
 
 // tracksOnly(list): drop hardware entries (Ext. In, All Ins, Computer Keyboard, audio / MIDI
-// interfaces) from a routing type list, keep tracks, return tracks, Main, No Input (user 2026-11-17).
+// interfaces) from a routing type list, keep tracks, return tracks, Main, No Input (hardware inputs hidden).
 function tracksOnly(list) {
     var names = sourceNames();
     if (!list || !names) return list;
@@ -261,7 +266,7 @@ function setRouting(api, prop, id) {
         if (now && now.identifier === id) {
             if (setForm !== order[i]) {
                 setForm = order[i];
-                log("routing set via " + SET_FORMS[setForm] + " form");
+                if (DEBUG) log("routing set via " + SET_FORMS[setForm] + " form");
             }
             return true;
         }
