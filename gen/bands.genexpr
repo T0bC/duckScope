@@ -5,14 +5,14 @@
 //        writer (columns.genexpr) stores sqrt of these as the band RMS channels (scope colors).
 //        Crossover slope = Param bandSlope (dB per octave):
 //          6  -> 1st-order one-pole split (HP = input - LP; widest band overlap, softest colour mixes)
-//          12 -> LR2 = two cascaded 1st-order one-poles per side (DEFAULT since 2026-11-17; the slope
+//          12 -> LR2 = two cascaded 1st-order one-poles per side (default; the slope
 //                the Signalizer source uses: its LinkwitzRileyNetwork supports only 12 dB/oct)
-//          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side (Phase 3c behaviour;
+//          24 -> LR4 = two cascaded RBJ Butterworth biquads (Q 0.7071) per side;
 //                steep split -> purer, more saturated colours, e.g. deep blue instead of cyan)
 //        Values are rounded to the nearest of the three (< 9 -> 6, < 18 -> 12, else 24).
 //        Steeper = bands overlap less = each colour primary dominates more often.
 // WHY    Its own file: the filter network is long (every filter written out inline) and independent
-//        of the beat counter / column logic. It is the part Phase 4 duplicates for the Side channel.
+//        of the beat counter / column logic. It is the part duplicated for the Side channel.
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it textually into
 //        gen/analysis.genexpr where the line "// @include gen/bands.genexpr" stands (genexpr has
 //        no real includes; Max never sees this file). The declarations it needs (Param colSmoothMs,
@@ -22,14 +22,12 @@
 // INPUT  mono (set in analysis.genexpr)   OUTPUT  pL, pM, pH (History, read by section 5 / 4 there)
 // CREDIT Band-energy colour analysis inspired by the Signalizer oscilloscope "spectral energy" mode
 //        (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented, not copied.
-// PHASE 4a INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on
+// INSTANCES: pasted twice (gen/analysis.genexpr): main, and `as side` for the Side signal (L - R) / 2 on
 //        input monoS. Names carrying the two-at-sign token (filter states, op* states, pL / pM / pH, mono) are
 //        per-instance (token -> "" for main, "S" for side); the coefficients (srPrev, cw300 ... G3k) are shared and
 //        only computed by the main instance (the lines between the if-main / endif markers). The side instance
-//        runs only while Param sideOn = 1. This is the duplication the WHY note above announced.
-// PHASE 4b-2 a third paste `as sc` (names + "C") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.
-// PHASES 3 (one-pole split), 3c (LR4 + power envelope), 3d (split out of dsp_analysis.genexpr;
-//        renamed bands_lr4 -> bands, bandSlope 6 / 12 / 24 added, default 12)
+//        runs only while Param sideOn = 1.
+//        A third paste `as sc` (names + "C") splits the sidechain mono sum (in4 + in5) / 2, only while Param scOn = 1.
 
 // --- 0. band split ----------------------------------------------------------
 // low = LP300(mono); rest = HP300(mono); mid = LP3000(rest); high = HP3000(rest).
