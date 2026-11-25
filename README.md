@@ -11,6 +11,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - The waveform is coloured by frequency content. *Band Mix* (the default) blends low / mid / high band energy; there are also perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
 - Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
+- Follows Live's colour themes. The scope canvas itself stays dark on purpose (the frequency colours need a dark background); switching the device off dims the whole device, scope included.
 - **Set** (strip) opens the settings in two groups to the right, Scope and Duck: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed.
 - **Big View**: the *Big* button (top of the strip, between Set and Duck) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
 
@@ -28,6 +29,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Lookahead:** duckScope delays its audio by 256 samples (about 5 ms at 48 kHz) and reports this as device latency, so Live compensates it. The duck is fully down when the kick arrives, with no transient leaking through. The latency is always there, also with Duck off.
 - **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
+- **Live integration:** Gain, Offset, Depth, Threshold, Lo, Hi and X-Over can be modulated in clip envelopes (bipolar). On Push the audio controls come in two banks, *Duck* and *Options* (the scope is not shown on Push). The device prints nothing to the Max Console in normal use.
 - In testing: **Linear** as a fourth Slope option: FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition). It adds about 70 ms of latency (3328 samples) only while selected; switching re-aligns the tracks in Live (one click).
 - Planned: a level meter (peak, RMS, short-term LUFS) in the top right corner of the scope, and an oversampled clipper whose result shows on the scope (dashed threshold lines, the unclipped audio as a shadow above them).
 
@@ -59,6 +61,8 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 - `python3 tools/patch.py show <id|varname>`, `find <text>`, `wires <id>`, `section [name]`, `next-id` query the patch source without opening whole files.
 - `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
 - `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json` and runs the sidechain menu test (`test/sc_routing_test.js`, mock Live API). Use `--update` only for intended visual changes.
+- Diagnostic Console output: set `DEBUG` to `true` near the top of `scope_view.js`, `sc_routing.js` or `xover_linear.js`.
+- Optional, readable diffs of `.amxd` / `.maxpat` files: `.gitattributes` is in the repo; add the `textconv` drivers from Ableton's [maxdiff](https://github.com/Ableton/maxdevtools/tree/main/maxdiff) README to your `.git/config`.
 - After changing the patch or gen~ code, delete and re-add the device in Live. After editing a file in `js/`, re-save `scope_view.js` or re-add the device.
 
 ## Project layout
@@ -79,7 +83,8 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 
 Issues and pull requests are welcome. Please:
 - Run `python3 tools/run_tests.py` and `python3 tools/amxd.py lint`, and include the result in the PR.
-- Give every file a header comment (what / why) and every function a comment. Label each patch section with a Max comment box.
+- Follow Ableton's [Max for Live production guidelines and patch code standard](https://github.com/Ableton/maxdevtools).
+- Give every file a header comment (what / why) and every function a comment; comments explain why, not the history of a change (that is what git is for). Label each patch section with a Max comment box.
 - Copy box JSON from `templates/` or existing boxes instead of writing Max JSON by hand.
 - Add no tracking, telemetry or network code (lint rejects it), and no code from other people's devices.
 - Keep existing parameters compatible (see below).
