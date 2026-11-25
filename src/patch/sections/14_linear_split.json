@@ -1,0 +1,39 @@
+{
+  "boxes": [
+    {"box": {"id": "obj-434", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [4200, 0, 700, 60], "text": "LINEAR CROSSOVER (Phase 9): X-Over Slope item 3 = FFT mask split. plugin~ -> pfft~ duck_split~ 4096 4 (low band, delayed 3072) -> gen~ in6 / in7 (high = delayed input - low in gen). xover_linear.js writes the mask into buffer~ ---xmask (X-Over, sample rate) and, only in Linear, sets the reported latency 256 -> 3328 and un-mutes the pfft~. TEMP Phase 9 probe: gen~ out4..out6 -> peakamp~ 500 -> dB lo/in, hi/in -> Console 'duckScope-linprobe' (remove after the Live test).", "fontname": "Ableton Sans Medium Regular", "fontsize": 11.0}},
+    {"box": {"id": "obj-435", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [4200, 100, 150, 22], "text": "pfft~ duck_split~ 4096 4"}},
+    {"box": {"id": "obj-436", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4400, 60, 130, 22], "text": "js xover_linear.js"}},
+    {"box": {"id": "obj-437", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4400, 20, 90, 22], "text": "buf ---xmask"}},
+    {"box": {"id": "obj-438", "maxclass": "newobj", "numinlets": 1, "numoutlets": 4, "outlettype": ["int", "float", "int", "int"], "patching_rect": [4560, 20, 60, 22], "text": "dspstate~"}},
+    {"box": {"id": "obj-439", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4560, 60, 70, 22], "text": "prepend sr"}},
+    {"box": {"id": "obj-441", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["float"], "patching_rect": [4200, 200, 80, 22], "text": "peakamp~ 500"}},
+    {"box": {"id": "obj-442", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["float"], "patching_rect": [4300, 200, 80, 22], "text": "peakamp~ 500"}},
+    {"box": {"id": "obj-443", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": ["float"], "patching_rect": [4400, 200, 80, 22], "text": "peakamp~ 500"}},
+    {"box": {"id": "obj-444", "maxclass": "newobj", "numinlets": 3, "numoutlets": 1, "outlettype": [""], "patching_rect": [4200, 240, 70, 22], "text": "pack f f f"}},
+    {"box": {"id": "obj-445", "maxclass": "newobj", "numinlets": 1, "numoutlets": 3, "outlettype": ["float", "float", "float"], "patching_rect": [4200, 270, 80, 22], "text": "unpack f f f"}},
+    {"box": {"id": "obj-446", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4200, 310, 230, 22], "text": "expr 20*log10(($f1+0.000000001)/($f2+0.000000001))"}},
+    {"box": {"id": "obj-447", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4450, 310, 230, 22], "text": "expr 20*log10(($f1+0.000000001)/($f2+0.000000001))"}},
+    {"box": {"id": "obj-448", "maxclass": "newobj", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4200, 350, 60, 22], "text": "pack f f"}},
+    {"box": {"id": "obj-449", "maxclass": "newobj", "numinlets": 1, "numoutlets": 0, "patching_rect": [4200, 380, 150, 22], "text": "print duckScope-linprobe"}},
+    {"box": {"id": "obj-450", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [4400, 380, 400, 34], "text": "TEMP Phase 9 probe: prints 'lo_dB hi_dB' (low band / delayed input, high band / delayed input) every 500 ms. Remove after the Live test."}}
+  ],
+  "lines": [
+    {"patchline": {"source": ["obj-435", 0], "destination": ["obj-11", 5]}},
+    {"patchline": {"source": ["obj-435", 1], "destination": ["obj-11", 6]}},
+    {"patchline": {"source": ["obj-437", 0], "destination": ["obj-436", 0]}},
+    {"patchline": {"source": ["obj-438", 1], "destination": ["obj-439", 0]}},
+    {"patchline": {"source": ["obj-439", 0], "destination": ["obj-436", 0]}},
+    {"patchline": {"source": ["obj-436", 0], "destination": ["obj-435", 0]}},
+    {"patchline": {"source": ["obj-441", 0], "destination": ["obj-444", 0]}},
+    {"patchline": {"source": ["obj-442", 0], "destination": ["obj-444", 1]}},
+    {"patchline": {"source": ["obj-443", 0], "destination": ["obj-444", 2]}},
+    {"patchline": {"source": ["obj-444", 0], "destination": ["obj-445", 0]}},
+    {"patchline": {"source": ["obj-445", 0], "destination": ["obj-446", 0]}},
+    {"patchline": {"source": ["obj-445", 1], "destination": ["obj-447", 0]}},
+    {"patchline": {"source": ["obj-445", 2], "destination": ["obj-446", 1]}},
+    {"patchline": {"source": ["obj-445", 2], "destination": ["obj-447", 1]}},
+    {"patchline": {"source": ["obj-446", 0], "destination": ["obj-448", 0]}},
+    {"patchline": {"source": ["obj-447", 0], "destination": ["obj-448", 1]}},
+    {"patchline": {"source": ["obj-448", 0], "destination": ["obj-449", 0]}}
+  ]
+}
