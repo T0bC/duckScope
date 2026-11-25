@@ -2,7 +2,7 @@
 
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
 
-> **Status: work in progress.** Scope, sidechain input and full-band ducker (with lookahead) work. The low / high split is next. Expect changes before the first release.
+> **Status: work in progress.** Scope, sidechain input, full-band ducker (with lookahead) and the Lo / Hi split (12 / 24 / 48 dB) work. The linear-phase Slope option is being tested. Expect changes before the first release.
 
 ## What it does
 
@@ -28,7 +28,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Lookahead:** duckScope delays its audio by 256 samples (about 5 ms at 48 kHz) and reports this as device latency, so Live compensates it. The duck is fully down when the kick arrives, with no transient leaking through. The latency is always there, also with Duck off.
 - **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
-- Planned: linear-phase split (no phase shift around X-Over, adds latency) as a fourth Slope option.
+- In testing: **Linear** as a fourth Slope option: FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition). It adds about 70 ms of latency (3328 samples) only while selected; switching re-aligns the tracks in Live (one click).
 
 ## Requirements
 
