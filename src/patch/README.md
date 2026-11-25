@@ -53,7 +53,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
 | `big_view` | the Big button -> `pcontrol` -> `p BigView` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
 | `ducker` | ducker wiring (DSP = `gen/ducker.genexpr`): Duck / Trigger / Depth bar / Lo / Hi / X-Over / Slope -> gen~ + views; X-Over dimming chain (live.colors theme tokens); Shape preset menu; `midiin -> midiparse -> counter` MIDI trigger; hidden `pattr duckShapePts` (Blob, shape points); Duck settings group (Threshold, Scope shows, Ducks, Slope) |
-| `linear_split` | Linear crossover (Slope item 3): `pfft~ duck_split~ 4096 4` (low band via `buffer~ ---xmask` mask) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate, runtime latency 256 / 3328, pfft~ mute). |
+| `linear_split` | Linear crossover (Slope item 3): `pfft~ duck_split~ 4096 4` (low band via `buffer~ ---xmask` mask) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate, runtime latency 256 / 4288, pfft~ mute). |
 
 ## Subpatchers
 
