@@ -5,7 +5,7 @@
         an RGB color.
  CREDIT The model is inspired by the "Spectral energy" colour mode of the Signalizer oscilloscope
         (GPL-3, Janus Thorborg, github.com/jthorborg/signalizer); re-implemented here, not copied.
-        Named neutrally (was signalizer.js / menu "Signalizer" until 2026-11-17) so the menu does not
+        Named neutrally so the menu does not
         suggest an official or endorsed Signalizer mode.
  WHY    Its own file: the color depends on the band BALANCE only (never on the level) and
         has nothing in common with the lookup-table ramps in ramps.js.
@@ -18,8 +18,9 @@
         colour smoothing 10 ms (colSmoothMs default in gen/analysis.genexpr, used by gen/bands.genexpr) and colour blend 100 %
         (= pure spectral colour, so no static-colour mix here). Pure blue on #141414 has low
         contrast (~2.2:1); accepted, it matches the reference.
- PHASES 3c (signalizer() in colormaps.js), 3d (own file; renamed signalizer.js -> band_mix.js)
 */
+
+"use strict";
 
 var SIG_LOW = [1, 0, 0];     // #ff0000
 var SIG_MID = [0, 1, 0];     // #00ff00
