@@ -6,7 +6,7 @@ What: ports the Linkwitz-Riley crossover (RBJ biquads, TDF2 state update, stage 
       polarity, 20 ms unsplit -> split crossfade) so its response can be computed offline.
 Why:  proves the crossover sum is flat (allpass) and feeds the Quarto phase test notebook
       (test/phase/xover_phase.qmd); tools/run_tests.py runs the flatness check.
-Phases: Phase 8 phase test, 2026-11-24. Only Duck Ch 0 (Mid+Side), one channel; Mix was removed in Phase 8b.
+Scope: only Duck Ch 0 (Mid+Side), one channel.
 """
 
 import cmath
