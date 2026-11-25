@@ -1,0 +1,4 @@
+# maxdiff (github.com/Ableton/maxdevtools): readable diffs for Max files.
+# Needs the textconv drivers in .git/config, see maxdiff README.
+*.amxd diff=amxd
+*.maxpat diff=maxpat
