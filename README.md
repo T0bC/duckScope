@@ -29,6 +29,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
 - In testing: **Linear** as a fourth Slope option: FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition). It adds about 70 ms of latency (3328 samples) only while selected; switching re-aligns the tracks in Live (one click).
+- Planned: a level meter (peak, RMS, short-term LUFS) in the top right corner of the scope, and an oversampled clipper whose result shows on the scope (dashed threshold lines, the unclipped audio as a shadow above them).
 
 ## Requirements
 
