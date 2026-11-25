@@ -17,15 +17,15 @@
   ],
   "bglocked": 0,
   "openinpresentation": 0,
-  "default_fontsize": 13.0,
+  "default_fontsize": 12.0,
   "default_fontface": 0,
   "default_fontname": "Arial",
-  "gridonopen": 1,
+  "gridonopen": 0,
   "gridsize": [
    15.0,
    15.0
   ],
-  "gridsnaponopen": 1,
+  "gridsnaponopen": 0,
   "objectsnaponopen": 1,
   "statusbarvisible": 2,
   "toolbarvisible": 1,
@@ -52,8 +52,6 @@
       23.0
      ],
      "text": "fftin~ 1",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal",
       "signal",
@@ -74,8 +72,6 @@
       23.0
      ],
      "text": "fftin~ 2",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal",
       "signal",
@@ -96,8 +92,6 @@
       23.0
      ],
      "text": "index~ ---xmask",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal"
      ]
@@ -116,8 +110,6 @@
       23.0
      ],
      "text": "in 1",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       ""
      ]
@@ -136,8 +128,6 @@
       23.0
      ],
      "text": "*~",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal"
      ]
@@ -156,8 +146,6 @@
       23.0
      ],
      "text": "*~",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal"
      ]
@@ -176,8 +164,6 @@
       23.0
      ],
      "text": "*~",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal"
      ]
@@ -196,8 +182,6 @@
       23.0
      ],
      "text": "*~",
-     "fontname": "Arial",
-     "fontsize": 13.0,
      "outlettype": [
       "signal"
      ]
@@ -215,9 +199,7 @@
       57,
       23.0
      ],
-     "text": "fftout~ 1",
-     "fontname": "Arial",
-     "fontsize": 13.0
+     "text": "fftout~ 1"
     }
    },
    {
@@ -232,9 +214,7 @@
       57,
       23.0
      ],
-     "text": "fftout~ 2",
-     "fontname": "Arial",
-     "fontsize": 13.0
+     "text": "fftout~ 2"
     }
    },
    {
@@ -249,9 +229,7 @@
       560,
       75
      ],
-     "text": "duckScope Phase 9 Linear crossover: pfft~ 4096 4 spectral low-pass. Each channel's FFT real / imag is multiplied by the same real mask (index~ ---xmask, one value per bin, written by xover_linear.js: 1 below X-Over, 0 above, raised cosine between) = zero-phase low band, delayed by N - hop = 3072 samples. High band = delayed input - low (done in gen~). The in 1 message inlet receives `set <buffer name>` from xover_linear.js (VERIFY: robust path in case --- is not resolved inside a pfft~ subpatcher) and goes to index~.",
-     "fontname": "Arial",
-     "fontsize": 13.0
+     "text": "Linear crossover: pfft~ 4096 4 spectral low-pass. Each channel's FFT real / imag is multiplied by the same real mask (index~ ---xmask, one value per bin, written by xover_linear.js: 1 below X-Over, 0 above, raised cosine between). That gives a zero-phase low band, delayed by N - hop = 3072 samples; gen~ derives the high band as delayed input - low. The 'in 1' message inlet receives 'set <buffer name>' from xover_linear.js and passes it to index~, in case --- names are not resolved inside a pfft~ subpatcher"
     }
    }
   ],
