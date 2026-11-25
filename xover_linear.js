@@ -1,5 +1,5 @@
 /*
- * xover_linear.js - classic `js` object: Linear crossover support (Phase 9, 2026-11-25).
+ * xover_linear.js - classic `js` object: Linear crossover support.
  *
  * What: (1) computes the low-pass bin mask of the Linear X-Over mode (same formula as tools/linear_model.py:
  *       1 below f1 = fc / 2^(w/2), 0 above f2 = fc * 2^(w/2), raised cosine in log2(f) between, widened to
@@ -8,16 +8,21 @@
  *       (2) while X-Over Slope = Linear (item 3) sets the reported device latency to 256 + 3072 = 3328 samples
  *       (else 256) and un-mutes the pfft~ (muted otherwise, no FFT CPU).
  * Why:  the FFT split needs the mask in a buffer and Live must know the extra latency; Live follows runtime
- *       latency changes (verified in the Phase 9 probe). 3072 = dkLinD in gen/analysis.genexpr = pfft~ N - hop.
+ *       latency changes. 3072 = dkLinD in gen/analysis.genexpr = pfft~ N - hop.
  * Inlet messages:  buf <name> (resolved buffer name, also forwarded as `set <name>` to the pfft~),
  *       xover <Hz> (X-Over dial, clamped 40..500 like gen), sr <Hz>, slope <i> (alias xoSlope, 0..3; 3 = Linear).
  * Outlet 0: messages to the pfft~ left inlet (`set <name>`, `mute 0|1`).
  * Console prefix "duckScope:". The pure math (maskValues, latencyFor) is testable without Max (test/xover_linear_test.js).
  */
+
+"use strict";
+// Max js globals: plain assignment (a `var` here shadows the js object property, Max then ignores it)
 autowatch = 1;
 inlets = 1;
 outlets = 1;
+var self = this;   // the js object (strict mode: a plain function call has no `this`)
 
+var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
 var N = 4096;                 // pfft~ FFT size (MUST match the pfft~ box)
 var BINS = N / 2;             // mask bins 0..2047 (buffer~ ---xmask length)
 var W_OCT = 2 / 3;            // fixed transition width in octaves
@@ -91,7 +96,7 @@ function slope(i) {
         lastLin = lin;
         var lat = latencyFor(slopeIdx);
         applyLatency(lat);
-        post("duckScope: latency " + lat + " (Linear " + (lin ? "on" : "off") + ")\n");
+        if (DEBUG) post("duckScope: latency " + lat + " (Linear " + (lin ? "on" : "off") + ")\n");
         outlet(0, "mute", lin ? 0 : 1);
     }
 }
@@ -101,7 +106,7 @@ function xoSlope(i) { slope(i); }
 
 /* Set the patcher latency attribute (guarded: not available in the jsc test). */
 function applyLatency(n) {
-    if (typeof this.patcher !== "undefined" && this.patcher) this.patcher.setattr("latency", n);
+    if (typeof self.patcher !== "undefined" && self.patcher) self.patcher.setattr("latency", n);
 }
 
 /* Recompute and write the mask when buffer, sample rate and X-Over are all known and fc / sr / buffer changed. */
