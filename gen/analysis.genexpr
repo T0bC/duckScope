@@ -37,6 +37,7 @@
 //   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2 (Phase 4a)
 //   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
 //   in4, in5  Phase 4b-2: sidechain audio left / right (plugin~ outlets 2 / 3); SC mono = (in4 + in5) / 2
+//   in6, in7  Phase 9: low band left / right from pfft~ duck_split~ (FFT mask, already delayed by D = 3072 samples); only used while X-Over Slope = Linear
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
 //                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
@@ -178,9 +179,12 @@ History dkHp4Lz1(0);   // Phase 8: biquad Hp4L state 1 (TDF2, stages 3-4 = 48 dB
 History dkHp4Lz2(0);   // Phase 8: biquad Hp4L state 2 (TDF2, stages 3-4 = 48 dB)
 History dkHp4Rz1(0);   // Phase 8: biquad Hp4R state 1 (TDF2, stages 3-4 = 48 dB)
 History dkHp4Rz2(0);   // Phase 8: biquad Hp4R state 2 (TDF2, stages 3-4 = 48 dB)
-Delay dkDlyL(512);     // main audio left delayed by dkLA (read before write)
-Delay dkDlyR(512);     // right
-Delay dkDlySc(512);    // sidechain mono sum, delayed by dkLA (sidechain lane)
+Delay dkDlyL(4096);     // main audio left delayed by dkLA (read before write)
+Delay dkDlyR(4096);     // right
+Delay dkDlySc(4096);    // sidechain mono sum, delayed by dkLA (sidechain lane)
+Delay dkDlyRt(4096);    // Phase 9: reduction target delayed by dkLinD in Linear (aligns the undelayed trigger with the D-longer audio delay)
+Delay dkDlyLoL(512);    // Phase 9: pfft~ low band left delayed by dkLA more (total = dkLat)
+Delay dkDlyLoR(512);    // Phase 9: right
 Delay dkDlyA(256);     // input of moving average A, read at dkN
 Delay dkDlyB(256);     // input of moving average B, read at dkN
 // @instance begin
@@ -235,7 +239,12 @@ History rmsH@@(0);
 dkLA = 256;
 dkHoldM = 32;                 // safety margin (samples) for the detector delay; ramp = dkLA - dkHoldM samples
 dkN = (dkLA - dkHoldM) / 2;   // length of each of the two moving averages (112)
-scopeShift = dkLA;            // scope column shift in samples; set 0 if the Live test shows Live already shifts the transport for the device latency
+// Phase 9 Linear: X-Over Slope item 3 ("Linear") = pfft~ FFT-mask split. The audio then runs dkLinD samples later.
+dkLinD = 3072;                // pfft~ I/O delay = N - hop = 4096 - 1024. MUST match the pfft~ duck_split~ 4096 4 box and xover_linear.js (3328 - 256)
+dkLin = (xoSlope > 2.5) ? 1 : 0;
+dkLat = dkLA + dkLin * dkLinD;   // total audio delay (= reported device latency, set at runtime by xover_linear.js); dkLA alone keeps the hold / moving-average geometry
+dkLinScale = 1;               // pfft~ overlap-add gain correction for the low band, VERIFY with the TEMP probe; set to 1 / measured lo-in ratio if not unity
+scopeShift = dkLat;           // scope column shift in samples (runtime: dkLA, or dkLA + dkLinD in Linear); set 0 if the Live test shows Live already shifts the transport for the device latency
 
 ramp = in3;
 
@@ -340,3 +349,6 @@ if (scOn > 0.5) {
 out1 = col;
 out2 = dkL;    // Phase 6: ducked left  -> plugout~ inlet 0
 out3 = dkR;    // Phase 6: ducked right -> plugout~ inlet 1
+out4 = dkLoLinL;   // TEMP Phase 9 probe: Linear low band (left) -> peakamp~
+out5 = dkHiLinL;   // TEMP Phase 9 probe: Linear high band (left)
+out6 = dkInL;      // TEMP Phase 9 probe: delayed input (left)
