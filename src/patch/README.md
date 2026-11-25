@@ -40,26 +40,26 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 
 | Section | Concern |
 |---|---|
-| `audio_io` | `plugin~ 1 2 3 4` / `plugout~`: main + sidechain in -> gen~ -> ducked out (gen~ out2 / out3) |
-| `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis |
+| `audio_io` | `plugin~ 1 2 3 4` / `plugout~`: plugin~ feeds gen~ and the Linear split; plugout~ plays gen~ out 1 / 2 (3 boxes) |
+| `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis; `loadbang` -> one `t b b ...` trigger fixes the init order (buffer binds, then redraw / beat clocks) (9 boxes) |
 | `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
-| `buffers` | `buffer~` objects (scope columns, meta, Phase 9 `---xmask`) + the load-time messages that bind their names |
+| `buffers` | `buffer~` objects (scope columns, meta, `---xmask`) + the load-time messages that bind their names |
 | `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
 | `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
 | `settings_toggle` | Set button: shows the settings groups and widens the device (`setwidth 874 / 548` -> live.thisdevice; ready / preset load closes Set) |
-| `settings_pages` | show / hide / park messages of the Scope, sidechain-display and Duck groups (hidden `Settings Page` live.tab kept, unused) |
+| `settings_pages` | show / hide / park messages of the Scope, sidechain-display and Duck groups |
 | `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
 | `sidechain_source` | Trigger menu (SC Source: Beat / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
-| `big_view` | the Big button -> `pcontrol` -> `p bigview` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
+| `big_view` | the Big button -> `pcontrol` -> `p BigView` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
 | `ducker` | ducker wiring (DSP = `gen/ducker.genexpr`): Duck / Trigger / Depth bar / Lo / Hi / X-Over / Slope -> gen~ + views; X-Over dimming chain (live.colors theme tokens); Shape preset menu; `midiin -> midiparse -> counter` MIDI trigger; hidden `pattr duckShapePts` (Blob, shape points); Duck settings group (Threshold, Scope shows, Ducks, Slope) |
-| `linear_split` | Linear crossover (Slope item 3): `pfft~ duck_split~ 4096 4` (low band via `buffer~ ---xmask` mask) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate, runtime latency 256 / 3328, pfft~ mute). TEMP probe obj-441..450 until Live test 11 passes |
+| `linear_split` | Linear crossover (Slope item 3): `pfft~ duck_split~ 4096 4` (low band via `buffer~ ---xmask` mask) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate, runtime latency 256 / 3328, pfft~ mute). |
 
 ## Subpatchers
 
-`p bigview` (section `big_view`) is a box that contains a whole patcher (boxes + lines inside the box's `"patcher"` key). Its inner
+`p BigView` (section `big_view`) is a box that contains a whole patcher (boxes + lines inside the box's `"patcher"` key). Its inner
 ids (`obj-1` ...) are local to it and are not listed in `sections.json`; only the `p` box itself is. Patchlines inside it live inside it.
-Inspect it with `python3 tools/patch.py show bigview`-style lookups by id (`show obj-342`).
+Inspect it with `python3 tools/patch.py show obj-342`.
 
 ## Adding a box
 
