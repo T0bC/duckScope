@@ -1,13 +1,13 @@
 /*
  columns.js  --  buffer columns -> per-pixel data (min / max / signal order / color key)
 
- WHAT   Reads the channels gen~ writes into the scope buffer (see docs/PLAN.md 3.3) and reduces the
+ WHAT   Reads the channels gen~ writes into the scope buffer and reduces the
         2048 buffer columns to one entry per screen pixel: y of the column min / max, the 4 y values of
         Line mode (first, a, b, last in signal order), a silent flag, the color key and the break flag.
  WHY    This is the only place that knows the buffer channel layout and how columns merge into
-        pixels; draw_wave.js only reads the finished per-pixel arrays, so Phase 4 (Mid / Side /
-        sidechain lanes) adds more sources here without touching the stroke builders.
-        Phase 4a: one store per SIGNAL. scope_view.js calls create() twice (Mid = ---scope0, Side = ---side0,
+        pixels; draw_wave.js only reads the finished per-pixel arrays, so Stereo modes (Mid / Side /
+        sidechain lanes) add more sources here without touching the stroke builders.
+        one store per SIGNAL. scope_view.js calls create() twice (Mid = ---scope0, Side = ---side0,
         which has the identical 13-channel layout), so Side runs through the very same code path. A store can
         be placed in a vertical lane of the view: setScale(amp, mid, h, top) (top = lane y, default 0).
  DATA   create() returns one pixel store P (typed arrays are reused every frame, re-allocated only when
@@ -24,10 +24,9 @@
         N = (sum of the merged columns' TV) / (merged max - min), clamped >= 1 = how often the waveform
         sweeps over the pixel = overlap for the screen-blend emulation (Band Mix only, js/color/pixel_color.js).
         A buffer with only 12 channels (or another ramp) -> no TV, N = 1 (feature off).
- PHASE 4b-2: a third store (PSC) reads ---sc0, same layout and code path; nothing changed in this file.
- PHASES 4a (lane offset top in setScale), 2026-11-17 screen-blend emulation (TV channel, N), 3b (Line channels), 3c (band RMS, typed arrays, only needed channels peeked), 3c fix 2 (break
-        flag), 3d (moved out of scope_view.js)
 */
+
+"use strict";
 
 var COLS = 2048;             // frames per scope buffer
 var SILENCE = 0.0001;        // -80 dBFS: columns quieter than this are not drawn,
@@ -71,7 +70,7 @@ function create() {
 
     // setScale(amp, mid, h, top): y scale of this frame (amp = pixels for amplitude 1.0 incl. display gain,
     // mid = y of the centre line, h = height of the lane the data is clamped to, top = y of the lane's
-    // upper edge; Phase 4a: default 0 = the whole view, as before).
+    // upper edge; default 0 = the whole view, as before).
     P.setScale = function (amp, mid, h, top) {
         P.amp = amp; P.mid = mid; P.h = h; P.top = top || 0;
     };
@@ -88,7 +87,7 @@ function create() {
             P.bh = toArray(buf.peek(7, 0, COLS));
             if (P.bl.length < COLS || P.bm.length < COLS || P.bh.length < COLS) P.needBands = false;
         }
-        // 3c fix 2: break flag (gen~ 0-based ch 11 = 1-based 12); all modes since Fill got an edge (3d follow-up)
+        // break flag (gen~ 0-based ch 11 = 1-based 12);
         P.brkCh = toArray(buf.peek(12, 0, COLS));
         if (P.brkCh.length < COLS) P.brkCh = null;
         if (wantTv) {
