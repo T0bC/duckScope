@@ -1,10 +1,12 @@
-// xover_linear_test.js - jsc test for xover_linear.js (Phase 9, 2026-11-25)
+// xover_linear_test.js - jsc test for xover_linear.js
 // What: checks the Linear-crossover mask (maskValues) against values computed once with tools/linear_model.py
 //       (make_mask(fc, 2/3, 4096, sr)[:2048]) for fc 40 / 160 / 500 at 44.1 / 48 kHz (bins around the transition + far bins,
 //       tolerance 1e-9), the latency choice for slope 0..3, and the message flow (buf / sr / xover -> Buffer write, slope -> mute).
 // Why:  the js only runs inside Max; the mask formula must equal the offline model and the latency switch must be right.
 // Run:  jsc test/xover_linear_test.js -- <project root>   (tools/run_tests.py does this). Prints "XOVER LINEAR TEST OK".
 
+var DEBUG_ON = true;
+var autowatch, inlets, outlets;   // Max js object properties (strict mode needs them to exist)
 var ROOT = arguments[0] || ".";
 var outs = [], written = null, latSet = [], logs = [];
 function outlet() { outs.push(Array.prototype.slice.call(arguments)); }
