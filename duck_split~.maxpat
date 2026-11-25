@@ -229,7 +229,7 @@
       560,
       75
      ],
-     "text": "Linear crossover: pfft~ 4096 4 spectral low-pass. Each channel's FFT real / imag is multiplied by the same real mask (index~ ---xmask, one value per bin, written by xover_linear.js: 1 below X-Over, 0 above, raised cosine between). That gives a zero-phase low band, delayed by N - hop = 3072 samples; gen~ derives the high band as delayed input - low. The 'in 1' message inlet receives 'set <buffer name>' from xover_linear.js and passes it to index~, in case --- names are not resolved inside a pfft~ subpatcher"
+     "text": "Linear crossover: pfft~ 4096 4 spectral low-pass. Each channel's FFT real / imag is multiplied by the same real mask (index~ ---xmask, one value per bin, written by xover_linear.js: 1 below X-Over, 0 above, raised cosine between). That gives a zero-phase low band, delayed by 4032 samples (measured in the device: N - signal vector size); gen~ derives the high band as delayed input - low. The 'in 1' message inlet receives 'set <buffer name>' from xover_linear.js and passes it to index~, in case --- names are not resolved inside a pfft~ subpatcher"
     }
    }
   ],
