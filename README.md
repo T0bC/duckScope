@@ -2,7 +2,7 @@
 
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
 
-> **Status: work in progress.** Scope, sidechain input, full-band ducker (with lookahead) and the Lo / Hi split (12 / 24 / 48 dB) work. The linear-phase Slope option is being tested. Expect changes before the first release.
+> **Status: work in progress.** Scope, sidechain input, full-band ducker (with lookahead) and the Lo / Hi split (12 / 24 / 48 dB and Linear) work. Expect changes before the first release.
 
 ## What it does
 
@@ -30,7 +30,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Shape** menu: factory shapes, plus 8 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
 - **Live integration:** Gain, Offset, Depth, Threshold, Lo, Hi and X-Over can be modulated in clip envelopes (bipolar). On Push the audio controls come in two banks, *Duck* and *Options* (the scope is not shown on Push). The device prints nothing to the Max Console in normal use.
-- In testing: **Linear** as a fourth Slope option: FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition). It adds about 70 ms of latency (3328 samples) only while selected; switching re-aligns the tracks in Live (one click).
+- **Linear** (fourth Slope option): FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition); Lo and Hi add back up to exactly the input. It adds about 89 ms of latency (4288 samples at 48 kHz) only while selected; switching re-aligns the tracks in Live (one click).
 - Planned: a level meter (peak, RMS, short-term LUFS) in the top right corner of the scope, and an oversampled clipper whose result shows on the scope (dashed threshold lines, the unclipped audio as a shadow above them).
 
 ## Requirements
