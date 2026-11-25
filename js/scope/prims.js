@@ -7,12 +7,14 @@
         (scope_view.js passes this module to them).
  UNITS  amp = pixels for amplitude 1.0 INCLUDING the display gain, so dbToPx / pxToDb always speak
         true dBFS of the real signal (the Gain dial is divided out again).
- PHASES 2b (in scope_view.js), 3d (own module; the drawing context g is now an argument)
 */
+
+"use strict";
 
 // label(g, str, x, y, r, gr, b, a): draw a small 9 px text with its baseline at y.
 function label(g, str, x, y, r, gr, b, a) {
-    g.select_font_face("Arial");
+    // Ableton Sans like the patch labels; Max falls back to its default face if the font is missing. VERIFY in Live that it renders.
+    g.select_font_face("Ableton Sans Medium Regular");
     g.set_font_size(9);
     g.set_source_rgba(r, gr, b, a);
     g.move_to(x, y);
