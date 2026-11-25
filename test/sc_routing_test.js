@@ -1,4 +1,4 @@
-// sc_routing_test.js - jsc test for sc_routing.js (Phase 4b redesign, 2026-11-17)
+// sc_routing_test.js - jsc test for sc_routing.js
 // What: runs sc_routing.js against a mock LiveAPI whose Device I/O data is the Live API probe
 //       result of 2026-11-17 (2 audio inputs, 1 audio output, 1 MIDI input) and checks the menus
 //       and the routing writes.
@@ -92,6 +92,8 @@ function outlet(n) {
     outs[n].push(a[0] === "_parameter_range" ? "R:" + a.slice(1).join("|") : a.join(" "));
 }
 
+var DEBUG_ON = true;
+var autowatch, inlets, outlets;   // Max js object properties (strict mode needs them to exist)
 load(ROOT + "/sc_routing.js");
 
 // check(cond, msg): throw with msg if cond is false.
