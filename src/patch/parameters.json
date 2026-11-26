@@ -5,6 +5,7 @@
   "obj-65": ["Draw", "Draw", 0],
   "obj-66": ["Ghost", "Ghost", 0],
   "obj-67": ["Playhead", "Playhead", 0],
+  "obj-452": ["Meter", "Meter", 0],
   "obj-68": ["Freeze", "Freeze", 0],
   "parameterbanks": {"0": {"index": 0, "name": "Duck", "parameters": ["Duck", "SC Source", "Depth", "Depth Low", "Depth High", "X-Over", "Threshold", "X-Over Slope"]}, "1": {"index": 1, "name": "Options", "parameters": ["Duck Ch", "-", "-", "-", "-", "-", "-", "-"]}},
   "inherited_shortname": 1,
