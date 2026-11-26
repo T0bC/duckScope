@@ -55,6 +55,7 @@
    scramp <0..9>                    colour ramp of the SC layer (same list as ramp; default 5 = Viridis)
    bang                             redraw (driven by a qmetro, ~30 fps)
    draw <0|1|2>                     0 = Line (default), 1 = Fill, 2 = Outline
+   meter <0|1|2>                    level readout bottom-right (PK / RMS / LUFS): 0 = none, 1 = meter (default), 2 = meter + shade
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
    gain <dB>                        display gain 0..24 dB (waveform + 0 dBFS lines)
    ghost <0|1>                      1 = also show the previous sweep right of the playhead (default), 0 = hide it
@@ -93,7 +94,8 @@ Also: onclick on a point = drag it; Alt/Option on a segment = curve drag (vertic
  Buffer layout (the side buffer has the same layout as scope):
    scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band RMS (smoothed),
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
-   meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM
+   meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM,
+          5 = held peak dBFS, 6 = RMS 300 ms dB, 7 = LUFS short-term; <= -119 = silence
 
  BIG VIEW: the same file also runs in a second v8ui (varname "bigScopeView") inside the patcher
         "p BigView" (its own window). Both copies get every message through send / receive ---view. The big copy
@@ -162,8 +164,9 @@ var mGrid = loadModule("js/scope", "grid.js");
 var mHover = loadModule("js/scope", "hover.js");
 var mLanes = loadModule("js/scope", "lanes.js");
 var mDuckOverlay = loadModule("js/scope", "duck_overlay.js");
+var mMeter = loadModule("js/scope", "meter.js");
 var mShape = loadModule("js/shape", "shape_model.js");
-var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mShape);
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mMeter && mShape);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
@@ -177,6 +180,7 @@ var T = modulesOk ? mTiles.create() : null;                               // inc
 var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
 var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
 var duckDraw = modulesOk ? mDuckOverlay.create(mPrims, mShape) : null;
+var meterDraw = modulesOk ? mMeter.create() : null;
 var COLS = modulesOk ? mColumns.COLS : 2048;   // frames per scope buffer
 
 outlets = 1;                    // outlet 0: shapeedit messages
@@ -212,6 +216,7 @@ var gridOn = 1;             // Grid parameter: 1 = draw dB / time grid
 var xUnitsMs = 0;           // X Units parameter: 0 = beats, 1 = milliseconds
 var hover = null;           // {x, y} while the mouse is over the view, else null
 var pinDb = null;           // pinned reference level in dBFS (real signal), null = none
+var meterMode = 1;          // `meter` message: 0 = none, 1 = meter, 2 = meter + shade
 var duckOn = 0;             // `duck` message: 1 = shape overlay + editing
 var srcMode = 0;            // `srcmode` message: 0 Beat, 1 Audio trigger, 2 MIDI trigger (display only)
 var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Step
@@ -314,6 +319,12 @@ function scramp(i) {
 // playhead(on): 0 = hide, 1 = show the white playhead line.
 function playhead(on) {
     showPlayhead = on ? 1 : 0;
+    mgraphics.redraw();
+}
+
+// meter(n): level readout bottom-right: 0 = none, 1 = meter, 2 = meter + shade.
+function meter(n) {
+    meterMode = Math.max(0, Math.min(2, Math.round(Number(n) || 0)));
     mgraphics.redraw();
 }
 
@@ -592,7 +603,8 @@ function emitShape() {
     outlet.apply(null, [0, "shapeedit"].concat(mShape.serialize(duckPts)));
 }
 
-// trackArea(h): the shape area {top, h}: union of all lanes whose source is not the sidechain.
+// trackArea(h): the shape area {top, h}: union of all lanes whose source is not the sidechain, inset by 2 px
+// at top and bottom (gain 1 = upper 0 dB line, gain 0 = lower one).
 function trackArea(h) {
     var geo = mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
     var top = h, bot = 0;
@@ -601,7 +613,7 @@ function trackArea(h) {
         top = Math.min(top, geo[i].y); bot = Math.max(bot, geo[i].y + geo[i].h);
     }
     if (bot <= top) { top = 0; bot = h; }
-    return { top: top, h: bot - top };
+    return { top: top + 2, h: Math.max(1, bot - top - 4) };
 }
 
 // duckGainAt(y, a): gain 0..1 for a mouse y in the area a
@@ -778,7 +790,7 @@ function drawDuck(w, h, applied) {
         hot = mShape.hitPoint(duckPts, hover.x, hover.y - a.top, w, a.h, 8);
         if (hot < 0) hotH = mShape.hitHandle(duckPts, hover.x, hover.y - a.top, w, a.h, 7);
     }
-    duckDraw.draw(mgraphics, { w: w, top: a.top, h: a.h, pts: duckPts, applied: applied, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
+    duckDraw.draw(mgraphics, { w: w, vh: h, top: a.top, h: a.h, pts: duckPts, applied: applied, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -834,7 +846,7 @@ function paintBody() {
     // 1) peek. toArray() returns peek's array as is (no copy). Min/max + meta every frame
     // (hover, validity); the other channels only when pixels have to be recomputed.
     var bound = !!(bufScope && bufMeta);
-    var meta = bound ? toArray(bufMeta.peek(1, 0, 5)) : [];
+    var meta = bound ? toArray(bufMeta.peek(1, 0, 8)) : [];
     var mins = null, maxs = null;
     if (bound) {
         mins = toArray(bufScope.peek(1, 0, COLS));
@@ -951,7 +963,14 @@ function paintBody() {
     }
     T.prevCol = col;
 
-    if (pinDb !== null) for (i = 0; i < geo.length; i++) hoverDraw.drawPin(mgraphics, w, geo[i].mid, geo[i].amp, pinDb, geo[i].half);
+    // level meter: latch (5 Hz) and compute its rectangle first (the pin labels avoid it)
+    var mRect = null;
+    if (meterDraw) {
+        meterDraw.update(meta, Date.now());
+        mRect = meterDraw.rect(mgraphics, w, h, meterMode);
+    }
+
+    if (pinDb !== null) for (i = 0; i < geo.length; i++) hoverDraw.drawPin(mgraphics, w, geo[i].mid, geo[i].amp, pinDb, geo[i].half, mRect);
 
     // duck shape overlay: after the waveform, never cached in tiles
     if (duckOn) {
@@ -970,6 +989,9 @@ function paintBody() {
         mgraphics.line_to(lx, h);
         mgraphics.stroke();
     }
+
+    // level meter (above the playhead, below the hover readout)
+    if (mRect) meterDraw.draw(mgraphics, w, h, meterMode);
 
     // hover readout on top of everything: the lane under the mouse decides the level scale and the data
     if (hover && duckOn) {
