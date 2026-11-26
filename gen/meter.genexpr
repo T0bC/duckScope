@@ -1,0 +1,98 @@
+// meter.genexpr  --  duckScope gen~ part: level meter (peak hold, RMS, short-term LUFS)
+//
+// WHAT   Measures the stereo pair the scope analyses (scL / scR) in blocks of 100 ms and publishes three
+//        numbers to the meta buffer once per block:
+//          meta[5] held peak in dBFS (held until a higher peak, or 2 s without one)
+//          meta[6] RMS in dB over the last 300 ms (mean of both channels' power)
+//          meta[7] short-term LUFS: K-weighted (ITU-R BS.1770: high shelf + high-pass per channel,
+//                  channel powers summed) mean power of the last 30 blocks (3 s), -0.691 + 10 log10(P)
+//        Everything is floored at -120.
+// WHY    Its own file: independent of the beat clock and the column writer; runs once (main instance).
+// HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it where "// @include gen/meter.genexpr"
+//        stands in gen/analysis.genexpr (after the ducker, which produces scL / scR). Declarations
+//        (History mt*, Data mtKRing / mtRRing) live at the top of analysis.genexpr; this part has code only.
+// K-WEIGHTING  coefficients come from the BS.1770 analog prototypes (shelf f0 1681.97 Hz, gain 3.9998 dB,
+//        Q 0.70718; high-pass f0 38.1355 Hz, Q 0.50033) via the bilinear transform, so they are right for any
+//        samplerate; recomputed only when the samplerate changes (mtSrLast).
+// INPUT  scL, scR   OUTPUT  poke(metaBuf, ..., 5..7)
+
+// --- 0. K-weighting coefficients (only when samplerate changed) -------------
+if (samplerate != mtSrLast) {
+    mtSrLast = samplerate;
+    mtN = max(1, round(0.1 * samplerate));
+    mtHoldN = 2 * samplerate;
+    // stage 1: high shelf
+    mtK = tan(3.141592653589793 * 1681.974450955533 / samplerate);
+    mtVh = pow(10, 3.999843853973347 / 20);
+    mtVb = pow(mtVh, 0.4996667741545416);
+    mtQ = 0.7071752369554196;
+    mtA0 = 1 + mtK / mtQ + mtK * mtK;
+    mtB0 = (mtVh + mtVb * mtK / mtQ + mtK * mtK) / mtA0;
+    mtB1 = 2 * (mtK * mtK - mtVh) / mtA0;
+    mtB2 = (mtVh - mtVb * mtK / mtQ + mtK * mtK) / mtA0;
+    mtA1 = 2 * (mtK * mtK - 1) / mtA0;
+    mtA2 = (1 - mtK / mtQ + mtK * mtK) / mtA0;
+    // stage 2: high-pass (b = 1, -2, 1)
+    mtK = tan(3.141592653589793 * 38.13547087602444 / samplerate);
+    mtQ = 0.5003270373238773;
+    mtC0 = 1 + mtK / mtQ + mtK * mtK;
+    mtC1 = 2 * (mtK * mtK - 1) / mtC0;
+    mtC2 = (1 - mtK / mtQ + mtK * mtK) / mtC0;
+}
+
+// --- 1. K-weight both channels (transposed direct form II) -------------------
+mtY = mtB0 * scL + mtLs1;
+mtLs1 = mtB1 * scL - mtA1 * mtY + mtLs2;
+mtLs2 = mtB2 * scL - mtA2 * mtY;
+mtZL = mtY + mtLh1;
+mtLh1 = -2 * mtY - mtC1 * mtZL + mtLh2;
+mtLh2 = mtY - mtC2 * mtZL;
+
+mtY = mtB0 * scR + mtRs1;
+mtRs1 = mtB1 * scR - mtA1 * mtY + mtRs2;
+mtRs2 = mtB2 * scR - mtA2 * mtY;
+mtZR = mtY + mtRh1;
+mtRh1 = -2 * mtY - mtC1 * mtZR + mtRh2;
+mtRh2 = mtY - mtC2 * mtZR;
+
+// --- 2. accumulate this sample ------------------------------------------------
+mtA = max(abs(scL), abs(scR));
+mtPk = max(mtPk, mtA);
+mtSumR = mtSumR + (scL * scL + scR * scR) * 0.5;
+mtSumK = mtSumK + mtZL * mtZL + mtZR * mtZR;
+
+// --- 3. peak hold: a new maximum restarts the 2 s age ---------------------------
+if (mtA >= mtHeld) {
+    mtHeld = mtA;
+    mtAge = 0;
+} else {
+    mtAge = mtAge + 1;
+}
+
+// --- 4. block end: store, average, publish, reset -------------------------------
+mtCnt = mtCnt + 1;
+if (mtCnt >= mtN) {
+    if (mtAge >= mtHoldN) {
+        mtHeld = mtPk;
+        mtAge = 0;
+    }
+    poke(mtKRing, mtSumK / mtN, mtIdx);
+    poke(mtRRing, mtSumR / mtN, mtIdx);
+    mtIdx = (mtIdx + 1) % 30;
+    mtAvgK = 0;
+    mtAvgR = 0;
+    for (mtI = 0; mtI < 30; mtI += 1) {
+        mtAvgK = mtAvgK + peek(mtKRing, mtI);
+    }
+    // RMS: the 3 newest blocks (mtIdx points at the oldest slot, so newest = mtIdx - 1, - 2, - 3)
+    for (mtI = 1; mtI <= 3; mtI += 1) {
+        mtAvgR = mtAvgR + peek(mtRRing, (mtIdx + 30 - mtI) % 30);
+    }
+    poke(metaBuf, max(-120, 20 * log10(max(mtHeld, 0.000001))), 5, 0);
+    poke(metaBuf, max(-120, 10 * log10(max(mtAvgR / 3, 0.000000000001))), 6, 0);
+    poke(metaBuf, max(-120, -0.691 + 10 * log10(max(mtAvgK / 30, 0.000000000001))), 7, 0);
+    mtCnt = 0;
+    mtPk = 0;
+    mtSumR = 0;
+    mtSumK = 0;
+}
