@@ -25,8 +25,9 @@
 //        on is neither flushed (stale accumulators) nor counted as a jump.
 //        A third paste `as sc` (names + "C", scope0 -> sc0) analyses the sidechain audio; gated by Param scOn in analysis.genexpr
 //        exactly like the side instance (lastColC parked at -1 while off).
-// DUCKER  main instance only: ch 7 = min ducker gain in the column (dkMinG, fed by gen/ducker.genexpr). Ch 2 (trigger flag, dkTrigAcc)
-// TIMELINE  col now comes from the shifted phaseScope (analysis.genexpr), so it follows the delayed audio; dkK is already delayed-aligned.
+// DUCKER  main instance only: ch 7 = min ducker gain in the column (dkMinG, fed by clKd = the applied gain on the output timeline).
+// CLIPPER main instance only: ch 2 / ch 3 = lowest / highest pre-clip mono sample (clPre, gen/clipper.genexpr; 0 while Clip is Off or Delta is On).
+// TIMELINE  col now comes from the shifted phaseScope (analysis.genexpr), so it follows the delayed audio; clKd and clPre are delayed-aligned.
 
 // --- 4. accumulate min/max, flush when the column changes -----------------
 if (col != lastCol@@) {
@@ -43,6 +44,8 @@ if (col != lastCol@@) {
         poke(scope0, accTv@@, lastCol@@, 12);                   // channel 12 = total variation of the column (screen-blend emulation)
         // @if main
         poke(scope0, dkMinG, lastCol, 7);       // channel 7 = minimum applied duck gain in the column (1 = Duck Off)
+        poke(scope0, accPreMin, lastCol, 2);    // channel 2 = lowest pre-clip mono sample
+        poke(scope0, accPreMax, lastCol, 3);    // channel 3 = highest pre-clip mono sample
         // @endif
     }
     // discontinuity = the new column is not lastCol+1 (mod 2048). The flag
@@ -65,7 +68,9 @@ if (col != lastCol@@) {
     }
     // @endif
     // @if main
-    dkMinG = dkK;          // restart the duck accumulators with this sample (it belongs to the new column)
+    dkMinG = clKd;         // restart the duck accumulators with this sample (it belongs to the new column)
+    accPreMin = clPre;
+    accPreMax = clPre;
     // @endif
     accMin@@ = mono@@;
     accMax@@ = mono@@;
@@ -78,7 +83,9 @@ if (col != lastCol@@) {
     lastCol@@ = col;
 } else {
     // @if main
-    dkMinG = min(dkMinG, dkK);
+    dkMinG = min(dkMinG, clKd);
+    accPreMin = min(accPreMin, clPre);
+    accPreMax = max(accPreMax, clPre);
     // @endif
     cnt@@ = cnt@@ + 1;
     if (mono@@ < accMin@@) { tMin@@ = cnt@@; }   // strict: ties keep the earlier time
