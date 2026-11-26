@@ -535,9 +535,13 @@ function duckBegin(stereoMode, scMode, scv) {
     });
 });
 
+// gestureShape(): fixed start shape for the gesture scenarios (one bent rise to 1 at 0.6, then flat), so their
+// pixel coordinates stay valid whatever the factory default is
+function gestureShape() { shape(0, 0, -0.48, 0.6, 1, 0, 1, 1, 0); }
+
 // gestures: add (snapped) / add with Shift (free) / move / curve (Option) / delete (dblclick); emitted on mouse-up only
 run("duck_gestures", function () {
-    duckBegin(0, 0, 0); duck(1);
+    duckBegin(0, 0, 0); gestureShape(); duck(1);
     mdown(210, 50); mdrag(230, 60); frame(); mdrag(250, 40); mup(250, 40); frame();      // add + drag, snapped x
     mdown(100, 20, true); mdrag(104, 22, true); mup(104, 22); frame();                    // Shift: free x
     mdown(300, 100, false, true); frame();                                                // Option on empty space: adds a point
@@ -549,15 +553,15 @@ run("duck_gestures", function () {
     ondblclick(0, 0); frame();                                                            // first point cannot be deleted
     onidleout(); frame();
 });
-// mid-handles. Pump: segment (0,0)->(0.6,1) has its handle at x = 0.3 (126 px of 420); area height 169
+// mid-handles. Pump (preset 1): segment (0,0)->(0.5,1), curve 0.654, has its handle at x = 0.25 (105 px of 420); area height 169
 function gy(g) { return 169 * (1 - g); }
 run("duck_handles", function () {
-    duckBegin(0, 0, 0); duck(1);
-    var hy = gy(0.7377);                                                       // Pump handle: curve -0.48 -> f(0.5) = 0.7377
-    onidle(126, hy); frame();                                                  // hover on the handle: label "drag = bend"
-    mdown(126, hy); mdrag(126, gy(0.9)); frame(); sv(); mdrag(126, gy(0.3)); mup(126, gy(0.3)); frame(); sv();   // bend drag, midpoint follows y
+    duckBegin(0, 0, 0); duck(1); preset(1);
+    var hy = gy(0.03998988);                                                   // Pump handle: curve 0.654 -> f(0.5) = 1 / (1 + 129^0.654)
+    onidle(105, hy); frame();                                                  // hover on the handle: label "drag = bend"
+    mdown(105, hy); mdrag(105, gy(0.9)); frame(); sv(); mdrag(105, gy(0.3)); mup(105, gy(0.3)); frame(); sv();   // bend drag, midpoint follows y
     TEST.out.push("--- bent");
-    ondblclick(126, gy(0.3)); frame(); sv();                                   // straighten: curve 0, emitted
+    ondblclick(105, gy(0.3)); frame(); sv();                                   // straighten: curve 0, emitted
     TEST.out.push("--- straightened");
     onidle(294, gy(1)); frame(); mdown(294, gy(1)); mup(294, gy(1)); frame();  // flat segment (0.6..1, y 1): no handle, click adds a point
     TEST.out.push("--- flat");
@@ -571,14 +575,14 @@ run("duck_handle_priority", function () {
     TEST.out.push("--- handle");
 });
 run("duck_pin_disabled", function () {
-    duckBegin(0, 0, 0);
+    duckBegin(0, 0, 0); gestureShape();
     onclick(50, 40); frame();                // Duck Off: pins
     onclick(50, 40); frame();                // unpins
     duck(1); mdown(60, 80); mup(60, 80); frame();   // On: no pin, adds point
     duck(0); frame();
 });
 run("duck_snap", function () {
-    duckBegin(0, 0, 0); duck(1);
+    duckBegin(0, 0, 0); gestureShape(); duck(1);
     mdown(100, 30); mup(100, 30);            // 100 / 420 = 0.238 -> 0.25
     mdown(160, 30, true); mup(160, 30);      // Shift: 0.381
     frame();
@@ -603,7 +607,7 @@ run("duck_presets_big", function () {
     mdown(150, 60); mdrag(160, 70); mup(160, 70); frame(); sv();                      // own edit: emits, buffer untouched
 });
 run("duck_shapebuf_default", function () {
-    duckBegin(0, 0, 0); sv();                // default Pump rendered on bind
+    duckBegin(0, 0, 0); sv();                // default Step rendered on bind
     shape(0, 0, 0, 1, 1, 0); sv();
 });
 run("duck_missing_data", function () {
@@ -619,7 +623,7 @@ function menuBegin(fs) {
 }
 function marker(t) { TEST.out.push("--- " + t); }
 run("duck_menu_build", function () {
-    menuBegin();                                        // empty library: 8 factory + 8 disabled user + 8 save items
+    menuBegin();                                        // empty library: 8 factory + 4 disabled user + 4 save items
     marker("rebuild"); shapemenu("rebuild");
 });
 run("duck_menu_factory", function () {
@@ -630,15 +634,23 @@ run("duck_menu_factory", function () {
 });
 run("duck_menu_user", function () {
     menuBegin(); TEST.out.length = 0;
-    preset(3);                                          // Two-Stage as the shape to save
-    shapemenu(19 + 2); marker("saved to User 3 (item 21)");   // layout: 0 label, 1-8 factory, 9 sep, 10-17 user, 18 sep, 19-26 save
+    preset(3);                                          // Kick Tight as the shape to save
+    shapemenu(15 + 2); marker("saved to User 3 (item 17)");   // layout: 0 label, 1-8 factory, 9 sep, 10-13 user, 14 sep, 15-18 save
     marker("file: " + TEST.fs[LIBP]);
-    preset(6); TEST.out.push("--- gate loaded, now load User 3");
+    preset(6); TEST.out.push("--- Soft loaded, now load User 3");
     shapemenu(10 + 2); sv(); marker("loaded User 3");
-    shapemenu(10 + 4); marker("empty User 5 ignored");
-    shapemenu(28); marker("clear User 3 (first clear item, 28)");
+    shapemenu(10 + 3); marker("empty User 4 ignored");
+    shapemenu(20); marker("clear User 3 (first clear item, 20)");
     marker("file: " + TEST.fs[LIBP]);
-    TEST.failWrite = true; shapemenu(19); marker("save failure");
+    TEST.failWrite = true; shapemenu(15); marker("save failure");
+});
+run("duck_menu_label", function () {
+    menuBegin(); FX.advance(900); frame({ win: 1 }); marker("fresh device (Step)");
+    shapemenu(2); marker("choose Pump");
+    duck(1); frame(); mdown(300, 100, false, true); mdrag(310, 80); frame(); mup(310, 80); marker("edit gesture");
+    shape(0, 0, 0.673, 0.25, 0.774, -0.603, 0.5, 1, 0, 1, 1, 0); marker("external Kick Tight");
+    shapemenu(15); marker("save to User 1");
+    preset(1); marker("preset Pump");
 });
 run("duck_menu_foreign_save", function () {
     // another instance saved into User 2 meanwhile: loading re-reads the file
@@ -664,7 +676,7 @@ run("duck_menu_path_forms", function () {
     var keep = patcher.filepath, outp = [];
     ["Macintosh HD:/Users/anna/Music/Live/Set/dev.amxd", "/Users/bob/Library/Application Support/x/duckScope.amxd", "/Volumes/Data/Devices/duckScope.amxd", "duckScope.amxd"].forEach(function (f) {
         patcher.filepath = f; TEST.fs = {};
-        begin("kick"); bind4(); shapebuf("shape"); TEST.out.length = 0; shapemenu(19);
+        begin("kick"); bind4(); shapebuf("shape"); TEST.out.length = 0; shapemenu(15);
         outp.push(f + " => " + Object.keys(TEST.fs).join(","));
     });
     patcher.filepath = keep;
