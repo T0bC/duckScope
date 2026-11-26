@@ -9,7 +9,7 @@
 //        Everything is floored at -120.
 // WHY    Its own file: independent of the beat clock and the column writer; runs once (main instance).
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it where "// @include gen/meter.genexpr"
-//        stands in gen/analysis.genexpr (after the ducker, which produces scL / scR). Declarations
+//        stands in gen/analysis.genexpr (after the clipper, which produces scL / scR). Declarations
 //        (History mt*, Data mtKRing / mtRRing) live at the top of analysis.genexpr; this part has code only.
 // K-WEIGHTING  coefficients come from the BS.1770 analog prototypes (shelf f0 1681.97 Hz, gain 3.9998 dB,
 //        Q 0.70718; high-pass f0 38.1355 Hz, Q 0.50033) via the bilinear transform, so they are right for any
