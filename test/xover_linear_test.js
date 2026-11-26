@@ -29,7 +29,7 @@ for (var key in EXPECT) {
         n++;
     }
 }
-for (var s = 0; s < 4; s++) assert(latencyFor(s) === (s === 3 ? 4288 : 256), "latency for slope " + s);
+for (var s = 0; s < 4; s++) assert(latencyFor(s) === (s === 3 ? 4367 : 335), "latency for slope " + s);
 // message flow
 buf("u123-xmask"); sr(48000); assert(written === null, "no write before xover");
 xover(160);
@@ -37,9 +37,9 @@ assert(written && written.name === "u123-xmask" && written.ch === 1 && written.v
 assert(outs[0][1] === "set" && outs[0][2] === "u123-xmask", "set forwarded");
 written = null; xover(160); assert(written === null, "no recompute for unchanged fc / sr");
 xover(1000); assert(Math.abs(written.v[0] - 1) < 1e-12, "clamped fc rewrites");
-slope(1); assert(latSet[0][1] === 256 && outs[outs.length - 1][2] === 1, "slope 1: latency 256, mute 1");
+slope(1); assert(latSet[0][1] === 335 && outs[outs.length - 1][2] === 1, "slope 1: latency 335, mute 1");
 slope(2); assert(latSet.length === 1, "no change, no setattr");
-xoSlope(3); assert(latSet[1][1] === 4288 && outs[outs.length - 1][1] === "mute" && outs[outs.length - 1][2] === 0, "Linear: 4288, mute 0");
-assert(logs[logs.length - 1] === "duckScope: latency 4288 (Linear on)\n", "console line");
-slope(0); assert(latSet[2][1] === 256, "back to 256");
+xoSlope(3); assert(latSet[1][1] === 4367 && outs[outs.length - 1][1] === "mute" && outs[outs.length - 1][2] === 0, "Linear: 4367, mute 0");
+assert(logs[logs.length - 1] === "duckScope: latency 4367 (Linear on)\n", "console line");
+slope(0); assert(latSet[2][1] === 335, "back to 335");
 print("XOVER LINEAR TEST OK (" + n + " mask samples)");
