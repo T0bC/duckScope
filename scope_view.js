@@ -69,7 +69,7 @@
    srcmode <0|1|2>                  Beat / Audio trigger / MIDI trigger (display only)
    shape x0 y0 c0 x1 y1 c1 ...      set the points (flat triples; malformed input ignored; ignored during a drag).
                                     Both views keep the points; only the device view renders the shape buffer.
-   preset <0..7>                    factory preset (Pump, Pump Short, Pump Long, Two-Stage, Soft, Hard Cut, Gate 1/2, Gate 1/4).
+   preset <0..7>                    factory preset (Step, Pump, Late Snap, Kick Tight, Dip, Click, Soft, Gate 1/4).
                                     Device view only: set points, render, emit shapeedit
    shapemenu <index|rebuild>        umenu choice (index into the layout built by the device view) or rebuild.
                                     Device view only (Big ignores it). Outlet 0 answers with `shapemenu clear|append ...|
@@ -214,7 +214,7 @@ var hover = null;           // {x, y} while the mouse is over the view, else nul
 var pinDb = null;           // pinned reference level in dBFS (real signal), null = none
 var duckOn = 0;             // `duck` message: 1 = shape overlay + editing
 var srcMode = 0;            // `srcmode` message: 0 Beat, 1 Audio trigger, 2 MIDI trigger (display only)
-var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Pump
+var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Step
 var bufShape = null;        // Buffer object of the shape buffer (device view only), null = not bound
 var SHAPE_N = 1024;         // frames of the shape buffer
 var drag = null;            // active shape drag: {mode: "point"|"curve"|"bend", idx, y0, c0, shift} or null
@@ -373,6 +373,7 @@ function shape() {
     if (!p) return;
     duckPts = p;
     renderShape();
+    updateMenuLabel();
     mgraphics.redraw();
 }
 
@@ -381,6 +382,7 @@ function preset(i) {
     if (!modulesOk || isBig) return;
     var n = Math.round(Number(i) || 0), names = mShape.presetNames();
     if (n < 0 || n >= names.length) n = 0;
+    lastChoice = { t: "factory", n: n };
     setShape(mShape.presets(n));
     if (DEBUG) post(tag + ": shape preset " + names[n] + " (" + duckPts.length + " points)\n");
 }
@@ -390,16 +392,20 @@ function setShape(pts) {
     duckPts = pts;
     renderShape();
     emitShape();
+    updateMenuLabel();
     mgraphics.redraw();
 }
 
 // ---- PRESET MENU + USER LIBRARY ----------------------------------------------------------------
-// Library file: {"version": 1, "slots": [null | flat point list, x8]}, one GLOBAL file for all sets / instances.
+// Library file: {"version": 1, "slots": [null | flat point list, x4]}, one GLOBAL file for all sets / instances.
 // File API: Max `Dict` (import_json / export_json, documented in C74/help/max/dict_test.js; the JS docs folder has
 // no Dict page). Chosen because it parses / writes JSON itself and takes a plain path. Reads first check the file
 // with libExists() (Max `File`), because Dict prints "dictwrap: file not found" to the Console even inside try/catch.
-var LIB_SLOTS = 8;
+var LIB_SLOTS = 4;
 var LIB_FILE = "duckScope-shapes.json";
+var libSlots = [];           // user slots as read by the last buildMenu() (null | flat list), for label matching
+var lastChoice = null;       // last explicit menu choice {t: "factory" | "user", n}; wins when it still matches the shape
+var checkedItem = -1;        // umenu item currently carrying the check mark (-1 = none)
 var menuLayout = [];         // one entry per umenu item (same order as appended): {t: label|sep|factory|user|save|clear, n}
 var libWarned = false;       // the "library disabled" Console line is posted once
 
@@ -430,7 +436,7 @@ function libExists(path) {
     } catch (e) { return false; }
 }
 
-// libRead(): the 8 slots (null | flat list) freshly read from the file; [] filled with null on a missing / bad file;
+// libRead(): the 4 slots (null | flat list) freshly read from the file; [] filled with null on a missing / bad file;
 // null when the library is disabled (no path).
 function libRead() {
     var path = libPath(), slots = [], i;
@@ -471,7 +477,7 @@ function libWrite(slots) {
 function buildMenu() {
     if (isBig || !modulesOk) return;
     var slots = libRead(), names = mShape.presetNames(), i, L = [];
-    L.push({ t: "label", n: 0, s: "Shape..." });
+    L.push({ t: "label", n: 0, s: "Custom" });
     for (i = 0; i < names.length; i++) L.push({ t: "factory", n: i, s: names[i] });
     if (slots) {
         L.push({ t: "sep" });
@@ -485,27 +491,52 @@ function buildMenu() {
         }
     }
     menuLayout = L;
+    libSlots = slots || [];
+    checkedItem = -1;
     outlet(0, "shapemenu", "clear");
     for (i = 0; i < L.length; i++) {
         outlet(0, "shapemenu", "append", L[i].t === "sep" ? "<separator>" : L[i].s);
         if (L[i].off) outlet(0, "shapemenu", "enableitem", i, 0);
     }
-    outlet(0, "shapemenu", "set", 0);
+    updateMenuLabel();
+}
+
+// updateMenuLabel(): device view only: show the name of the menu item whose points equal the current shape
+// (last explicit choice first, then the first factory preset, then the first user slot) and check it;
+// no match = item 0 "Custom" without a check mark.
+function updateMenuLabel() {
+    if (isBig || !modulesOk || !menuLayout.length || !duckPts) return;
+    var cur = JSON.stringify(mShape.serialize(duckPts)), names = mShape.presetNames(), want = -1, i, e;
+    function find(t, n) {
+        for (var k = 0; k < menuLayout.length; k++) if (menuLayout[k].t === t && menuLayout[k].n === n) return k;
+        return -1;
+    }
+    function matches(t, n) {
+        if (t === "factory") return n >= 0 && n < names.length && JSON.stringify(mShape.serialize(mShape.presets(n))) === cur;
+        return !!libSlots[n] && JSON.stringify(libSlots[n]) === cur;
+    }
+    if (lastChoice && matches(lastChoice.t, lastChoice.n)) want = find(lastChoice.t, lastChoice.n);
+    for (i = 0; want < 0 && i < names.length; i++) if (matches("factory", i)) want = find("factory", i);
+    for (i = 0; want < 0 && i < LIB_SLOTS; i++) if (matches("user", i)) want = find("user", i);
+    if (want < 0) want = 0;
+    if (checkedItem >= 0 && checkedItem !== want) outlet(0, "shapemenu", "checkitem", checkedItem, 0);
+    outlet(0, "shapemenu", "set", want);
+    if (want > 0 && checkedItem !== want) outlet(0, "shapemenu", "checkitem", want, 1);
+    checkedItem = want > 0 ? want : -1;
 }
 
 // shapemenu(arg): `rebuild` = build the menu; a number = umenu index chosen by the user (mapped through menuLayout).
-// Device view only. Afterwards the label is shown again (`shapemenu set 0`).
+// Device view only. Afterwards updateMenuLabel() shows the item that matches the shape.
 function shapemenu(arg) {
     if (isBig || !modulesOk) return;
     if (arg === "rebuild") { buildMenu(); return; }
     var idx = Math.round(Number(arg)), e = menuLayout[idx];
     if (isNaN(idx) || !e) return;
-    if (e.t === "factory") { preset(e.n); outlet(0, "shapemenu", "set", 0); return; }
-    if (e.t === "user") { loadUser(e.n); outlet(0, "shapemenu", "set", 0); return; }
+    if (e.t === "factory") { preset(e.n); return; }
+    if (e.t === "user") { loadUser(e.n); return; }
     if (e.t === "save") { saveUser(e.n); return; }
     if (e.t === "clear") { clearUser(e.n); return; }
-    // label / separator: nothing to do
-    outlet(0, "shapemenu", "set", 0);
+    updateMenuLabel();   // label / separator: nothing to load, restore the display
 }
 
 // loadUser(n): re-read the file, load slot n (0-based) as the shape.
@@ -513,6 +544,7 @@ function loadUser(n) {
     var slots = libRead();
     var pts = slots && slots[n] ? mShape.parse(slots[n].slice()) : null;
     if (!pts) { post(tag + ": shape User " + (n + 1) + " is empty or unreadable\n"); buildMenu(); return; }
+    lastChoice = { t: "user", n: n };
     setShape(pts);
     if (DEBUG) post(tag + ": shape User " + (n + 1) + " (" + pts.length + " points)\n");
 }
@@ -522,6 +554,7 @@ function saveUser(n) {
     var slots = libRead();
     if (slots && duckPts) {
         slots[n] = mShape.serialize(duckPts);
+        lastChoice = { t: "user", n: n };
         if (libWrite(slots) && DEBUG) post(tag + ": shape saved to User " + (n + 1) + " (" + libPath() + ")\n");
     }
     buildMenu();
@@ -542,7 +575,6 @@ function shapebuf(name) {
     if (isBig) return;
     try { bufShape = new Buffer(name); } catch (e) { bufShape = null; post(tag + ": shapebuf " + name + " failed: " + e + "\n"); return; }
     renderShape();
-    buildMenu();
     buildMenu();
 }
 
@@ -622,8 +654,8 @@ function ondblclick(x, y) {
     var hi = mShape.hitPoint(duckPts, x, y - a.top, w, a.h, 8);
     var bi = hi >= 0 ? -1 : mShape.hitHandle(duckPts, x, y - a.top, w, a.h, 7);
     drag = null; duckEdited = false;
-    if (hi >= 0 && mShape.deletePoint(duckPts, hi)) { renderShape(); emitShape(); }
-    else if (bi >= 0) { mShape.setCurve(duckPts, bi, 0); renderShape(); emitShape(); }   // double-click a handle = straighten
+    if (hi >= 0 && mShape.deletePoint(duckPts, hi)) { renderShape(); emitShape(); updateMenuLabel(); }
+    else if (bi >= 0) { mShape.setCurve(duckPts, bi, 0); renderShape(); emitShape(); updateMenuLabel(); }   // double-click a handle = straighten
     mgraphics.redraw();
 }
 
@@ -644,7 +676,7 @@ function ondrag(x, y, but, cmd, shift) {
     hover = { x: x, y: y };
     if (duckOn && modulesOk) {
         if (drag) {
-            if (but === 0) { drag = null; if (duckEdited) emitShape(); duckEdited = false; }   // mouse-up: commit
+            if (but === 0) { drag = null; if (duckEdited) { emitShape(); updateMenuLabel(); } duckEdited = false; }   // mouse-up: commit
             else duckDrag(x, y, shift);
         }
         mgraphics.redraw();
