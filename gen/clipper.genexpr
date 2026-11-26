@@ -1,0 +1,472 @@
+// clipper.genexpr  --  duckScope gen~ part: oversampled clipper with true-peak limiter
+//
+// WHAT   Clips the ducker output (dkL / dkR) at a threshold, 2x / 4x / 8x oversampled, and outputs clL / clR. Everything
+//        runs at a constant latency of clLat = 79 samples (clLc = 63 for the oversampled clipper + 16 for the limiter,
+//        for EVERY factor, curve and on / off state, so Live's latency compensation never changes):
+//          path      residual: out = dry(clLc) + D( curve(u) - lin(u) ), u = up-sampled input / threshold; the residual is
+//                    exactly 0 where every sample of the ADAA kernel lies inside the curve's linear region, so
+//                    below the threshold the audio is the dry signal delayed by clLc, bit for bit
+//          up / down cascade of linear-phase halfband stages (90 dB, tables in gen/clip_coefs.genexpr), polyphase:
+//                    up: even phase = symmetric FIR on the input (folded taps), odd phase = the input delayed by k;
+//                    down: symmetric FIR on the even samples + 0.5 * the odd samples delayed by k + 1
+//          curves    0 Hard, 1 Soft Knee (k = 0.2), 2 Cubic, 3 Quintic: ADAA order 2 (Bilbao et al., IEEE SPL 24(7), 2017;
+//                    Parker et al., DAFx-16): triangular kernel on the piecewise-linear input, delay 1 oversampled sample;
+//                    4 Tanh: plain tanh, no ADAA. clF / clF1 / clF2 (clip_coefs) = f, int f, int int f at threshold 1.
+//                    Fallback to the weight centroids when a difference is below 0.001.
+//          alignment per (factor, ADAA order) the model plans `pad` oversampled-rate samples before the down cascade and
+//                    `extra` base samples after it (clPlan); the dry path is delayed by clLc.
+//          channels  duckCh 0: L / R (clipLink 1: one gain from max(|L|, |R|) applied to both, 0: independent);
+//                    1 Mid: only M = (L + R) / 2 is clipped, its residual is added to L and R;
+//                    2 Side: only S = (L - R) / 2 is clipped, its residual is added to L and subtracted from R.
+//                    The mid / side conversion happens before the up-sampling (linear).
+//          limiter   (clipTp) 16-sample look-ahead true-peak limiter with the (smoothed) threshold as ceiling, so the output true
+//                    peak stays at or below the threshold in every channel mode: 4x polyphase true-peak interpolator
+//                    (ITU-R BS.1770-4 Annex 2 style) on the stereo pair, reduction q = 1 - ceiling / peak, max-hold over 24
+//                    samples, moving average over 8 samples; the audio is delayed by 16 samples (Off = plain delay).
+//          delta     (clipDelta) output = dry(clLat) - output = what the clipper and limiter remove.
+//          meters    meta[8] = held maximum gain reduction (dB, >= 0) of clipper + limiter, meta[9] = held true peak of
+//                    the output (dBTP, 4x); hold logic as the peak in gen/meter.genexpr; written once per meter block.
+//          scope     the scope timeline is delayed by clLat more: scL / scR (Post = clL / clR, Pre = dkInL / dkInR delayed),
+//                    the sidechain lane clScDel, the applied-gain clKd (scope ch 7) and the pre-clip mono clPre (ch 2 / 3).
+// WHY    Threshold changes are smoothed (10 ms one-pole); switching Clip / Oversampling / Curve / Link / Duck Ch fades the
+//        residual out (7.5 ms), resets the filter and ADAA states, holds 128 samples to warm them up and fades in; Delta and
+//        TP Safe crossfade over 10 ms. While Clip is Off (and all fades are done) the part costs next to nothing: the
+//        output is the dry signal delayed by exactly clLat.
+// HOW IT IS USED  NOT standalone: tools/amxd.py pack pastes it where "// @include gen/clipper.genexpr" stands in
+//        gen/analysis.genexpr (after the ducker; gen/clip_coefs.genexpr is included at the top). Declarations (Param
+//        clip*, History cl*, Data cl*, Delay clDly*) live in analysis.genexpr; this part has code only.
+//        Every ring buffer is a Data with the doubled-write trick: a sample is written at slot h and h + R, the sample
+//        `i` lags back is read at h + R - i (no modulo in the filter loops). Ring ids (clHead): 0..17 halfband rings
+//        (3 per channel and stage: up input, down even, down odd; R 64), 18/19 pad, 20/21 extra delay, 22/23 limiter audio
+//        delay, 24/25 true-peak input of the limiter, 26/27 true-peak of the output, 28 limiter reduction, 29 limiter
+//        max-hold, 30 gain-reduction delay.
+// INPUT  dkL, dkR, dkInL, dkInR, dkScDel, dkK   OUTPUT  clL, clR, scL, scR, clScDel, clKd, clPre, meta[8], meta[9]
+
+// --- 1. dry delays (written every sample, also while idle) -----------------------------------------------------------
+clD63L = clDlyDL.read(clLc);
+clD63R = clDlyDR.read(clLc);
+clD79L = clDlyDL.read(clLat);
+clD79R = clDlyDR.read(clLat);
+clDlyDL.write(dkL);
+clDlyDR.write(dkR);
+
+// --- 2. settings, threshold smoothing ------------------------------------------------------------------------------
+clWant = (clipOn > 0.5) ? 1 : 0;
+clMdI = (duckCh < 0.5) ? 0 : ((duckCh < 1.5) ? 1 : 2);
+clCfgNew = ((clamp(floor(clipOs + 0.5), 0, 3) * 5 + clamp(floor(clipCurve + 0.5), 0, 4)) * 3 + clMdI) * 2 + ((clipLink > 0.5) ? 1 : 0);
+clThrT = dbtoa(clamp(clipThrDb, -30, 0));
+clThr = clThrT + exp(-1 / (0.010 * samplerate)) * (clThr - clThrT);
+if (abs(clThr - clThrT) < 0.000000001 * clThrT) {
+    clThr = clThrT;
+}
+
+// --- 3. fade state machine --------------------------------------------------------------------------------------------
+// clCfg = the configuration the filters run with (-1 = stale / idle). A different clCfgNew fades the residual (clG) out, then
+// the new configuration is applied with fresh states and a 128-sample warm-up before the fade-in.
+clRate = 1 / (0.0075 * samplerate);
+clRate10 = 1 / (0.010 * samplerate);
+clNeed = (clCfgNew != clCfg) ? 1 : 0;
+if (clWarm > 0) {
+    clWarm = clWarm - 1;
+}
+clTgt = (clNeed < 0.5 && clWarm < 0.5) ? clWant : 0;
+clG = clG + clamp(clTgt - clG, -clRate, clRate);
+clDF = clDF + clamp(((clipDelta > 0.5 && clWant > 0.5) ? 1 : 0) - clDF, -clRate10, clRate10);
+clTpF = clTpF + clamp(((clipTp > 0.5 && clWant > 0.5) ? 1 : 0) - clTpF, -clRate10, clRate10);
+if (clNeed > 0.5 && clG <= 0 && clWant > 0.5) {
+    clWake = (clCfg < -0.5) ? 1 : 0;
+    clCfg = clCfgNew;
+    clWarm = 128;
+    for (clI = 0; clI < 2304; clI += 1) {
+        poke(clRing, 0, clI);
+    }
+    for (clI = 0; clI < 16; clI += 1) {
+        poke(clPd, 0, clI);
+    }
+    for (clI = 0; clI < 256; clI += 1) {
+        poke(clXd, 0, clI);
+    }
+    for (clI = 0; clI < 22; clI += 1) {
+        poke(clHead, 0, clI);
+    }
+    clUA1 = 0;
+    clUA2 = 0;
+    clUB1 = 0;
+    clUB2 = 0;
+    if (clWake > 0.5) {
+        // coming from idle: the limiter reduction history, the output meter and the threshold start clean. The limiter's audio
+        // delay (clYd) and true-peak input (clTq 0..63) are written every sample, also while idle, so they hold the dry signal
+        // when the run starts and are not touched here.
+        for (clI = 64; clI < 128; clI += 1) {
+            poke(clTq, 0, clI);
+        }
+        for (clI = 0; clI < 144; clI += 1) {
+            poke(clLim, 0, clI);
+        }
+        for (clI = 26; clI < 32; clI += 1) {
+            poke(clHead, 0, clI);
+        }
+        clThr = clThrT;
+    }
+}
+clRun = (clWant > 0.5 || clG > 0 || clDF > 0 || clTpF > 0) ? 1 : 0;
+if (clRun < 0.5) {
+    clCfg = -1;
+}
+
+// --- 4. the clipper (only while running) ---------------------------------------------------------------------------------
+// defaults = the dry signal delayed by clLat (declared outside the block: block-local variable rule)
+clOutL = clD79L;
+clOutR = clD79R;
+clYL = clD63L;
+clYR = clD63R;
+clGe = 1;
+clRatio = 1;
+clTpk = 0;
+if (clRun > 0.5) {
+    // configuration of this run
+    clLk = clCfg % 2;
+    clMd = floor(clCfg / 2) % 3;
+    clCv = floor(clCfg / 6) % 5;
+    clNst = floor(clCfg / 30);
+    clFn = pow(2, clNst);
+    clOrd = (clCv > 3.5) ? 0 : 2;
+    clNch = (clMd < 0.5) ? 2 : 1;
+    clLnk = (clLk > 0.5 && clMd < 0.5) ? 1 : 0;
+    clXl = (clCv < 0.5) ? 1 : ((clCv < 1.5) ? clXlSoft : 0);
+    clPadN = peek(clPlan, clNst * 2 + ((clOrd > 1) ? 1 : 0));
+    clExN = peek(clPlan, 8 + clNst * 2 + ((clOrd > 1) ? 1 : 0));
+    clInvT = 1 / clThr;
+
+    // 4a. channels to clip: L / R, or the single Mid / Side signal (linear, before the up-sampling)
+    clInA = (clMd < 0.5) ? dkL : ((clMd < 1.5) ? (dkL + dkR) * 0.5 : (dkL - dkR) * 0.5);
+    clInB = (clMd < 0.5) ? dkR : 0;
+    poke(clWrk, clInA, 0);
+    poke(clWrk, clInB, 16);
+
+    // 4b. up cascade: stage j reads clNin samples, writes 2 * clNin (clWrk layout: (channel * 2 + ping-pong) * 8 + slot)
+    clPp = 0;
+    clNin = 1;
+    for (clJ = 1; clJ <= clNst; clJ += 1) {
+        clNh = peek(clSt, (clJ - 1) * 4);
+        clKk = peek(clSt, (clJ - 1) * 4 + 1);
+        clCo = peek(clSt, (clJ - 1) * 4 + 2);
+        for (clCh = 0; clCh < clNch; clCh += 1) {
+            clRid = (clCh * 3 + clJ - 1) * 3;
+            clRb = clRid * 128;
+            for (clS = 0; clS < clNin; clS += 1) {
+                clXv = peek(clWrk, (clCh * 2 + clPp) * 8 + clS);
+                clHd = (peek(clHead, clRid) + 1) % 64;
+                poke(clHead, clHd, clRid);
+                poke(clRing, clXv, clRb + clHd);
+                poke(clRing, clXv, clRb + clHd + 64);
+                clAcc = 0;
+                for (clI = 0; clI < clNh; clI += 1) {
+                    clAcc = clAcc + peek(clC, clCo + clI) * (peek(clRing, clRb + clHd + 64 - clI) + peek(clRing, clRb + clHd + 64 - 2 * clNh + 1 + clI));
+                }
+                poke(clWrk, clAcc, (clCh * 2 + 1 - clPp) * 8 + 2 * clS);
+                poke(clWrk, peek(clRing, clRb + clHd + 64 - clKk), (clCh * 2 + 1 - clPp) * 8 + 2 * clS + 1);
+            }
+        }
+        clPp = 1 - clPp;
+        clNin = clNin * 2;
+    }
+
+    // 4c. nonlinearity per oversampled sample: residual = T * (curve(u / T) - lin(u / T)), 0 inside the linear region
+    for (clI = 0; clI < clFn; clI += 1) {
+        clUA = peek(clWrk, clPp * 8 + clI);
+        clUB = (clNch > 1.5) ? peek(clWrk, (2 + clPp) * 8 + clI) : 0;
+        clA0 = clUA * clInvT;
+        clA1 = clUA1 * clInvT;
+        clA2 = clUA2 * clInvT;
+        clB0 = clUB * clInvT;
+        clB1 = clUB1 * clInvT;
+        clB2 = clUB2 * clInvT;
+        // signals through the curve: linked = one (the larger magnitude), else one per channel
+        // (clNq / clRA / clRB declared before the if: block-local variable rule)
+        clNq = 1;
+        clRA = 0;
+        clRB = 0;
+        if (clLnk > 0.5) {
+            clNq = 1;
+            poke(clQi, max(abs(clA0), abs(clB0)), 0);
+            poke(clQi, max(abs(clA1), abs(clB1)), 1);
+            poke(clQi, max(abs(clA2), abs(clB2)), 2);
+        } else {
+            clNq = clNch;
+            poke(clQi, clA0, 0);
+            poke(clQi, clA1, 1);
+            poke(clQi, clA2, 2);
+            poke(clQi, clB0, 3);
+            poke(clQi, clB1, 4);
+            poke(clQi, clB2, 5);
+        }
+        for (clQ = 0; clQ < clNq; clQ += 1) {
+            clS0 = peek(clQi, clQ * 3);
+            clS1 = peek(clQi, clQ * 3 + 1);
+            clS2 = peek(clQi, clQ * 3 + 2);
+            clYq = 0;
+            clLq = clS0;
+            clMk = 0;
+            if (clOrd < 1) {
+                clYq = tanh(clS0);
+            } else {
+                // ADAA order 2 (see header): segment integrals by parts, fallback when a difference is tiny
+                clDd = clS0 - clS1;
+                clEe = clS1 - clS2;
+                clSd = (abs(clDd) < 0.001) ? 1 : 0;
+                clSe = (abs(clEe) < 0.001) ? 1 : 0;
+                clDq = (clSd > 0.5) ? 1 : clDd;
+                clEq = (clSe > 0.5) ? 1 : clEe;
+                clF1x = clF1(clCv, clS1);
+                clFa = clF2(clCv, clS0);
+                clFb = clF2(clCv, clS1);
+                clFc = clF2(clCv, clS2);
+                clYa = (clSd > 0.5) ? 0.5 * clF(clCv, clS1 + clDd / 3) : ((clFa - clFb) / clDq - clF1x) / clDq;
+                clYb = (clSe > 0.5) ? 0.5 * clF(clCv, clS2 + 2 * clEe / 3) : (clF1x - (clFb - clFc) / clEq) / clEq;
+                clYq = clYa + clYb;
+                clLq = (clS0 + 4 * clS1 + clS2) / 6;
+                if (clXl > 0) {
+                    clMk = (max(abs(clS0), max(abs(clS1), abs(clS2))) <= clXl) ? 1 : 0;
+                }
+            }
+            poke(clQo, clYq, clQ * 3);
+            poke(clQo, clLq, clQ * 3 + 1);
+            poke(clQo, clMk, clQ * 3 + 2);
+        }
+        if (clLnk > 0.5) {
+            // one gain from the larger magnitude, applied to the linear parts of both channels
+            clYm = peek(clQo, 0);
+            clLm = peek(clQo, 1);
+            clGl = (clLm > 0.000000000001) ? clYm / clLm : 1;
+            clLinA = (clOrd > 1) ? (clA0 + 4 * clA1 + clA2) / 6 : clA0;
+            clLinB = (clOrd > 1) ? (clB0 + 4 * clB1 + clB2) / 6 : clB0;
+            clRA = (peek(clQo, 2) > 0.5) ? 0 : clGl * clLinA - clLinA;
+            clRB = (peek(clQo, 2) > 0.5) ? 0 : clGl * clLinB - clLinB;
+        } else {
+            clRA = (peek(clQo, 2) > 0.5) ? 0 : peek(clQo, 0) - peek(clQo, 1);
+            clRB = (clNch > 1.5 && peek(clQo, 5) < 0.5) ? peek(clQo, 3) - peek(clQo, 4) : 0;
+        }
+        poke(clWrk, clRA * clThr, clPp * 8 + clI);
+        poke(clWrk, clRB * clThr, (2 + clPp) * 8 + clI);
+        clUA2 = clUA1;
+        clUA1 = clUA;
+        clUB2 = clUB1;
+        clUB1 = clUB;
+    }
+
+    // 4d. per channel: pad, down cascade (stage j reads clNin, writes clNin / 2), extra delay -> residual at base rate
+    clRsA = 0;
+    clRsB = 0;
+    for (clCh = 0; clCh < clNch; clCh += 1) {
+        for (clI = 0; clI < clFn; clI += 1) {
+            clV = peek(clWrk, (clCh * 2 + clPp) * 8 + clI);
+            clHd = (peek(clHead, 18 + clCh) + 1) % 4;
+            poke(clHead, clHd, 18 + clCh);
+            poke(clPd, clV, clCh * 8 + clHd);
+            poke(clPd, clV, clCh * 8 + clHd + 4);
+            poke(clWrk, peek(clPd, clCh * 8 + clHd + 4 - clPadN), (clCh * 2 + clPp) * 8 + clI);
+        }
+        clPq = clPp;
+        clNin = clFn;
+        for (clJd = 0; clJd < clNst; clJd += 1) {
+            clJ = clNst - clJd;
+            clNh = peek(clSt, (clJ - 1) * 4);
+            clKk = peek(clSt, (clJ - 1) * 4 + 1);
+            clCo = peek(clSt, (clJ - 1) * 4 + 2);
+            clRe = (clCh * 3 + clJ - 1) * 3 + 1;
+            clRo = clRe + 1;
+            for (clS = 0; clS < clNin / 2; clS += 1) {
+                clXe = peek(clWrk, (clCh * 2 + clPq) * 8 + 2 * clS);
+                clXo = peek(clWrk, (clCh * 2 + clPq) * 8 + 2 * clS + 1);
+                clHe = (peek(clHead, clRe) + 1) % 64;
+                poke(clHead, clHe, clRe);
+                poke(clRing, clXe, clRe * 128 + clHe);
+                poke(clRing, clXe, clRe * 128 + clHe + 64);
+                clHo = (peek(clHead, clRo) + 1) % 64;
+                poke(clHead, clHo, clRo);
+                poke(clRing, clXo, clRo * 128 + clHo);
+                poke(clRing, clXo, clRo * 128 + clHo + 64);
+                clAcc = 0;
+                for (clI = 0; clI < clNh; clI += 1) {
+                    clAcc = clAcc + peek(clC, clCo + clI) * (peek(clRing, clRe * 128 + clHe + 64 - clI) + peek(clRing, clRe * 128 + clHe + 64 - 2 * clNh + 1 + clI));
+                }
+                clAcc = 0.5 * clAcc + 0.5 * peek(clRing, clRo * 128 + clHo + 64 - clKk - 1);
+                poke(clWrk, clAcc, (clCh * 2 + 1 - clPq) * 8 + clS);
+            }
+            clPq = 1 - clPq;
+            clNin = clNin / 2;
+        }
+        clDr = peek(clWrk, (clCh * 2 + clPq) * 8);
+        clHd = (peek(clHead, 20 + clCh) + 1) % 64;
+        poke(clHead, clHd, 20 + clCh);
+        poke(clXd, clDr, clCh * 128 + clHd);
+        poke(clXd, clDr, clCh * 128 + clHd + 64);
+        clXr = peek(clXd, clCh * 128 + clHd + 64 - clExN);
+        if (clCh < 0.5) {
+            clRsA = clXr;
+        } else {
+            clRsB = clXr;
+        }
+    }
+
+    // 4e. output before the limiter: dry(clLc) + faded residual; Mid: residual on L and R, Side: +L / -R
+    clYL = clD63L + clG * clRsA;
+    clYR = clD63R + clG * ((clMd < 0.5) ? clRsB : ((clMd < 1.5) ? clRsA : -clRsA));
+
+    // 4f. limiter: true-peak envelope of the stereo pair (4 phases of the 4x interpolator), reduction q, max-hold, average
+    clEnv = 0;
+    for (clCh = 0; clCh < 2; clCh += 1) {
+        clYv = (clCh < 0.5) ? clYL : clYR;
+        clHd = (peek(clHead, 24 + clCh) + 1) % 16;
+        poke(clHead, clHd, 24 + clCh);
+        poke(clTq, clYv, clCh * 32 + clHd);
+        poke(clTq, clYv, clCh * 32 + clHd + 16);
+        for (clP = 0; clP < 4; clP += 1) {
+            clAcc = 0;
+            for (clI = 0; clI < 12; clI += 1) {
+                clAcc = clAcc + peek(clTp, 4 * clI + clP) * peek(clTq, clCh * 32 + clHd + 16 - clI);
+            }
+            clEnv = max(clEnv, abs(clAcc));
+        }
+    }
+    clQr = (clEnv > clThr) ? 1 - clThr / clEnv : 0;
+    clHd = (peek(clHead, 28) + 1) % 32;
+    poke(clHead, clHd, 28);
+    poke(clLim, clQr, clHd);
+    poke(clLim, clQr, clHd + 32);
+    clMx = 0;
+    for (clI = 0; clI < 24; clI += 1) {
+        clMx = max(clMx, peek(clLim, clHd + 32 - clI));
+    }
+    clHd = (peek(clHead, 29) + 1) % 8;
+    poke(clHead, clHd, 29);
+    poke(clLim, clMx, 64 + clHd);
+    poke(clLim, clMx, 64 + clHd + 8);
+    clMs = 0;
+    for (clI = 0; clI < 8; clI += 1) {
+        clMs = clMs + peek(clLim, 64 + clHd + 8 - clI);
+    }
+    clGl = 1 - clMs / 8;
+    // audio delayed by 16 (clLook), gain crossfaded with TP Safe (clTpF = 0: plain delay, gain exactly 1)
+    clHd = (peek(clHead, 22) + 1) % 64;
+    poke(clHead, clHd, 22);
+    poke(clYd, clYL, clHd);
+    poke(clYd, clYL, clHd + 64);
+    clYdL = peek(clYd, clHd + 64 - clLook);
+    clHd = (peek(clHead, 23) + 1) % 64;
+    poke(clHead, clHd, 23);
+    poke(clYd, clYR, 128 + clHd);
+    poke(clYd, clYR, 128 + clHd + 64);
+    clYdR = peek(clYd, 128 + clHd + 64 - clLook);
+    clGe = 1 + clTpF * (clGl - 1);
+    clOL = clYdL * clGe;
+    clOR = clYdR * clGe;
+
+    // 4g. Delta crossfade: output = dry(clLat) - output
+    clOutL = (clDF > 0) ? clOL + clDF * ((clD79L - clOL) - clOL) : clOL;
+    clOutR = (clDF > 0) ? clOR + clDF * ((clD79R - clOR) - clOR) : clOR;
+
+    // 4h. gain reduction (clipper reduction delayed by clLook to meet the limiter gain) and true peak of the output
+    clAm = max(abs(clD63L), abs(clD63R));
+    clOm = max(abs(clYL), abs(clYR));
+    clRc = (clAm > 0.0001) ? max(1, clAm / max(clOm, 0.000001)) : 1;
+    clHd = (peek(clHead, 30) + 1) % 32;
+    poke(clHead, clHd, 30);
+    poke(clLim, clRc - 1, 80 + clHd);
+    poke(clLim, clRc - 1, 80 + clHd + 32);
+    clRatio = (1 + peek(clLim, 80 + clHd + 32 - clLook)) / max(clGe, 0.001);
+    for (clCh = 0; clCh < 2; clCh += 1) {
+        clYv = (clCh < 0.5) ? clOutL : clOutR;
+        clHd = (peek(clHead, 26 + clCh) + 1) % 16;
+        poke(clHead, clHd, 26 + clCh);
+        poke(clTq, clYv, 64 + clCh * 32 + clHd);
+        poke(clTq, clYv, 64 + clCh * 32 + clHd + 16);
+        for (clP = 0; clP < 4; clP += 1) {
+            clAcc = 0;
+            for (clI = 0; clI < 12; clI += 1) {
+                clAcc = clAcc + peek(clTp, 4 * clI + clP) * peek(clTq, 64 + clCh * 32 + clHd + 16 - clI);
+            }
+            clTpk = max(clTpk, abs(clAcc));
+        }
+    }
+}
+
+else {
+    // idle: keep the limiter's audio delay and true-peak input history current with the dry signal (clYL / clYR = dry delayed
+    // by clLc), so a run that starts finds the right samples in them
+    clHd = (peek(clHead, 22) + 1) % 64;
+    poke(clHead, clHd, 22);
+    poke(clYd, clYL, clHd);
+    poke(clYd, clYL, clHd + 64);
+    clHd = (peek(clHead, 23) + 1) % 64;
+    poke(clHead, clHd, 23);
+    poke(clYd, clYR, 128 + clHd);
+    poke(clYd, clYR, 128 + clHd + 64);
+    clHd = (peek(clHead, 24) + 1) % 16;
+    poke(clHead, clHd, 24);
+    poke(clTq, clYL, clHd);
+    poke(clTq, clYL, clHd + 16);
+    clHd = (peek(clHead, 25) + 1) % 16;
+    poke(clHead, clHd, 25);
+    poke(clTq, clYR, 32 + clHd);
+    poke(clTq, clYR, 32 + clHd + 16);
+}
+
+// --- 5. meters (held gain reduction and held true peak, one write per meter block like gen/meter.genexpr) ----------
+if (clRun > 0.5) {
+    if (clRatio >= clGrHeld) {
+        clGrHeld = clRatio;
+        clGrAge = 0;
+    } else {
+        clGrAge = clGrAge + 1;
+    }
+    clGrPk = max(clGrPk, clRatio);
+    if (clTpk >= clTpHeld) {
+        clTpHeld = clTpk;
+        clTpAge = 0;
+    } else {
+        clTpAge = clTpAge + 1;
+    }
+    clTpPk = max(clTpPk, clTpk);
+} else {
+    clGrHeld = 1;
+    clGrAge = 0;
+    clGrPk = 1;
+    clTpHeld = 0;
+    clTpAge = 0;
+    clTpPk = 0;
+}
+clCnt = clCnt + 1;
+if (clCnt >= mtN) {
+    if (clGrAge >= mtHoldN) {
+        clGrHeld = clGrPk;
+        clGrAge = 0;
+    }
+    if (clTpAge >= mtHoldN) {
+        clTpHeld = clTpPk;
+        clTpAge = 0;
+    }
+    poke(metaBuf, 20 * log10(max(clGrHeld, 1)), 8, 0);
+    poke(metaBuf, max(-120, 20 * log10(max(clTpHeld, 0.000001))), 9, 0);
+    clCnt = 0;
+    clGrPk = 1;
+    clTpPk = 0;
+}
+
+// --- 6. outputs and the scope timeline (everything the scope shows is clLat later than the ducker output) -------------
+clL = clOutL;
+clR = clOutR;
+clPreL = clDlyPreL.read(clLat);       // dry input (before the ducker) on the final timeline
+clPreR = clDlyPreR.read(clLat);
+clScDel = clDlySc.read(clLat);        // sidechain mono sum
+clKd = clDlyK.read(clLat);            // gain the ducker applied
+clDlyPreL.write(dkInL);
+clDlyPreR.write(dkInR);
+clDlySc.write(dkScDel);
+clDlyK.write(dkK);
+// pre-clip mono (the signal the clipper cuts) for scope ch 2 / ch 3: 0 while Clip is Off or Delta is On
+clPre = (clipOn > 0.5 && clipDelta < 0.5) ? (clD79L + clD79R) * 0.5 : 0;
+// what the scope analysis sees (Param scopePost): the output (Post) or the dry input (Pre)
+scL = (scopePost > 0.5) ? clL : clPreL;
+scR = (scopePost > 0.5) ? clR : clPreR;
