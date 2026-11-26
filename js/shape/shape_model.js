@@ -3,9 +3,9 @@
 
  WHAT   The shape is a list of points [x, y, curve]: x = position in the window 0..1, y = gain 0..1,
         curve = -1..1 (0 = straight) bend of the segment that STARTS at this point. The segment from p0 to p1
-        is y = y0 + (y1 - y0) * f(t), t = (x - x0) / (x1 - x0). Symmetric bend: curve >= 0:
-        f = t^(4^curve) (slow start); curve < 0: f = 1 - (1 - t)^(4^-curve) (fast first, then flattens). Midpoint
-        f(0.5) = 0.0625 (curve 1) .. 0.9375 (curve -1), curve 0 = straight. The first point always has x = 0,
+        is y = y0 + (y1 - y0) * f(t), t = (x - x0) / (x1 - x0). Symmetric bend with k = 129^|curve| - 1:
+        curve >= 0: f = t / (1 + k (1 - t)) (slow start, steep end); curve < 0: f = 1 - (1 - t) / (1 + k t) (fast
+        first, then flattens). Midpoint f(0.5) = 1/130 (curve 1) .. 129/130 (curve -1), curve 0 = straight. The first point always has x = 0,
         the last x = 1; the list stays sorted by x.
         Functions: evalAt, render (n samples for the shape buffer), presets, snapX, hitPoint, hitSegment,
         addPoint, movePoint, setCurve, deletePoint, serialize, parse (flat triples <-> points),
@@ -13,9 +13,10 @@
  WHY    The duck shape is drawn on top of the scope and gen~ reads the rendered buffer (1024 frames). The
         editing logic is kept free of Max globals so it runs under the jsc regression tests.
         Editing functions change the array they are given (and return a result); the caller owns the array.
- PRESETS (menu order) 0 Pump [0,0,-0.48] [0.6,1,0] [1,1,0]; 1 Pump Short (recovers by x 0.3); 2 Pump Long (by 0.9);
-         3 Two-Stage (0 -> 0.38 by 0.05, plateau to 0.48 by 0.45, curved release to 1 by 0.55); 4 Soft [0,0.4,-0.34] [0.5,1,0] [1,1,0];
-         5 Hard Cut (0 until 25 %, then 1); 6 Gate 1/2 (open first half); 7 Gate 1/4 (1 0 1 0 in quarters, steps 0.01 wide)
+ PRESETS (menu order) 0 Step (silent to 0.444, snaps to 0.875 at 1/2, steps to 1 at 3/4); 1 Pump (slow then steep rise to 1 at 1/2);
+         2 Late Snap (silent to 0.405, snaps to 1 at 1/2); 3 Kick Tight (to 0.774 at 1/4, full at 1/2);
+         4 Dip (short gap, fast recovery, full at 1/2); 5 Click (instant dip, full by 1/4); 6 Soft (starts at 0.4, full at 1/2);
+         7 Gate 1/4 (1 0 1 0 in quarters, steps 0.01 wide)
 */
 
 "use strict";
@@ -32,19 +33,21 @@ function segEval(p0, p1, x) {
     return p0[1] + (p1[1] - p0[1]) * curveFrac(p0[2], t);
 }
 
-// curveFrac(c, t): bend function 0..1 -> 0..1 of curve c (see header): c >= 0 t^(4^c), c < 0 1 - (1 - t)^(4^-c)
+var BEND_K = 129;        // bend strength base: segment steepness k = BEND_K^|curve| - 1 (curve 1 -> k = 128)
+
+// curveFrac(c, t): bend function 0..1 -> 0..1 of curve c (see header): c >= 0 t / (1 + k (1 - t)), c < 0 1 - (1 - t) / (1 + k t)
 function curveFrac(c, t) {
-    return c >= 0 ? Math.pow(t, Math.pow(4, c)) : 1 - Math.pow(1 - t, Math.pow(4, -c));
+    var k = Math.pow(BEND_K, Math.abs(c)) - 1;
+    return c >= 0 ? t / (1 + k * (1 - t)) : 1 - (1 - t) / (1 + k * t);
 }
 
 // solveCurve(f): curve value whose midpoint fraction curveFrac(c, 0.5) equals f (f clamped to the reachable
-// 0.0625..0.9375; result -1..1)
+// 1/130..129/130; result -1..1)
 function solveCurve(f) {
-    f = clamp(f, 0.0625, 0.9375);
+    f = clamp(f, 1 / (BEND_K + 1), BEND_K / (BEND_K + 1));
     if (f === 0.5) return 0;
-    var ln2 = Math.log(2);
-    if (f < 0.5) return clamp(Math.log(Math.log(f) / -ln2) / Math.log(4), 0, 1);
-    return clamp(-Math.log(Math.log(1 - f) / -ln2) / Math.log(4), -1, 0);
+    if (f > 0.5) return -solveCurve(1 - f);
+    return clamp(Math.log(1 / f - 1) / Math.log(BEND_K), 0, 1);
 }
 
 // midHandle(points, i): {x, y} (model units) of the bend handle of segment i, or null when the segment is flat
@@ -90,21 +93,21 @@ function render(points, n) {
 }
 
 // PRESET_NAMES: factory preset names in menu order
-var PRESET_NAMES = ["Pump", "Pump Short", "Pump Long", "Two-Stage", "Soft", "Hard Cut", "Gate 1/2", "Gate 1/4"];
+var PRESET_NAMES = ["Step", "Pump", "Late Snap", "Kick Tight", "Dip", "Click", "Soft", "Gate 1/4"];
 
 // presetNames(): copy of the factory preset names (index = preset number)
 function presetNames() { return PRESET_NAMES.slice(); }
 
-// presets(i): a fresh point list of factory preset i (0..7, see header; anything else = Pump)
+// presets(i): a fresh point list of factory preset i (0..7, see header; anything else = Step)
 function presets(i) {
-    if (i === 1) return [[0, 0, -0.48], [0.3, 1, 0], [1, 1, 0]];
-    if (i === 2) return [[0, 0, -0.48], [0.9, 1, 0], [1, 1, 0]];
-    if (i === 3) return [[0, 0, -0.6], [0.05, 0.38, 0], [0.45, 0.48, 0.3], [0.55, 1, 0], [1, 1, 0]];
-    if (i === 4) return [[0, 0.4, -0.34], [0.5, 1, 0], [1, 1, 0]];
-    if (i === 5) return [[0, 0, 0], [0.25, 0, 0], [0.26, 1, 0], [1, 1, 0]];
-    if (i === 6) return [[0, 1, 0], [0.5, 1, 0], [0.51, 0, 0], [1, 0, 0]];
+    if (i === 1) return [[0, 0, 0.654], [0.5, 1, 0], [1, 1, 0]];
+    if (i === 2) return [[0, 0, 0], [0.405, 0, 0.503], [0.5, 1, 0], [1, 1, 0]];
+    if (i === 3) return [[0, 0, 0.673], [0.25, 0.774, -0.603], [0.5, 1, 0], [1, 1, 0]];
+    if (i === 4) return [[0, 0, 0], [0.028, 0, -0.735], [0.5, 1, 0], [1, 1, 0]];
+    if (i === 5) return [[0, 0, -1], [0.25, 1, 0], [1, 1, 0]];
+    if (i === 6) return [[0, 0.4, -0.147], [0.5, 1, 0], [1, 1, 0]];
     if (i === 7) return [[0, 1, 0], [0.25, 1, 0], [0.26, 0, 0], [0.5, 0, 0], [0.51, 1, 0], [0.75, 1, 0], [0.76, 0, 0], [1, 0, 0]];
-    return [[0, 0, -0.48], [0.6, 1, 0], [1, 1, 0]];
+    return [[0, 0, 0], [0.444, 0, 0.712], [0.5, 0.875, 0], [0.71, 0.875, 0.493], [0.75, 1, 0], [1, 1, 0]];
 }
 
 // snapX(x, divisions): x rounded to the nearest 1 / divisions (default 16)
