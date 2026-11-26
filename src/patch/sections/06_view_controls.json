@@ -31,7 +31,9 @@
     {"box": {"id": "obj-218", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [920, 360, 100, 22], "text": "prepend sideOn"}},
     {"box": {"id": "obj-221", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [800, 250, 520, 48], "text": "STEREO: Stereo menu (Mid / Side / M+S Overlay / M/S Stacked, hidden settings) -> prepend stereo -> scope view; > 0 -> prepend sideOn -> gen~ (the Side analysis only runs when not Mid). Side data lives in buffer~ ---side0, bound by 'side0 ---side0' (gen~) and the 3rd argument of 'buffers' (scope view)"}},
     {"box": {"id": "obj-395", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [800, 90, 60, 20], "text": "Draw", "fontname": "Ableton Sans Medium Regular", "fontsize": 10.0, "presentation": 1, "presentation_rect": [626, 18, 70, 12], "varname": "scopeDrawLabel", "saved_attribute_attributes": {"textcolor": {"expression": "themecolor.live_control_fg"}}, "textcolor": [0.78, 0.78, 0.78, 1.0]}},
-    {"box": {"id": "obj-394", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [800, 60, 60, 20], "text": "Window", "fontname": "Ableton Sans Medium Regular", "fontsize": 10.0, "presentation": 1, "presentation_rect": [552, 18, 70, 12], "varname": "scopeWinLabel", "saved_attribute_attributes": {"textcolor": {"expression": "themecolor.live_control_fg"}}, "textcolor": [0.78, 0.78, 0.78, 1.0]}}
+    {"box": {"id": "obj-394", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [800, 60, 60, 20], "text": "Window", "fontname": "Ableton Sans Medium Regular", "fontsize": 10.0, "presentation": 1, "presentation_rect": [552, 18, 70, 12], "varname": "scopeWinLabel", "saved_attribute_attributes": {"textcolor": {"expression": "themecolor.live_control_fg"}}, "textcolor": [0.78, 0.78, 0.78, 1.0]}},
+    {"box": {"id": "obj-452", "maxclass": "live.menu", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", "float"], "parameter_enable": 1, "patching_rect": [1300, 120, 57, 15], "saved_attribute_attributes": {"valueof": {"parameter_longname": "Meter", "parameter_shortname": "Meter", "parameter_modmode": 0, "parameter_type": 2, "parameter_initial_enable": 1, "parameter_linknames": 1, "parameter_enum": ["No Meter", "Meter", "Meter + Shade"], "parameter_mmax": 2, "parameter_initial": [1], "parameter_annotation_name": "Level Meter", "parameter_defer": 1}}, "varname": "Meter", "presentation": 1, "presentation_rect": [713, 93, 57, 15], "annotation": "Shows Peak, RMS and short-term LUFS of the signal the scope shows, in the lower right corner. Meter + Shade puts a soft dark shade behind the numbers.", "hint": "Shows Peak, RMS and short-term LUFS of the signal the scope shows, in the lower right corner. Meter + Shade puts a soft dark shade behind the numbers.", "annotation_name": "Level Meter"}},
+    {"box": {"id": "obj-453", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [1300, 160, 100, 22], "text": "prepend meter"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-62", 0], "destination": ["obj-70", 0]}},
@@ -58,6 +60,8 @@
     {"patchline": {"source": ["obj-85", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-86", 0], "destination": ["obj-345", 0]}},
     {"patchline": {"source": ["obj-212", 0], "destination": ["obj-345", 0]}},
-    {"patchline": {"source": ["obj-217", 0], "destination": ["obj-345", 0]}}
+    {"patchline": {"source": ["obj-217", 0], "destination": ["obj-345", 0]}},
+    {"patchline": {"source": ["obj-452", 0], "destination": ["obj-453", 0]}},
+    {"patchline": {"source": ["obj-453", 0], "destination": ["obj-345", 0]}}
   ]
 }
