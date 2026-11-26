@@ -1,0 +1,553 @@
+---
+title: "duckScope oversampled clipper design"
+format:
+  html:
+    embed-resources: true
+    code-fold: true
+jupyter: python3
+---
+
+<!-- clip_model.qmd -- offline design study of the oversampled clipper (what: halfband cascade, latency, curves, ADAA,
+     direct vs residual path, aliasing, true peak, stereo modes, safety stage, summary; why: choose the design from
+     numbers before the real-time code is written) -->
+
+## Purpose and rendering
+
+The clipper takes the input, **upsamples** it by a factor F (2x stages in a row), bends it with a **curve** (the clip), then
+**downsamples** again. Clipping creates harmonics; harmonics above half the sample rate fold back down as **aliasing**
+(inharmonic, harsh). Oversampling pushes those harmonics out of reach of the fold, and **ADAA** (antiderivative
+antialiasing) is a trick that cleans up the curve itself, so a lower factor is enough.
+
+All filters are **linear phase** halfband FIRs: they delay every frequency by the same amount, so the dry signal, the
+Delta output and the scope stay aligned. This notebook uses the numpy model `tools/clip_model.py`.
+
+Render: `conda run -n m4l-dev quarto render test/phase/clip_model.qmd`
+
+Conventions: threshold = 1 (0 dB), drive = input gain over the threshold, "alias dB" = energy of everything that is not a
+harmonic of the input, relative to the input tone (more negative is better). All numbers are at 44.1 kHz and a 90 dB
+halfband unless stated. To keep the render short the grid uses 3 test tones, one sweep, two synthetic transients and the
+real loop.
+
+```{python}
+# setup: imports, model path, helpers
+import sys, os, math, time
+import numpy as np
+import scipy.signal as sg
+import matplotlib.pyplot as plt
+sys.path.insert(0, os.path.abspath(os.path.join(os.getcwd(), "..", "..", "tools")))
+sys.path.insert(0, os.path.abspath("tools"))
+import clip_model as cm
+
+plt.rcParams.update({"figure.dpi": 100, "axes.grid": True, "grid.alpha": .3})
+FS = 44100
+CURVES = cm.make_curves(0.2)
+CN = [c.name for c in CURVES]
+CBY = {c.name: c for c in CURVES}
+db = lambda z: 20 * np.log10(np.abs(z) + 1e-12)
+
+def table(rows, cols, fmts=None):
+    """Print a list of dicts as a fixed-width text table."""
+    fmts = fmts or {}
+    w = {c: max(len(c), *(len((fmts.get(c, "%s") % r[c]) if not isinstance(r[c], str) else r[c]) for r in rows)) for c in cols}
+    print("  ".join(c.rjust(w[c]) for c in cols))
+    for r in rows:
+        print("  ".join(((r[c] if isinstance(r[c], str) else fmts.get(c, "%s") % r[c])).rjust(w[c]) for c in cols))
+```
+
+## 1. Halfband filters (the up / down converters)
+
+A **halfband** filter has its cutoff at a quarter of its sample rate; every second coefficient is exactly zero and the centre
+coefficient is 0.5, so it needs about half the multiplies of a normal FIR. One **normalized design** is used at all sample
+rates: the passband ends at 20 kHz / 44.1 kHz = 0.4535 of the base rate. At 48 or 96 kHz the same filter simply has more
+room (its passband is wider than needed), so nothing changes in the device.
+
+Stage 1 (base rate <-> 2x) has the narrowest transition band (from 0.4535 to 0.5465 of the base rate) and needs the most taps;
+stages 2, 3, 4 work at higher rates where the same band is relatively narrow, so they can be short.
+Two design methods are compared: **Kaiser window** (simple, a bit longer) and **Remez** (equiripple, shortest for a
+given stopband).
+
+```{python}
+# design table: taps per stage, achieved stopband, multiplies for the cascade at F = 16
+rows = []
+for tdb in (90, 100):
+    for m in ("kaiser", "remez"):
+        hs = cm.design(tdb, m)
+        rows.append(dict(target=tdb, method=m, taps=str([len(h) for h in hs]),
+                         stop_dB=" ".join("%.0f" % cm.stop_atten_db(h, cm.stage_edge(j + 1)) for j, h in enumerate(hs)),
+                         ripple_dB=" ".join("%.1e" % cm.pass_ripple_db(h, cm.stage_edge(j + 1)) for j, h in enumerate(hs)),
+                         mults_F2=cm.fir_mults(hs, 2), mults_F4=cm.fir_mults(hs, 4), mults_F8=cm.fir_mults(hs, 8), mults_F16=cm.fir_mults(hs, 16)))
+table(rows, ["target", "method", "taps", "stop_dB", "ripple_dB", "mults_F2", "mults_F4", "mults_F8", "mults_F16"])
+print("\nmults = multiplies per base-rate sample per channel, up + down, using halfband zeros and symmetry")
+```
+
+```{python}
+#| fig-cap: "Magnitude of the four Remez halfband stages (90 dB design), each on its own sample rate"
+fig, ax = plt.subplots(1, 2, figsize=(12, 3.8))
+hs90 = cm.design(90, "remez")
+for j, h in enumerate(hs90, 1):
+    f = np.linspace(0, 0.5, 4000)
+    _, H = sg.freqz(h, 1, worN=2 * np.pi * f)
+    ax[0].plot(f, db(H), label="stage %d (%d taps)" % (j, len(h)))
+    ax[1].plot(f, db(H))
+ax[0].set_ylim(-130, 5); ax[0].set_xlabel("frequency / stage output rate"); ax[0].set_ylabel("dB"); ax[0].legend()
+ax[1].set_xlim(0, 0.3); ax[1].set_ylim(-0.0005, 0.0005); ax[1].set_title("passband ripple (zoom)"); ax[1].set_xlabel("frequency / stage output rate")
+plt.tight_layout(); plt.show()
+```
+
+You hear: nothing. The stopband sits 90 dB down (a 100 dB design is the same picture, 16 taps longer); in the passband the
+ripple is a few thousandths of a dB.
+
+### Verification at 44.1 / 48 / 96 kHz
+
+```{python}
+# ripple (20 Hz .. min(20k, 0.45 fs)) and droop at 20 kHz of the filter cascade alone, then with the ADAA kernel
+rows = []
+for tdb in (90, 100):
+    hs = cm.design(tdb, "remez")
+    for fs in (44100, 48000, 96000):
+        for F in (2, 4, 8, 16):
+            rows.append(dict(spec=tdb, fs=fs, F=F, ripple_dB=cm.passband_ripple_db(hs, F, 0, fs),
+                             droop20k_filters=cm.droop_db(hs, F, 0, fs), droop20k_ADAA1=cm.droop_db(hs, F, 1, fs),
+                             droop20k_ADAA2=cm.droop_db(hs, F, 2, fs)))
+table([r for r in rows if r["spec"] == 90 or r["fs"] == 44100], ["spec", "fs", "F", "ripple_dB", "droop20k_filters", "droop20k_ADAA1", "droop20k_ADAA2"],
+      {"ripple_dB": "%.5f", "droop20k_filters": "%.5f", "droop20k_ADAA1": "%.4f", "droop20k_ADAA2": "%.4f"})
+print("\n(F = 1 has no filters; its ADAA droop at 20 kHz is %.2f dB (ADAA1) / %.2f dB (ADAA2) at 44.1 kHz)" % (cm.droop_db(hs, 1, 1, 44100), cm.droop_db(hs, 1, 2, 44100)))
+```
+
+The filters alone are flat to a few thousandths of a dB at 20 kHz at every rate. The only audible droop comes from the ADAA
+kernel, and it shrinks with the oversampling factor (the kernel runs at the high rate). It is only a **linear** error: the
+residual path in section 5 removes it from the clean part of the signal.
+
+## 2. Latency
+
+Total delay = every filter's group delay (up + down) plus the ADAA delay (0.5 sample for ADAA1, 1 for ADAA2 at the
+**oversampled** rate). The dry path and the scope need an **integer** number of base-rate samples, so extra whole samples are
+added at the high rate until the sum is a multiple of F. The device uses one constant latency L_c = the delay of the largest
+offered factor; smaller factors get extra base-rate delay up to L_c.
+
+```{python}
+# L_c per spec / max factor / ADAA order, and the per-factor bookkeeping
+rows = []
+for tdb in (90, 100):
+    hs = cm.design(tdb, "remez")
+    for mf in (8, 16):
+        r = dict(spec=tdb, maxF=mf)
+        for o in (0, 1, 2):
+            L = cm.device_latency(hs, mf, o)
+            r["ADAA%d" % o] = "%d (%.2f/%.2f ms)" % (L, L / 44.1, L / 48.0)
+        rows.append(r)
+table(rows, ["spec", "maxF", "ADAA0", "ADAA1", "ADAA2"])
+hs = cm.design(90, "remez")
+print("\nper factor, 90 dB: T = filters + ADAA delay in F-rate samples, Lb = base samples, pad = whole F-rate samples added, mis = leftover (base samples)")
+rows = []
+for F in cm.FACTORS:
+    for o in (0, 1, 2):
+        l = cm.latency(hs, F, o); rows.append(dict(F=F, ADAA=o, T=l["T"], Lb=l["Lb"], pad=l["pad"], mis=l["mis"]))
+table(rows, ["F", "ADAA", "T", "Lb", "pad", "mis"], {"T": "%.1f", "mis": "%.4f"})
+```
+
+ADAA2 (delay of exactly 1 high-rate sample) gives an integer total delay with no leftover. ADAA1 has a half sample that cannot
+be padded away; it stays as a tiny misalignment of 0.5 / F base samples (`mis`) that only matters if the **direct** path is used
+(section 5). The ADAA choice changes L_c by at most one sample; the real driver is the length of the stage 1 filter.
+
+## 3. Curves
+
+Threshold is 1. Every curve is odd, so it is stored for x >= 0 as polynomial pieces, and the antiderivatives F1 (integral of f) and
+F2 (integral of F1) are produced by exact polynomial integration. Tanh uses closed forms: F1 = |x| + log1p(exp(-2|x|)) - ln 2
+(no overflow for large |x|), F2 via the dilogarithm (needs a special function: not practical in gen~).
+
+```{python}
+#| fig-cap: "Curves (top), F1 (middle), F2 (bottom); soft knee k = 0.2"
+x = np.linspace(-2.5, 2.5, 2001)
+fig, ax = plt.subplots(3, 1, figsize=(8, 8), sharex=True)
+for c in CURVES:
+    ax[0].plot(x, c.f(x), label=c.name); ax[1].plot(x, c.F1(x)); ax[2].plot(x, c.F2(x))
+ax[0].legend(); ax[0].set_ylabel("f"); ax[1].set_ylabel("F1"); ax[2].set_ylabel("F2"); ax[2].set_xlabel("input / threshold")
+plt.tight_layout(); plt.show()
+# numerical check: derivative of F1 = f, derivative of F2 = F1
+h = x[1] - x[0]
+for c in CURVES:
+    e1 = np.max(np.abs(np.gradient(c.F1(x), h)[2:-2] - c.f(x)[2:-2])); e2 = np.max(np.abs(np.gradient(c.F2(x), h)[2:-2] - c.F1(x)[2:-2]))
+    print("%-10s max |dF1/dx - f| = %.1e (Hard: finite-difference at the kink)   max |dF2/dx - F1| = %.1e" % (c.name, e1, e2))
+```
+
+```{python}
+#| fig-cap: "Soft knee width k, and what each curve does below the threshold"
+fig, ax = plt.subplots(1, 2, figsize=(12, 3.8))
+for k in (0.1, 0.2, 0.4):
+    ax[0].plot(x, cm.curve_by_name("Soft Knee", k).f(x), label="k = %.1f" % k)
+ax[0].set_title("Soft Knee: linear below 1 - k, bounded above 1 + k"); ax[0].legend(); ax[0].set_xlim(0, 2)
+xs = np.linspace(0, 1, 500)
+for c in CURVES:
+    ax[1].plot(xs, db(c.f(xs) / np.maximum(xs, 1e-9)), label=c.name)
+ax[1].set_title("gain f(x) / x below the threshold (dB)"); ax[1].set_ylim(-8, 1); ax[1].set_xlabel("input / threshold"); ax[1].legend()
+plt.tight_layout(); plt.show()
+rows = []
+for c in CURVES:
+    rows.append(dict(curve=c.name, linear_below=("%.2f" % c.xlin) if c.xlin else "never",
+                     gain_at_0p25=db(c.f(np.array([.25]))[0] / .25), gain_at_0p5=db(c.f(np.array([.5]))[0] / .5), gain_at_0p8=db(c.f(np.array([.8]))[0] / .8)))
+table(rows, ["curve", "linear_below", "gain_at_0p25", "gain_at_0p5", "gain_at_0p8"], {"gain_at_0p25": "%.2f", "gain_at_0p5": "%.2f", "gain_at_0p8": "%.2f"})
+```
+
+Hard is exactly transparent below the threshold; Soft Knee is transparent below 1 - k and rounds the corner. Cubic, Quintic
+and Tanh change the signal **below** the threshold too (they compress already at half the threshold: a small level and tone
+change, like a saturator). Tanh never reaches 1, so its "threshold" is only where it starts to bend; it also never exceeds 1,
+so it needs no final clamp, but it also never produces a hard flat-top.
+
+## 4. ADAA (antiderivative antialiasing)
+
+Plain clipping evaluates f at the samples. ADAA instead treats the signal as a straight line between samples and uses the
+average of f along that line, computed exactly from F1. For ADAA1: y = (F1(x0) - F1(x1)) / (x0 - x1), x0 = the current and x1 = the
+previous sample. That is a rectangular smoothing of width one sample (delay 0.5 sample, linear part (x0 + x1) / 2, so it
+droops highs). ADAA2 uses a triangular smoothing of width two samples; I derived it from the two segment integrals (by parts):
+
+y = (D_a - F1(x1)) / d + (F1(x1) - D_b) / e, with d = x0 - x1, e = x1 - x2, D_a = (F2(x0) - F2(x1)) / d, D_b = (F2(x1) - F2(x2)) / e.
+
+Its linear part is (x0 + 4 x1 + x2) / 6 and its delay exactly 1 sample. When d or e is almost 0 the division would lose all
+digits; a fallback evaluates f at the weight centroid instead.
+
+```{python}
+# check 1: linear part on the identity curve; check 2: against a brute-force reference (very fine integration of f along the interpolated line)
+ident = cm.Curve("id", lambda v: v, lambda v: v * v / 2, lambda v: v ** 3 / 6, 0)
+r = np.random.default_rng(1).standard_normal(200)
+print("identity: ADAA1 vs (x0+x1)/2 max err %.1e ; ADAA2 vs (x0+4x1+x2)/6 max err %.1e" %
+      (np.abs(cm.adaa1(ident, r) - cm.lin_kernel(r, 1))[2:].max(), np.abs(cm.adaa2(ident, r) - cm.lin_kernel(r, 2))[3:].max()))
+
+# slow sine in the oversampled domain so that "piecewise linear" ~ "the real signal"; reference sampled 200x finer
+n = np.arange(400); S = 200
+xs_ = lambda t: 1.6 * np.sin(2 * np.pi * 0.004 * t)
+t = np.arange(0, len(n) * S + 1) / S
+x_ = xs_(n.astype(float))
+wts = 1 - np.abs(np.arange(-S, S + 1) / S)
+print("%-10s %-14s %-14s" % ("curve", "ADAA1 err", "ADAA2 err"))
+for c in CURVES:
+    fx = c.f(xs_(t))
+    ref1 = np.array([fx[(i - 1) * S:i * S + 1].mean() for i in range(3, len(n))])
+    ref2 = np.array([np.sum(fx[(i - 2) * S:i * S + 1] * wts) / S for i in range(3, len(n))])
+    print("%-10s %-14.2e %-14.2e" % (c.name, np.abs(cm.adaa1(c, x_)[3:] - ref1).max(), np.abs(cm.adaa2(c, x_)[3:] - ref2).max()))
+print("(errors ~1e-5 are the straight-line-between-samples approximation of the reference signal, not the formula)")
+```
+
+```{python}
+#| fig-cap: "Choosing eps: distance of the plain formula from the fallback value for nearly equal samples (soft knee, float64)"
+# for samples b, b+d, b+2d the exact answer tends to the fallback value as d -> 0, so the gap = cancellation error (small d)
+# plus fallback error (large d); the chosen eps sits near the bottom of the valley
+c = CBY["Soft Knee"]; b = np.linspace(0.8, 1.2, 400)
+ds = 10.0 ** np.arange(-9, -0.4, 0.5)
+e1, e2 = [], []
+for d in ds:
+    x2_, x1_, x0_ = b, b + d, b + 2 * d
+    p1 = (c.F1(x0_) - c.F1(x1_)) / (x0_ - x1_); r1 = c.f(0.5 * (x0_ + x1_))
+    A = ((c.F2(x0_) - c.F2(x1_)) / (x0_ - x1_) - c.F1(x1_)) / (x0_ - x1_)
+    B = (c.F1(x1_) - (c.F2(x1_) - c.F2(x2_)) / (x1_ - x2_)) / (x1_ - x2_)
+    r2 = 0.5 * c.f(x1_ + d / 3) + 0.5 * c.f(x2_ + 2 * d / 3)
+    e1.append(np.max(np.abs(p1 - r1)) + 1e-18); e2.append(np.max(np.abs(A + B - r2)) + 1e-18)
+fig, ax = plt.subplots(figsize=(8, 3.6))
+ax.loglog(ds, e1, "o-", label="ADAA1"); ax.loglog(ds, e2, "s-", label="ADAA2")
+ax.axvline(1e-5, color="C0", ls="--"); ax.axvline(1e-3, color="C1", ls="--")
+ax.set_xlabel("sample difference d"); ax.set_ylabel("max gap"); ax.legend(); plt.show()
+```
+
+The dashed lines are the chosen thresholds, **eps = 1e-5 (ADAA1)** and **1e-3 (ADAA2)**. Dividing by a tiny difference of
+nearly equal numbers loses about 16 digits minus log10(1/eps) (ADAA2 squares the loss), while the fallback is exact to
+about eps squared; around the chosen values both errors are far below -150 dB.
+
+```{python}
+#| fig-cap: "Linear response of the ADAA kernels (what ADAA does to a small, clean signal) at 44.1 kHz"
+f = np.geomspace(20, 20000, 400)
+fig, ax = plt.subplots(figsize=(8, 3.6))
+for F in (1, 2, 4, 8):
+    for o, ls in ((1, "-"), (2, "--")):
+        ax.semilogx(f, db(cm.linear_response(cm.design(90, "remez"), F, o, FS, f)), ls, label="F=%d ADAA%d" % (F, o))
+ax.set_ylim(-12, 0.5); ax.set_xlabel("Hz"); ax.set_ylabel("dB"); ax.legend(ncol=2); plt.show()
+```
+
+## 5. Direct path versus residual path
+
+* **Direct**: out = D(f_adaa(U x)). Everything, also the clean part of the signal, passes through the ADAA kernel: it droops highs
+  and the half-sample delay of ADAA1 is not an integer.
+* **Residual**: out = x[n - L] + D(f_adaa(U x) - lin(U x)), where `lin` is the same ADAA kernel applied to the identity. Below the
+  threshold the bracket is exactly 0 (for Hard and Soft Knee the model forces exact zero while the curve is linear), so the output
+  is the delayed dry signal, bit for bit. The Delta output is D(residual). The filters and the kernel only ever act on the
+  *difference* the clip produced.
+
+```{python}
+# transparency: five-tone signal at 0.75 peak (below the threshold), error versus the delayed dry signal
+hs = cm.design(90, "remez"); Lc = cm.device_latency(hs, 16, 1)
+rows = []
+for cn in ("Hard", "Soft Knee", "Cubic", "Tanh"):
+    for F in (1, 2, 4, 8):
+        r = dict(curve=cn, F=F)
+        for o in (0, 1, 2):
+            r["direct_A%d" % o] = cm.transparency_db(F, CBY[cn], o, hs, Lc, FS, "direct")
+            r["resid_A%d" % o] = max(cm.transparency_db(F, CBY[cn], o, hs, Lc, FS, "residual"), -300)
+        rows.append(r)
+table(rows, ["curve", "F", "direct_A0", "direct_A1", "direct_A2", "resid_A0", "resid_A1", "resid_A2"], {k: "%.1f" for k in ("direct_A0", "direct_A1", "direct_A2", "resid_A0", "resid_A1", "resid_A2")})
+print("\nerror vs delayed dry in dB re the signal peak (lower = more transparent); -300 = exactly zero")
+```
+
+Direct with ADAA is far from transparent (the half-sample delay and the droop at 15 kHz show up as an error of only -8 ... -60 dB, and
+direct Hard F=1 ADAA0 is the only exact one because there is no filter at all). Residual is exact for Hard and Soft Knee, and for
+Cubic / Quintic / Tanh it equals the real curve deviation below the threshold, which the curve alone causes (section 3).
+
+## 6. Aliasing
+
+For a sine at a bin chosen so that it fits the analysis window exactly, every in-band harmonic sits on a known bin; all other
+bins up to 20 kHz are alias (what lands above 20 kHz is inaudible and ignored). The table lists the worst of 1, 5 and 10 kHz at +6 dB over the threshold.
+
+```{python}
+# alias floor grid (residual path; the path does not change aliasing); worst of 1/5/10 kHz at +6 dB
+t0 = time.time()
+GRID = {}
+SIGS = cm.tp_signals(FS)
+for F in cm.FACTORS:
+    for cn in CN:
+        for o in (0, 1, 2):
+            for path in ("direct", "residual"):
+                GRID[(F, cn, o, path)] = cm.evaluate(hs, Lc, FS, F, CBY[cn], o, path, SIGS)
+print("grid of %d configurations in %.0f s" % (len(GRID), time.time() - t0))
+rows = []
+for cn in CN:
+    for o in (0, 1, 2):
+        r = dict(curve=cn, ADAA=o)
+        for F in cm.FACTORS:
+            r["F%d" % F] = GRID[(F, cn, o, "residual")]["alias"]
+        rows.append(r)
+table(rows, ["curve", "ADAA", "F1", "F2", "F4", "F8", "F16"], {k: "%.0f" for k in ("F1", "F2", "F4", "F8", "F16")})
+print("\nalias floor in dB re the tone (worst of 1/5/10 kHz, +6 dB); values near -90 are limited by the halfband stopband")
+```
+
+```{python}
+#| fig-cap: "Alias floor per factor: ADAA0 / 1 / 2 for each curve (lower is better)"
+fig, ax = plt.subplots(1, 5, figsize=(14, 3.4), sharey=True)
+for k, cn in enumerate(CN):
+    for o, st in ((0, "o-"), (1, "s-"), (2, "^-")):
+        ax[k].plot(range(5), [GRID[(F, cn, o, "residual")]["alias"] for F in cm.FACTORS], st, label="ADAA%d" % o)
+    ax[k].set_title(cn); ax[k].set_xticks(range(5)); ax[k].set_xticklabels(["off", "2x", "4x", "8x", "16x"])
+ax[0].set_ylabel("alias dB"); ax[0].legend(); plt.tight_layout(); plt.show()
+```
+
+```{python}
+#| fig-cap: "Spectrogram of a +6 dB log sweep through the Hard clip (the diagonal lines are harmonics; everything else is alias)"
+sw = cm.log_sweep(FS, 1.5, cm.db2a(6))
+cfgs = [(1, 0), (2, 0), (4, 0), (2, 1), (4, 1), (8, 2)]
+fig, axs = plt.subplots(2, 3, figsize=(14, 6.5), sharex=True, sharey=True)
+for a, (F, o) in zip(axs.ravel(), cfgs):
+    y = cm.run_mono(sw, F, CBY["Hard"], o, hs, Lc, "residual")
+    f_, t_, Sx = sg.spectrogram(y, FS, nperseg=2048, noverlap=1536, window="hann")
+    a.pcolormesh(t_, f_ / 1000, 10 * np.log10(Sx + 1e-14) + 10 * np.log10(2048 / 2) * 0, vmin=-140, vmax=-20, cmap="magma", shading="auto")
+    a.set_title("%s%s" % ("off" if F == 1 else "%dx" % F, ", ADAA%d" % o if o else ", no ADAA")); a.set_ylim(0, 22)
+for a in axs[:, 0]: a.set_ylabel("kHz")
+for a in axs[1]: a.set_xlabel("s")
+plt.tight_layout(); plt.show()
+```
+
+You hear: with oversampling off, the sweep is accompanied by descending whistles that cross the harmonic lines (the alias). 2x removes
+most, 4x + ADAA1 leaves almost nothing visible.
+
+The real-loop table below is the most demanding view: against an ideal 64x clip, plain F = 8 without ADAA is as close as ADAA2 at F = 4
+(the ADAA kernel smooths the distortion slightly, which counts as a deviation here); ADAA1 shows the cost of its fractional misalignment
+(0.125 samples at 4x). The sine tables above are the cleaner alias measure; this table is the "does it still look like the clip" check.
+
+### Real transients and a hi-hat / percussion loop
+
+Aliasing of broadband material cannot be read from harmonics; here it is measured as the distance (RMS error, dB) of the output
+from a **64x reference** (plain Hard clip, no ADAA, 100 dB halfband, six stages). Test material: the synthetic hat / click, and a real commercial loop
+read in place (never copied; only numbers and plots are kept) at a threshold of 3 / 6 / 12 dB below its peak.
+
+```{python}
+# real percussion loop: read in place, skip if missing; mono mix, first 2 s
+import soundfile as sf
+LOOP = "/Users/tmc5/Music/03_Samples/01 Drums/01_Deep House/01 Deep Premium Vol 3.0/LOOPS TOP & HIHAT/PML_DPV3_PERC_123_001.wav"
+loop = None
+if os.path.exists(LOOP):
+    d, lfs = sf.read(LOOP)
+    d = d.mean(axis=1) if d.ndim > 1 else d
+    loop = d[: 2 * lfs]
+    LFS = lfs
+    print("real loop found: %d samples at %d Hz, peak %.3f" % (len(loop), lfs, np.abs(loop).max()))
+else:
+    print("real loop not found, skipping the real-material tests")
+hs_ref = cm.design(100, "remez", 6)           # 6 stages -> 64x reference
+Lref = cm.latency(hs_ref, 64, 0)["Lb"]
+```
+
+```{python}
+# distance from the 16x ADAA2 reference, and true-peak overshoot, per signal / factor / ADAA order (Hard, residual path)
+mat = {"hat +6": cm.hat_on_sine(FS, cm.db2a(6)), "click +6": cm.click_on_sine(FS, cm.db2a(6))}
+if loop is not None and LFS == FS:
+    for dd in (3, 6, 12):
+        mat["real loop +%d" % dd] = loop / np.abs(loop).max() * cm.db2a(dd)
+elif loop is not None:
+    print("loop sample rate %d differs from %d: resampling by polyphase" % (LFS, FS))
+    lp = sg.resample_poly(loop, FS, LFS)
+    for dd in (3, 6, 12):
+        mat["real loop +%d" % dd] = lp / np.abs(lp).max() * cm.db2a(dd)
+# reference = plain Hard clip at 64x with a 100 dB halfband cascade: practically alias free (no ADAA, so no kernel smoothing)
+shift = Lref - Lc
+ref = {k: cm.run_mono(v[:30000], 64, CBY["Hard"], 0, hs_ref, Lref, "direct")[shift:] for k, v in mat.items()}
+rows = []
+for k, v in mat.items():
+    refk = ref[k]
+    for F in (1, 2, 4, 8):
+        r = dict(signal=k, F=F)
+        for o in (0, 1, 2):
+            y = cm.run_mono(v[:30000], F, CBY["Hard"], o, hs, Lc, "residual")[:len(refk)]
+            r["err_A%d" % o] = cm.ref_error_db(y[:len(refk)][2000:-2000], refk[:len(y)][2000:-2000])
+        rows.append(r)
+table(rows, ["signal", "F", "err_A0", "err_A1", "err_A2"], {"err_A0": "%.1f", "err_A1": "%.1f", "err_A2": "%.1f"})
+print("\nRMS distance from the 64x Hard reference (first 0.68 s of each signal), dB re the reference (lower = closer to the ideal clip)")
+```
+
+## 7. True peak
+
+After the downsampling filter the clipped waveform rings (Gibbs): the samples stay at the ceiling but the reconstructed
+waveform between them can go above it. This is measured with a BS.1770-4 style true-peak meter (4x for the base rates here, 2x at 96 kHz and
+above), using my own 48-tap windowed-sinc interpolator (accurate to ~0.07 dB up to 0.35 fs), not the standard's coefficient table.
+Overshoot is the worst of five test signals (10 kHz sine +6 dB, 1 kHz sine +12 dB, sweep, hat, click).
+
+```{python}
+# meter sanity: a sine at fs/4 with 45 deg phase has samples at 0.707 but a true peak of 1.0 (0 dB)
+xt = np.sin(2 * np.pi * 0.25 * np.arange(4000) + np.pi / 4)
+print("meter check: sample peak %.3f, true peak %.4f dB re 1.0 (expected 0)" % (np.abs(xt).max(), cm.tp_over_db(xt, FS)))
+rows = []
+for cn in ("Hard", "Soft Knee", "Cubic", "Tanh"):
+    for F in cm.FACTORS:
+        r = dict(curve=cn, F=F)
+        for o in (0, 1, 2):
+            r["dir_A%d" % o] = GRID[(F, cn, o, "direct")]["tp"]
+            r["res_A%d" % o] = GRID[(F, cn, o, "residual")]["tp"]
+        rows.append(r)
+table(rows, ["curve", "F", "dir_A0", "dir_A1", "dir_A2", "res_A0", "res_A1", "res_A2"], {k: "%.2f" for k in ("dir_A0", "dir_A1", "dir_A2", "res_A0", "res_A1", "res_A2")})
+print("\ntrue-peak overshoot over the ceiling in dB (worst of five signals); residual = direct path + delayed dry")
+```
+
+Most of this overshoot is **not a filter defect**. A hard-clipped 10 kHz sine is nearly a square wave; removing its harmonics above 20 kHz leaves a
+fundamental of up to 4/pi = +2.1 dB. Any band-limited clipper has this (the plain 16x numbers are the floor, about +2.0 dB); only a
+true-peak limiter after the clipper can remove it. Below 4x the overshoot is larger because the transition band of the 2x filter lets
+part of the harmonics through. The residual path is up to 0.3 dB worse than direct at low F (the dry signal's 20 - 22 kHz band is not filtered).
+
+```{python}
+#| fig-cap: "True-peak overshoot (worst case): Hard curve, direct vs residual, per factor and ADAA order"
+fig, ax = plt.subplots(1, 2, figsize=(11, 3.6), sharey=True)
+for a, path in zip(ax, ("direct", "residual")):
+    for o, st in ((0, "o-"), (1, "s-"), (2, "^-")):
+        a.plot(range(5), [GRID[(F, "Hard", o, path)]["tp"] for F in cm.FACTORS], st, label="ADAA%d" % o)
+    a.set_title(path); a.set_xticks(range(5)); a.set_xticklabels(["off", "2x", "4x", "8x", "16x"]); a.set_ylabel("dB over ceiling")
+ax[0].legend(); plt.tight_layout(); plt.show()
+```
+
+## 8. Channel modes
+
+The clipper follows the device's ducker channel mode:
+
+* **L/R unlinked**: each channel through the curve on its own. Simple; the stereo image shifts when only one side clips.
+* **L/R linked**: one gain for both channels from m = max(|L|, |R|): g = f_adaa(m) / lin(m), applied to both. Image is kept; a memoryless curve
+  has no gain of its own, so the gain is the curve's *ratio*. It needs one curve evaluation per sample pair (cheaper than unlinked).
+* **M/S**: M = (L+R)/2 and S = (L-R)/2 are clipped separately, then L = M + S, R = M - S. The sum of two clipped signals can exceed the ceiling.
+
+```{python}
+# stereo test: overshoot over the ceiling on L / R (sample peak and true peak), Hard, F = 4, ADAA1, residual path
+sigA = (cm.hat_on_sine(FS, cm.db2a(6), seed=7), cm.hat_on_sine(FS, cm.db2a(3), seed=3)[::-1].copy())
+t = np.arange(20000) / FS
+sigB = (1.8 * np.sin(2 * np.pi * 440 * t), 0.9 * np.sin(2 * np.pi * 440 * t + 1.0))
+sigC = (1.5 * np.sin(2 * np.pi * 1000 * t), 1.5 * np.sin(2 * np.pi * 1700 * t + 0.4))
+hs4 = hs
+rows = []
+for nm, sg_ in (("hats L!=R", sigA), ("sine 440 L +5 dB, R -1 dB", sigB), ("two sines +3.5 dB", sigC)):
+    for mname, mk in (("L/R unlinked", cm.nl_unlinked), ("L/R linked", cm.nl_linked), ("M/S", cm.nl_ms)):
+        out = cm.run_chain(list(sg_), 4, mk(CBY["Hard"], 1), hs4, 1, Lc, "residual")
+        sp = max(np.abs(o[512:-512]).max() for o in out)
+        tp = max(cm.tp_over_db(o[512:-512], FS) for o in out)
+        rms = lambda v: np.sqrt(np.mean(v[512:-512] ** 2))
+        img = 20 * math.log10(rms(out[1]) / rms(out[0])) - 20 * math.log10(rms(sg_[1][Lc:][:len(out[1])]) / rms(sg_[0][Lc:][:len(out[0])]))
+        rows.append(dict(signal=nm, mode=mname, sample_peak_dB=20 * math.log10(sp), true_peak_dB=tp, image_shift_dB=img))
+table(rows, ["signal", "mode", "sample_peak_dB", "true_peak_dB", "image_shift_dB"], {"sample_peak_dB": "%.2f", "true_peak_dB": "%.2f", "image_shift_dB": "%.2f"})
+print("\nimage_shift = change of the R/L level ratio caused by the clipper (0 = image kept)")
+```
+
+L/R unlinked and linked stay within the same band-limiting overshoot as the mono tests (0.1 - 1.7 dB; section 7). **Linked keeps the stereo image**
+(R/L level ratio changes by 0.07 dB against 1.0 - 3.3 dB for unlinked on the asymmetric signals). **M/S can exceed the ceiling by several dB on L / R**
+because each of M and S may reach 1 on its own. So M/S needs either a ceiling of about half the L/R ceiling on M and S, or the final
+safety stage on L / R (section 9).
+
+## 9. Safety stage after the downsampler
+
+Options: (i) none; (ii) a **base-rate hard clamp** at the ceiling (fixes sample peaks, cheap; it re-clips the Gibbs
+peaks, so a little aliasing returns); (iii) a **look-ahead true-peak limiter** (4x peak detect, minimum filter over 2L-1 samples and
+a moving average over L, so the gain never exceeds what is allowed; L = 16 base samples of extra latency, about 0.36 ms).
+
+The model result (table below): the clamp is **harmful**. The overshoot is 2 dB, so clamping removes whole waveform peaks at the base rate and
+puts the aliasing back (about -28 dB instead of -76 / -89 dB) while the true peak only drops by 0.2 dB. The limiter reaches 0.00 dB true peak
+at the cost of 16 samples of extra latency and a small amount of modulation distortion (listed in the "alias" column as everything that
+is not a harmonic of the tone).
+
+```{python}
+# compare (i) none, (ii) clamp, (iii) limiter on Hard F=4 ADAA1 residual, and on F=2
+def alias_after(post, F, o):
+    """alias at 5 kHz +6 dB after a post stage (coherent segment)."""
+    N, warm = 1 << 15, 4096
+    x, k = cm.coherent_sine(FS, 5000, N, warm, cm.db2a(6))
+    y = post(cm.run_mono(x, F, CBY["Hard"], o, hs, Lc, "residual"))
+    return cm.alias_db(y[warm:warm + N], k, N, FS)
+posts = {"(i) none": lambda y: y, "(ii) clamp": cm.safety_clamp, "(iii) limiter L=16": lambda y: cm.tp_limiter(y, FS, 1.0, 16)}
+rows = []
+for F, o in ((2, 1), (4, 1), (4, 2)):
+    for pn, post in posts.items():
+        worst = max(cm.tp_over_db(post(cm.run_mono(v, F, CBY["Hard"], o, hs, Lc, "residual"))[512:-512], FS) for v in SIGS.values())
+        rows.append(dict(config="F=%d ADAA%d" % (F, o), stage=pn, alias_5k_dB=alias_after(post, F, o), worst_TP_dB=worst))
+table(rows, ["config", "stage", "alias_5k_dB", "worst_TP_dB"], {"alias_5k_dB": "%.1f", "worst_TP_dB": "%.2f"})
+```
+
+## 10. Summary
+
+```{python}
+# summary table: Hard + Soft Knee + Cubic, ADAA1 / ADAA2, residual path, all factors
+rows = []
+for cn in CN:
+    for o in (1, 2):
+        for F in cm.FACTORS:
+            g = GRID[(F, cn, o, "residual")]
+            rows.append(dict(curve=cn, ADAA=o, F=F, alias=g["alias"], alias12=g["alias12"], droop20k=g["droop"],
+                             TP=g["tp"], trans_res=max(g["trans"], -300), trans_dir=GRID[(F, cn, o, "direct")]["trans"], mults=g["mults"]))
+table(rows, ["curve", "ADAA", "F", "alias", "alias12", "droop20k", "TP", "trans_res", "trans_dir", "mults"],
+      {"alias": "%.0f", "alias12": "%.0f", "droop20k": "%.2f", "TP": "%.2f", "trans_res": "%.0f", "trans_dir": "%.0f", "mults": "%.0f"})
+print("\nalias = worst of 1/5/10 kHz at +6 dB; alias12 = 5 kHz at +12 dB; droop20k = linear part (filters + ADAA) at 20 kHz;")
+print("TP = worst true-peak overshoot (dB); trans = below-threshold error vs delayed dry (dB re peak; residual / direct path);")
+print("mults = multiply-equivalents per base sample per channel (halfband cascade + F x curve cost; div = 1, tanh part = 10)")
+```
+
+```{python}
+# latency and CPU for the candidates
+rows = []
+for tdb in (90, 100):
+    h_ = cm.design(tdb, "remez")
+    for mf in (8, 16):
+        L = cm.device_latency(h_, mf, 2)
+        rows.append(dict(spec=tdb, maxF=mf, taps=str([len(h) for h in h_[:cm.nstages(mf)]]), Lc=L, ms_44k=L / 44.1, ms_48k=L / 48.0,
+                         mults_F4_hard_A1=cm.mults(h_, 4, "Hard", 1), mults_F8_hard_A1=cm.mults(h_, 8, "Hard", 1)))
+table(rows, ["spec", "maxF", "taps", "Lc", "ms_44k", "ms_48k", "mults_F4_hard_A1", "mults_F8_hard_A1"], {"ms_44k": "%.2f", "ms_48k": "%.2f"})
+m4 = cm.mults(hs, 4, "Hard", 1); m8 = cm.mults(hs, 8, "Hard", 1)
+print("\nstereo at 48 kHz, F = 4, Hard, ADAA1: %.0f multiplies / sample / channel = %.1f Mmult/s;  F = 8: %.1f Mmult/s" % (m4, m4 * 2 * 48000 / 1e6, m8 * 2 * 48000 / 1e6))
+print("assuming ~1 Gmult/s of effective scalar gen~ throughput on one core: %.1f %% / %.1f %% of a core" % (m4 * 2 * 48000 / 1e7, m8 * 2 * 48000 / 1e7))
+```
+
+### Recommendation
+
+| Item | Choice | Why |
+|---|---|---|
+| Halfband | **Remez, 90 dB**: stages [115, 19, 11, 7] taps (stage 1 = base <-> 2x) | 11 - 30 % fewer multiplies than Kaiser for the same stopband; 100 dB costs 16 + 4 + 4 + 4 taps and 10 samples of latency for no audible gain (the 90 dB floor is already below the alias floor of the clip itself) |
+| Menu | **Off, 2x, 4x, 8x** (default 4x); 16x only as an optional extra | 8x + ADAA reaches about -90 dB; 16x gains about 7 dB for 55 % more multiplies and one more sample of latency |
+| L_c | **63 samples** (1.43 ms at 44.1 kHz, 1.31 ms at 48 kHz) for max 8x; 64 for 16x; 73 (1.66 ms) for 100 dB | one constant delay; smaller factors are padded up |
+| ADAA | **order 2** for Hard / Soft Knee / Cubic / Quintic; Tanh: no ADAA at 4x and up (alias already about -100 dB), ADAA1 below that | ADAA2 makes the total delay an exact integer (ADAA1 leaves 0.5 / F samples) and is the closest to the ideal clip on transients; ADAA1 is 24 multiplies cheaper at 4x if needed; ADAA2 of Tanh needs a dilogarithm (not available in gen~) |
+| Path | **residual** | exactly transparent below the threshold (-300 dB, bit identical for Hard and Soft Knee); direct droops 2.9 dB at 20 kHz at 2x and cannot be nulled; Delta = D(residual) |
+| Curves | Hard and Soft Knee are the transparent ones; Cubic, Quintic, Tanh alter the signal below the threshold by design (about 2 - 4 dB gain at half the threshold, listed in section 3) | |
+| Channel modes | L/R unlinked as the simple default, **L/R linked** to keep the image (also cheaper), **M/S** needs the safety stage because L/R can exceed the ceiling by 3.5 - 4.8 dB | |
+| Safety stage | **none by default** (base-rate clamp rejected: it puts the alias back at about -28 dB); an optional look-ahead true-peak limiter (16 samples extra latency) if a strict true-peak ceiling is wanted, always for M/S | band-limited clipping inherently overshoots by about 2 dB true peak (4/pi for a clipped sine) |
+| CPU | F = 4, Hard, ADAA2: **110 multiply-equivalents per sample per channel**, 10.6 Mmult/s stereo at 48 kHz (about 1 % of one core); F = 8: 166 (16 Mmult/s) | |
+
+Uncertain / to verify before building: the ADAA2 formula is my own derivation (it matches the identity-curve linear part to 1e-14 and a brute-force
+reference to 5e-5, limited by the reference); the true-peak meter is my own 48-tap design (reads 0.13 dB low for a fs/4 sine) and not
+the standard's coefficient table; the multiply counts use rough costs for the curves and ignore adds, delay lines and gen~ overhead; below-threshold
+numbers for Cubic / Quintic / Tanh depend on the curve definitions chosen here.
+
