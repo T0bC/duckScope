@@ -5,8 +5,8 @@
  *       1 below f1 = fc / 2^(w/2), 0 above f2 = fc * 2^(w/2), raised cosine in log2(f) between, widened to
  *       3 bins log-centred on fc if narrower; w = 2/3 octave fixed, N = 4096) and writes it into buffer~ ---xmask
  *       (2048 bins), read by index~ inside pfft~ duck_split~;
- *       (2) while X-Over Slope = Linear (item 3) sets the reported device latency to 256 + 4032 = 4288 samples
- *       (else 256) and un-mutes the pfft~ (muted otherwise, no FFT CPU).
+ *       (2) while X-Over Slope = Linear (item 3) sets the reported device latency to 335 + 4032 = 4367 samples
+ *       (else 335) and un-mutes the pfft~ (muted otherwise, no FFT CPU).
  * Why:  the FFT split needs the mask in a buffer and Live must know the extra latency; Live follows runtime
  *       latency changes. 4032 = dkLinD in gen/analysis.genexpr = pfft~ delay measured in the device (N - signal vector size 64).
  * Inlet messages:  buf <name> (resolved buffer name, also forwarded as `set <name>` to the pfft~),
@@ -26,8 +26,8 @@ var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informatio
 var N = 4096;                 // pfft~ FFT size (MUST match the pfft~ box)
 var BINS = N / 2;             // mask bins 0..2047 (buffer~ ---xmask length)
 var W_OCT = 2 / 3;            // fixed transition width in octaves
-var LAT_BASE = 256;           // dkLA
-var LAT_LIN = 256 + 4032;     // dkLA + dkLinD
+var LAT_BASE = 335;           // dkLA + clLat (256 + 79)
+var LAT_LIN = 335 + 4032;     // dkLA + clLat + dkLinD
 
 var bufName = "";
 var fc = -1;                  // X-Over in Hz (clamped), -1 = unknown
@@ -36,7 +36,7 @@ var slopeIdx = -1;            // -1 = unknown
 var lastKey = "";             // "fc|sr|buf" of the last mask write
 var lastLin = -1;             // last applied Linear state (-1 = none yet)
 
-/* Reported latency in samples for a Slope menu index: 3 (Linear) -> 4288, else 256. */
+/* Reported latency in samples for a Slope menu index: 3 (Linear) -> 4367, else 335. */
 function latencyFor(idx) {
     return (idx > 2.5) ? LAT_LIN : LAT_BASE;
 }
