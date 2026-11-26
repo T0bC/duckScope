@@ -9,7 +9,7 @@
  WHY    The view state (mouse position, pinned level) lives in scope_view.js (message handlers);
         this file only draws it and converts units.
  API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols[, laneTop]),
-                           drawPin(g, w, mid, amp, pinDb[, laneHalf]), pinLevelAt(y, h, gainLin) }
+                           drawPin(g, w, mid, amp, pinDb[, laneHalf, avoidRect]), pinLevelAt(y, h, gainLin) }
         hover = {x, y}, mins / maxs = buffer channels 1 / 2 (cols = frames per buffer, 2048).
 */
 
@@ -79,8 +79,9 @@ function create(prims) {
     }
 
     // drawPin(g, w, mid, amp, pinDb, laneHalf): the pinned reference line (both halves) with its dB value.
-    // laneHalf (optional) = half height of the lane (default mid = the whole view).
-    function drawPin(g, w, mid, amp, pinDb, laneHalf) {
+    // laneHalf (optional) = half height of the lane (default mid = the whole view). avoid (optional) = rect
+    // {x, y, w, h} (the level meter): a label that would touch it is drawn left of it instead.
+    function drawPin(g, w, mid, amp, pinDb, laneHalf, avoid) {
         if (laneHalf === undefined) laneHalf = mid;
         var d = dbToPx(pinDb, amp);
         if (d > laneHalf - 0.5) return;                  // outside the lane at the current gain
@@ -88,7 +89,12 @@ function create(prims) {
         for (var half = -1; half <= 1; half += 2) {
             var y = mid + half * d;
             hline(g, y, w, 0.4, 0.8, 1, 0.8);
-            label(g, txt, w - 44, half < 0 ? Math.round(y) - 2 : Math.round(y) + 9, 0.4, 0.8, 1, 1);
+            var ly = half < 0 ? Math.round(y) - 2 : Math.round(y) + 9, lx = w - 44;
+            if (avoid) {
+                var tw = g.text_measure(txt)[0];
+                if (lx < avoid.x + avoid.w && lx + tw > avoid.x && ly - 9 < avoid.y + avoid.h && ly + 2 > avoid.y) lx = avoid.x - 4 - tw;
+            }
+            label(g, txt, lx, ly, 0.4, 0.8, 1, 1);
         }
     }
 
