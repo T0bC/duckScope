@@ -9,6 +9,10 @@ What: signal chain x -> upsample by F (cascade of 2x linear-phase halfband FIR s
 Why:  lets the user choose oversampling factors, stopband target, ADAA order and path from numbers before the real-time
       code (gen~) is written. NOT imported by run_tests.py (numpy / scipy only).
 
+Also: the generator for gen/clip_coefs.genexpr (python tools/clip_model.py --emit gen/clip_coefs.genexpr) and a
+sample-by-sample streaming reference (stream_clip) that mirrors gen/clipper.genexpr 1:1 (checked by
+test/clip_stream_check.py).
+
 References: Parker, Zavalishin, Le Bivic, "Reducing the Aliasing of Nonlinear Waveshaping Using Continuous-Time
 Convolution", DAFx-16 (ADAA order 1, eq. 9); Bilbao, Esqueda, Parker, Valimaki, "Antiderivative Antialiasing for
 Memoryless Nonlinearities", IEEE Signal Processing Letters 24(7), 2017 (divided differences of the second
@@ -212,7 +216,9 @@ def piecewise_curve(name, breaks, polys, xlin):
     def F2(x):
         return np.sign(x) * pick(x, I2s)
 
-    return Curve(name, f, F1, F2, xlin)
+    cv = Curve(name, f, F1, F2, xlin)
+    cv.pieces = dict(breaks=list(breaks), f=list(polys), F1=I1s, F2=I2s)   # kept for the GenExpr generator
+    return cv
 
 
 def make_curves(k=0.2):
@@ -597,6 +603,449 @@ def mults(hs, F, cname, order):
 
 
 # ----------------------------------------------------------------------------------------------------------------
+# GenExpr generator + streaming reference of the real-time clipper (gen/clipper.genexpr)
+# ----------------------------------------------------------------------------------------------------------------
+CL_STAGES = 3          # halfband stages in use (2x, 4x, 8x)
+CL_ORDER = 2           # ADAA order of the piecewise curves (Tanh runs without ADAA)
+CL_LOOK = 16           # limiter look-ahead = audio delay of the limiter (base samples)
+LIM_W = 24             # limiter: window (samples) of the max-hold of the reduction
+LIM_K = 8              # limiter: moving-average length (attack ramp)
+CL_DATA = dict(clC=40, clSt=16, clTp=48, clPlan=16)   # sizes of the Data objects the emitted include fills
+
+
+def clip_hs():
+    """The three halfband stages (90 dB Remez design) used by the device."""
+    return design(90, "remez")[:CL_STAGES]
+
+
+def stage_tables(hs):
+    """Per stage: nh = k + 1 folded taps, k, c[i] = 2 h[2 i] (i < nh; the even-phase kernel, symmetric: tap i pairs with
+    tap 2 nh - 1 - i). A halfband of length N = 4 k + 3 has centre tap 0.5 and non-zero taps only at even indices."""
+    out = []
+    for h in hs:
+        N = len(h)
+        k = (N - 3) // 4
+        assert N == 4 * k + 3
+        for i in range(2 * k + 2):
+            assert abs(h[2 * i] - h[N - 1 - 2 * i]) < 1e-15
+        assert abs(h[2 * k + 1] - 0.5) < 1e-15
+        out.append(dict(nh=k + 1, k=k, c=[2.0 * h[2 * i] for i in range(k + 1)]))
+    return out
+
+
+def clip_plan(hs):
+    """(Lc, pad, extra): Lc = constant clipper latency (base samples), pad[nst][ord2] = whole oversampled-rate samples
+    inserted before the down cascade, extra[nst][ord2] = base samples of extra delay after it (Lc - Lb). Checks that every
+    combination aligns exactly (mis == 0) and that Lc is one number for all factors and both ADAA orders."""
+    lat = {}
+    for nst in range(CL_STAGES + 1):
+        for o in (0, CL_ORDER):
+            lat[(nst, o)] = latency(hs, 2 ** nst, o)
+            assert abs(lat[(nst, o)]["mis"]) < 1e-12
+    lc = max(v["Lb"] for v in lat.values())
+    pad = [[lat[(n, o)]["pad"] for o in (0, CL_ORDER)] for n in range(CL_STAGES + 1)]
+    extra = [[lc - lat[(n, o)]["Lb"] for o in (0, CL_ORDER)] for n in range(CL_STAGES + 1)]
+    return lc, pad, extra
+
+
+def gx_num(v):
+    """GenExpr number literal without exponent."""
+    return np.format_float_positional(float(v), unique=True, trim="-")
+
+
+def gx_poly(co, var):
+    """Horner form of an ascending coefficient list."""
+    co = [float(c) for c in co]
+    while len(co) > 1 and co[-1] == 0.0:
+        co.pop()
+    s = gx_num(co[-1])
+    for c in reversed(co[:-1]):
+        s = "(%s) * %s %s %s" % (s, var, "-" if c < 0 else "+", gx_num(abs(c)))
+    return s
+
+
+def gx_function(fname, key, odd, tanh_branch):
+    """GenExpr function fname(c, x) for curve index c (0 Hard, 1 Soft Knee, 2 Cubic, 3 Quintic, 4 Tanh) evaluating the
+    piecewise polynomials `key` of make_curves() on a = |x|; odd = result gets the sign of x (f, F2), else even (F1)."""
+    cvs = make_curves()[:4]
+    L = ["%s(c, x) {" % fname, "    a = abs(x);", "    s = 1;", "    if (x < 0) {", "        s = -1;", "    }", "    r = 0;"]
+    first = True
+    if tanh_branch:
+        L += ["    if (c > 3.5) {", "        r = tanh(a);"]
+        first = False
+    for i, cv in enumerate(cvs):
+        pc = cv.pieces
+        polys = [[float(v) for v in p.coef] for p in pc[key]]
+        if i == len(cvs) - 1:
+            head = "    } else {" if not first else "    {"
+        else:
+            head = ("    if (c < %s) {" if first else "    } else if (c < %s) {") % gx_num(i + 0.5)
+        first = False
+        L.append(head)
+        L.append("        r = %s;" % gx_poly(polys[0], "a"))
+        for b, p in zip(pc["breaks"], polys[1:]):
+            L += ["        if (a >= %s) {" % gx_num(b), "            r = %s;" % gx_poly(p, "a"), "        }"]
+    L.append("    }")
+    L.append("    return %s;" % ("s * r" if odd else "r"))
+    L.append("}")
+    return L
+
+
+def emit_funcs():
+    """Text of gen/clip_funcs.genexpr: the curve functions clF / clF1 / clF2 (f, F1 = int f, F2 = int F1 of the
+    threshold-1 curves). Functions use only their arguments and locals. GenExpr requires function definitions before
+    every statement, so this file is included as the very first code of the codebox."""
+    L = [
+        "// clip_funcs.genexpr  --  GENERATED by tools/clip_model.py (python tools/clip_model.py --emit gen/clip_coefs.genexpr).",
+        "// Do not edit: change the model and regenerate.",
+        "//",
+        "// WHAT   Curve functions of the clipper (gen/clipper.genexpr): f, its first antiderivative F1 and second antiderivative",
+        "//        F2 of Hard, Soft Knee (k = 0.2), Cubic and Quintic at threshold 1 (piecewise polynomials, exact integration);",
+        "//        clF also knows Tanh (c = 4).",
+        "// WHY    GenExpr allows function definitions only before all statements, so this part is pasted at the very top of the",
+        "//        codebox, before every declaration. The functions use only their arguments and local variables.",
+        "",
+        "// f(c, x): curve c (0 Hard, 1 Soft Knee, 2 Cubic, 3 Quintic, 4 Tanh) at threshold 1",
+    ]
+    L += gx_function("clF", "f", True, True)
+    L += ["", "// F1(c, x): first antiderivative (even), c = 0..3"]
+    L += gx_function("clF1", "F1", False, False)
+    L += ["", "// F2(c, x): second antiderivative (odd), c = 0..3"]
+    L += gx_function("clF2", "F2", True, False)
+    return "\n".join(L) + "\n"
+
+
+def emit_text():
+    """Text of gen/clip_coefs.genexpr: latency constants and the one-time Data fill (halfband kernels, stage table, true-peak interpolator,
+    latency plan)."""
+    hs = clip_hs()
+    st = stage_tables(hs)
+    lc, pad, extra = clip_plan(hs)
+    tp = tp_filter(4)
+    xlin = [c.xlin for c in make_curves()]
+    L = [
+        "// clip_coefs.genexpr  --  GENERATED by tools/clip_model.py (python tools/clip_model.py --emit gen/clip_coefs.genexpr).",
+        "// Do not edit: change the model and regenerate.",
+        "//",
+        "// WHAT   Constants and tables of the oversampled clipper (gen/clipper.genexpr): the three halfband stages of the",
+        "//        2x / 4x / 8x cascade (90 dB equiripple design, one normalised design for every samplerate), the",
+        "//        piecewise-polynomial curves with their first and second antiderivatives (Hard, Soft Knee k = 0.2, Cubic,",
+        "//        Quintic; Tanh = plain tanh), the 48-tap true-peak interpolator and the latency plan.",
+        "// WHY    The coefficients come from a design routine (Remez) and the antiderivatives from exact polynomial",
+        "//        integration; generating them keeps GenExpr free of hand-typed numbers.",
+        "// HOW    Pasted into gen/analysis.genexpr after the declarations. The functions are plain maths; the tables are",
+        "//        poked into Data objects once (first sample, History clInit). Data sizes needed: %s." %
+        ", ".join("%s(%d)" % kv for kv in CL_DATA.items()),
+        "//        Tables: clSt[4 (j - 1) + 0..2] = nh, k, offset into clC for stage j = 1..3 (halfband length 4 k + 3,",
+        "//        nh = k + 1 folded taps); clC = c[i] = 2 h[2 i] per stage (even-phase kernel is symmetric: tap i pairs with",
+        "//        tap 2 nh - 1 - i); clTp = interpolator taps h[4 i + p] (phase p, i < 12); clPlan[2 nst + (ADAA order 2)] =",
+        "//        pad (oversampled-rate samples before the down cascade), clPlan[8 + 2 nst + (ADAA order 2)] = extra base delay.",
+        "// REFS   Remez design; Bilbao et al., IEEE SPL 24(7), 2017 (ADAA); ITU-R BS.1770-4 Annex 2 (true-peak oversampling).",
+        "",
+        "clLc = %d;                 // clipper latency without the limiter (base samples), constant for every factor / curve" % lc,
+        "clLook = %d;               // limiter look-ahead = its audio delay" % CL_LOOK,
+        "clLat = %d;                // total clipper latency = clLc + clLook" % (lc + CL_LOOK),
+        "clXlSoft = %s;             // Soft Knee: |x| below which the curve is exactly linear (1 - k)" % gx_num(xlin[1]),
+        "",
+    ]
+    L += ["// one-time table fill", "if (clInit < 0.5) {"]
+    off = 0
+    for j, t in enumerate(st):
+        L.append("    poke(clSt, %d, %d);" % (t["nh"], 4 * j))
+        L.append("    poke(clSt, %d, %d);" % (t["k"], 4 * j + 1))
+        L.append("    poke(clSt, %d, %d);" % (off, 4 * j + 2))
+        for i, c in enumerate(t["c"]):
+            L.append("    poke(clC, %s, %d);" % (gx_num(c), off + i))
+        off += t["nh"]
+    assert off <= CL_DATA["clC"]
+    for i, v in enumerate(tp):
+        L.append("    poke(clTp, %s, %d);" % (gx_num(v), i))
+    for n in range(CL_STAGES + 1):
+        for oi in range(2):
+            L.append("    poke(clPlan, %d, %d);" % (pad[n][oi], 2 * n + oi))
+            L.append("    poke(clPlan, %d, %d);" % (extra[n][oi], 8 + 2 * n + oi))
+    L += ["    clInit = 1;", "}", ""]
+    return "\n".join(L)
+
+
+def parse_emitted(text):
+    """(Data tables as lists, functions as Python callables, constants dict) from the emitted GenExpr text. The functions
+    are translated line by line (the emitter only produces `if / else if / else`, assignments and `return`)."""
+    import re
+    data = {k: [0.0] * n for k, n in CL_DATA.items()}
+    for m in re.finditer(r"poke\((\w+), ([-0-9.]+), (\d+)\);", text):
+        data[m.group(1)][int(m.group(3))] = float(m.group(2))
+    consts = {m.group(1): float(m.group(2)) for m in re.finditer(r"^(cl\w+) = ([-0-9.]+);", text, re.M)}
+    py, ind = [], 0
+    for line in text.splitlines():
+        t = line.split("//")[0].strip()
+        if not t or t.startswith("poke("):
+            continue
+        m = re.match(r"^(\w+)\(([\w, ]*)\) \{$", t)
+        if m:
+            py.append("def %s(%s):" % (m.group(1), m.group(2)))
+            ind = 1
+            continue
+        if ind == 0:
+            if t == "if (clInit < 0.5) {":
+                break
+            continue
+        if t.startswith("} else if"):
+            ind -= 1
+            py.append("    " * ind + "elif " + re.match(r"} else if \((.*)\) \{$", t).group(1) + ":")
+            ind += 1
+        elif t == "} else {":
+            ind -= 1
+            py.append("    " * ind + "else:")
+            ind += 1
+        elif t == "{":
+            py.append("    " * ind + "if True:")
+            ind += 1
+        elif t.startswith("if ("):
+            py.append("    " * ind + "if " + re.match(r"if \((.*)\) \{$", t).group(1) + ":")
+            ind += 1
+        elif t == "}":
+            ind -= 1
+        else:
+            py.append("    " * ind + t.rstrip(";"))
+    ns = {"abs": abs, "min": min, "max": max, "tanh": math.tanh}
+    exec("\n".join(py), ns)
+    return data, {k: ns[k] for k in ("clF", "clF1", "clF2")}, consts
+
+
+def _ring_push(arr, heads, rid, base, R, x):
+    """Doubled-write ring: head = slot of the newest sample; sample lag i is at base + head + R - i. Returns the head."""
+    hd = (heads[rid] + 1) % R
+    heads[rid] = hd
+    arr[base + hd] = x
+    arr[base + hd + R] = x
+    return hd
+
+
+def stream_clip(L, R, F=None, curve=None, mode=None, link=None, thr=1.0, limiter=True, tp_gain=1.0, gx=None,
+                sched=None, sr=44100.0):
+    """Sample-by-sample reference of gen/clipper.genexpr (without the meters). Two ways to drive it:
+    fixed settings (F in 1, 2, 4, 8; curve 0..4; mode 0 Mid+Side / 1 Mid / 2 Side; link; thr = threshold amplitude;
+    limiter on / off): the fade state starts settled (residual gain 1), so the result is the plain DSP chain;
+    or sched(n) -> dict(on, os, curve, mode, link, delta, tp, thr) per sample (os = oversampling index 0..3, thr =
+    threshold amplitude): the full state machine (fades, reset, warm-up, idle, threshold smoothing, Delta / TP crossfades).
+    Returns dict(L, R = output, yL, yR = before the limiter, g = limiter gain, run = 1 while the clipper runs)."""
+    data, fn, consts = gx if gx else parse_emitted(emit_funcs() + emit_text())
+    clC, clSt, clTp, clPlan = data["clC"], data["clSt"], data["clTp"], data["clPlan"]
+    clF, clF1, clF2 = fn["clF"], fn["clF1"], fn["clF2"]
+    lc, look, xl_soft = int(consts["clLc"]), int(consts["clLook"]), consts["clXlSoft"]
+    fixed = sched is None
+    if fixed:
+        cfg0 = ((int(round(math.log2(F))) * 5 + curve) * 3 + mode) * 2 + (1 if link else 0)
+        const = dict(on=1, os=int(round(math.log2(F))), curve=curve, mode=mode, link=link, delta=0,
+                     tp=1 if limiter else 0, thr=thr)
+        sched = lambda n: const
+    ring, head = [0.0] * 2304, [0] * 32
+    wrk, pd, xd, yd, tq, lim = [0.0] * 32, [0.0] * 16, [0.0] * 256, [0.0] * 256, [0.0] * 128, [0.0] * 144
+    qi, qo = [0.0] * 6, [0.0] * 6
+    ua1 = ua2 = ub1 = ub2 = 0.0
+    cfg, g_res, warm, df, tpf = (cfg0, 1.0, 0, 0.0, (1.0 if limiter else 0.0)) if fixed else (-1, 0.0, 0, 0.0, 0.0)
+    thr_s = thr if fixed else 1.0
+    dryL, dryR = [0.0] * 128, [0.0] * 128
+    n_in = len(L)
+    oL, oR, yLs, yRs, gs, runs = (np.zeros(n_in) for _ in range(6))
+    clamp = lambda v, lo, hi: min(max(v, lo), hi)
+    for n in range(n_in):
+        s_ = sched(n)
+        d63L = dryL[(n - lc) % 128]
+        d63R = dryR[(n - lc) % 128]
+        d79L = dryL[(n - lc - look) % 128]
+        d79R = dryR[(n - lc - look) % 128]
+        dryL[n % 128], dryR[n % 128] = L[n], R[n]
+        want = 1 if s_["on"] else 0
+        cfg_new = ((int(s_["os"]) * 5 + int(s_["curve"])) * 3 + int(s_["mode"])) * 2 + (1 if s_["link"] else 0)
+        thr_t = s_["thr"]
+        thr_s = thr_t + math.exp(-1 / (0.010 * sr)) * (thr_s - thr_t)
+        if abs(thr_s - thr_t) < 1e-9 * thr_t:
+            thr_s = thr_t
+        rate, rate10 = 1 / (0.0075 * sr), 1 / (0.010 * sr)
+        need = 1 if cfg_new != cfg else 0
+        if warm > 0:
+            warm -= 1
+        tgt = want if (need < 0.5 and warm < 0.5) else 0
+        g_res = g_res + clamp(tgt - g_res, -rate, rate)
+        df = df + clamp((1 if (s_["delta"] and want) else 0) - df, -rate10, rate10)
+        tpf = tpf + clamp((1 if (s_["tp"] and want) else 0) - tpf, -rate10, rate10)
+        if need and g_res <= 0 and want:
+            wake = cfg < -0.5
+            cfg, warm = cfg_new, 128
+            ring, pd, xd = [0.0] * 2304, [0.0] * 16, [0.0] * 256
+            for i in range(22):
+                head[i] = 0
+            ua1 = ua2 = ub1 = ub2 = 0.0
+            if wake:
+                lim = [0.0] * 144
+                tq[64:128] = [0.0] * 64
+                for i in range(26, 32):
+                    head[i] = 0
+                thr_s = thr_t
+        run = 1 if (want or g_res > 0 or df > 0 or tpf > 0) else 0
+        if not run:
+            cfg = -1
+        runs[n] = run
+        yl, yr = d63L, d63R
+        o_l, o_r = d79L, d79R
+        gl = 1.0
+        if run:
+            lk, md = cfg % 2, (cfg // 2) % 3
+            curve_, nst = (cfg // 6) % 5, cfg // 30
+            F_ = 2 ** nst
+            ordr = 0 if curve_ == 4 else CL_ORDER
+            nch = 2 if md == 0 else 1
+            linked = 1 if (lk and md == 0) else 0
+            xl = 1.0 if curve_ == 0 else (xl_soft if curve_ == 1 else 0.0)
+            padn = int(clPlan[nst * 2 + (1 if ordr > 1 else 0)])
+            exn = int(clPlan[8 + nst * 2 + (1 if ordr > 1 else 0)])
+            inv_t = 1.0 / thr_s
+            in_a = L[n] if md == 0 else ((L[n] + R[n]) * 0.5 if md == 1 else (L[n] - R[n]) * 0.5)
+            in_b = R[n] if md == 0 else 0.0
+            wrk[0], wrk[16] = in_a, in_b
+            pp, nin = 0, 1
+            for j in range(1, nst + 1):
+                nh, kk, co = int(clSt[(j - 1) * 4]), int(clSt[(j - 1) * 4 + 1]), int(clSt[(j - 1) * 4 + 2])
+                for ch in range(nch):
+                    rid = (ch * 3 + j - 1) * 3
+                    rb = rid * 128
+                    for s in range(nin):
+                        xv = wrk[(ch * 2 + pp) * 8 + s]
+                        hd = _ring_push(ring, head, rid, rb, 64, xv)
+                        acc = 0.0
+                        for i in range(nh):
+                            acc = acc + clC[co + i] * (ring[rb + hd + 64 - i] + ring[rb + hd + 64 - 2 * nh + 1 + i])
+                        wrk[(ch * 2 + 1 - pp) * 8 + 2 * s] = acc
+                        wrk[(ch * 2 + 1 - pp) * 8 + 2 * s + 1] = ring[rb + hd + 64 - kk]
+                pp, nin = 1 - pp, nin * 2
+            for i in range(F_):
+                ua = wrk[pp * 8 + i]
+                ub = wrk[(2 + pp) * 8 + i] if nch > 1 else 0.0
+                a0, a1, a2 = ua * inv_t, ua1 * inv_t, ua2 * inv_t
+                b0, b1, b2 = ub * inv_t, ub1 * inv_t, ub2 * inv_t
+                if linked:
+                    nq = 1
+                    qi[0], qi[1], qi[2] = max(abs(a0), abs(b0)), max(abs(a1), abs(b1)), max(abs(a2), abs(b2))
+                else:
+                    nq = nch
+                    qi[0], qi[1], qi[2], qi[3], qi[4], qi[5] = a0, a1, a2, b0, b1, b2
+                for q in range(nq):
+                    s0, s1, s2 = qi[q * 3], qi[q * 3 + 1], qi[q * 3 + 2]
+                    yq, lq, mk = 0.0, s0, 0.0
+                    if ordr < 1:
+                        yq = math.tanh(s0)
+                    else:
+                        dd, ee = s0 - s1, s1 - s2
+                        sd = 1 if abs(dd) < 0.001 else 0
+                        se = 1 if abs(ee) < 0.001 else 0
+                        dq = 1.0 if sd else dd
+                        eq = 1.0 if se else ee
+                        f1x = clF1(curve_, s1)
+                        fa, fb, fc = clF2(curve_, s0), clF2(curve_, s1), clF2(curve_, s2)
+                        ya = 0.5 * clF(curve_, s1 + dd / 3) if sd else ((fa - fb) / dq - f1x) / dq
+                        yb = 0.5 * clF(curve_, s2 + 2 * ee / 3) if se else (f1x - (fb - fc) / eq) / eq
+                        yq = ya + yb
+                        lq = (s0 + 4 * s1 + s2) / 6
+                        if xl > 0:
+                            mk = 1.0 if max(abs(s0), max(abs(s1), abs(s2))) <= xl else 0.0
+                    qo[q * 3], qo[q * 3 + 1], qo[q * 3 + 2] = yq, lq, mk
+                if linked:
+                    glk = qo[0] / qo[1] if qo[1] > 1e-12 else 1.0
+                    lin_a = (a0 + 4 * a1 + a2) / 6 if ordr > 0 else a0
+                    lin_b = (b0 + 4 * b1 + b2) / 6 if ordr > 0 else b0
+                    ra = 0.0 if qo[2] > 0.5 else glk * lin_a - lin_a
+                    rb_ = 0.0 if qo[2] > 0.5 else glk * lin_b - lin_b
+                else:
+                    ra = 0.0 if qo[2] > 0.5 else qo[0] - qo[1]
+                    rb_ = (0.0 if qo[5] > 0.5 else qo[3] - qo[4]) if nch > 1 else 0.0
+                wrk[pp * 8 + i] = ra * thr_s
+                wrk[(2 + pp) * 8 + i] = rb_ * thr_s
+                ua2, ua1, ub2, ub1 = ua1, ua, ub1, ub
+            res = [0.0, 0.0]
+            for ch in range(nch):
+                for i in range(F_):
+                    v = wrk[(ch * 2 + pp) * 8 + i]
+                    hd = _ring_push(pd, head, 18 + ch, ch * 8, 4, v)
+                    wrk[(ch * 2 + pp) * 8 + i] = pd[ch * 8 + hd + 4 - padn]
+                pq, nin = pp, F_
+                for j in range(nst, 0, -1):
+                    nh, kk, co = int(clSt[(j - 1) * 4]), int(clSt[(j - 1) * 4 + 1]), int(clSt[(j - 1) * 4 + 2])
+                    re_ = (ch * 3 + j - 1) * 3 + 1
+                    ro = re_ + 1
+                    for s in range(nin // 2):
+                        xe = wrk[(ch * 2 + pq) * 8 + 2 * s]
+                        xo = wrk[(ch * 2 + pq) * 8 + 2 * s + 1]
+                        he = _ring_push(ring, head, re_, re_ * 128, 64, xe)
+                        ho = _ring_push(ring, head, ro, ro * 128, 64, xo)
+                        acc = 0.0
+                        for i in range(nh):
+                            acc = acc + clC[co + i] * (ring[re_ * 128 + he + 64 - i] + ring[re_ * 128 + he + 64 - 2 * nh + 1 + i])
+                        acc = 0.5 * acc + 0.5 * ring[ro * 128 + ho + 64 - kk - 1]
+                        wrk[(ch * 2 + 1 - pq) * 8 + s] = acc
+                    pq, nin = 1 - pq, nin // 2
+                dr = wrk[(ch * 2 + pq) * 8]
+                hd = _ring_push(xd, head, 20 + ch, ch * 128, 64, dr)
+                res[ch] = xd[ch * 128 + hd + 64 - exn]
+            res_l = res[0]
+            res_r = res[1] if md == 0 else (res[0] if md == 1 else -res[0])
+            yl, yr = d63L + g_res * res_l, d63R + g_res * res_r
+            env = 0.0
+            for ch in range(2):
+                yv = yl if ch == 0 else yr
+                hd = _ring_push(tq, head, 24 + ch, ch * 32, 16, yv)
+                for p in range(4):
+                    acc = 0.0
+                    for i in range(12):
+                        acc = acc + clTp[4 * i + p] * tq[ch * 32 + hd + 16 - i]
+                    env = max(env, abs(acc))
+            qr = 1 - thr_s / env if env > thr_s else 0.0
+            hd = _ring_push(lim, head, 28, 0, 32, qr)
+            mx = 0.0
+            for i in range(LIM_W):
+                mx = max(mx, lim[hd + 32 - i])
+            hm = _ring_push(lim, head, 29, 64, 8, mx)
+            ms = 0.0
+            for i in range(LIM_K):
+                ms = ms + lim[64 + hm + 8 - i]
+            gl = 1 - ms / LIM_K
+            hy = _ring_push(yd, head, 22, 0, 64, yl)
+            hz = _ring_push(yd, head, 23, 128, 64, yr)
+            ydl, ydr = yd[hy + 64 - look], yd[128 + hz + 64 - look]
+            ge = 1 + tpf * (gl - 1)
+            ol, orr = ydl * ge, ydr * ge
+            o_l = ol + df * ((d79L - ol) - ol) if df > 0 else ol
+            o_r = orr + df * ((d79R - orr) - orr) if df > 0 else orr
+        else:
+            hy = _ring_push(yd, head, 22, 0, 64, yl)
+            hz = _ring_push(yd, head, 23, 128, 64, yr)
+            _ring_push(tq, head, 24, 0, 16, yl)
+            _ring_push(tq, head, 25, 32, 16, yr)
+        yLs[n], yRs[n], gs[n] = yl, yr, gl
+        oL[n], oR[n] = o_l, o_r
+    return dict(L=oL, R=oR, yL=yLs, yR=yRs, g=gs, run=runs)
+
+
+def tp_limiter_rt(chs, look=CL_LOOK, ceiling=1.0):
+    """Offline definition of the real-time limiter in stream_clip: env = max over channels / 4 phases of the 4x true-peak
+    interpolation (causal polyphase), q = 1 - ceiling / env above the ceiling, max-hold of q over LIM_W samples, moving
+    average over LIM_K samples, gain g = 1 - average; the audio is delayed by `look` samples. Returns (outputs, g)."""
+    f = 4
+    env = np.zeros(len(chs[0]))
+    for x in chs:
+        y = np.zeros(len(x) * f)
+        y[::f] = x
+        ov = sg.oaconvolve(y, tp_filter(f))[:len(y)]
+        env = np.maximum(env, np.max(np.abs(ov).reshape(-1, f), axis=1))
+    q = np.where(env > ceiling, 1 - ceiling / np.maximum(env, 1e-12), 0.0)
+    mx = np.array([q[max(0, n - LIM_W + 1):n + 1].max() for n in range(len(q))])
+    ms = np.array([mx[max(0, n - LIM_K + 1):n + 1].sum() for n in range(len(q))]) / LIM_K
+    g = 1 - ms
+    return [delay(x, look) * g for x in chs], g
+
+
+# ----------------------------------------------------------------------------------------------------------------
 def main():
     """Print the recommended design: taps per stage, latency, and the unique coefficients (centre tap 0.5)."""
     for tdb in (90, 100):
@@ -619,4 +1068,14 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    if len(sys.argv) == 3 and sys.argv[1] == "--emit":
+        import os
+        with open(sys.argv[2], "w") as fh:
+            fh.write(emit_text())
+        fpath = os.path.join(os.path.dirname(sys.argv[2]), "clip_funcs.genexpr")
+        with open(fpath, "w") as fh:
+            fh.write(emit_funcs())
+        print("wrote", sys.argv[2], fpath)
+    else:
+        main()
