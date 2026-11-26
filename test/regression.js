@@ -535,6 +535,28 @@ function duckBegin(stereoMode, scMode, scv) {
     });
 });
 
+// level meter: modes 0 / 1 / 2, Duck on, silence / clipping values, pin label next to the meter, Big View scale
+run("meter_modes", function () {
+    duckBegin(0, 0, 0);
+    var M = { win: 1, meter: [-6.2, -14.8, -12.4] };
+    frame(M);                                 // default mode 1, Duck off: PK / RMS / LUFS
+    meter(2); frame(); meter(0); frame(); meter(1);
+    duck(1); frame();                         // meter unchanged with Duck on
+    frame({ win: 1, meter: [0.4, -119, -200] });   // clipping peak (red), -inf values
+    duck(0);
+    frame({ win: 1, meter: [-6.2, -14.8, -12.4] });
+});
+run("meter_pin", function () {
+    duckBegin(0, 0, 0);
+    frame({ win: 1, meter: [-6.2, -14.8, -12.4] });
+    onclick(300, 150); frame();              // pin close to the meter -> labels move left of it
+    onclick(300, 150); frame();
+});
+run("meter_big", function () {
+    begin("kick"); mgraphics.size = [840, 338]; bind4(); bindShape();
+    FX.advance(900); frame({ win: 1, meter: [-6.2, -14.8, -12.4] });
+});
+
 // gestureShape(): fixed start shape for the gesture scenarios (one bent rise to 1 at 0.6, then flat), so their
 // pixel coordinates stay valid whatever the factory default is
 function gestureShape() { shape(0, 0, -0.48, 0.6, 1, 0, 1, 1, 0); }
