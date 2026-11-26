@@ -71,9 +71,10 @@
 //   side0    same layout as scope0 (2048 frames x 13 ch), analysis of Side = (L - R) / 2; written only
 //            while sideOn = 1, at the same column (shared column clock lastCol, shared meta). ch 2, 3, 7 stay 0.
 //   sc0      same layout as scope0, analysis of the sidechain mono sum; written only while scOn = 1
-//   metaBuf  8 frames x 1 ch.    [0] current column, [1] window beats, [2] playing,
+//   metaBuf  16 frames x 1 ch.   [0] current column, [1] window beats, [2] playing,
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
-//                scope's ms grid / time readout)
+//                scope's ms grid / time readout), [5] held peak dBFS, [6] RMS dB (300 ms),
+//                [7] LUFS short-term (level meter, gen/meter.genexpr)
 //   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   ducker, see gen/ducker.genexpr
 //   duckShape  buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
 //   scope0 ch 7 = minimum applied gain in the column, 1 when Duck is Off (main instance only,
@@ -110,6 +111,35 @@ Buffer side0;          // Side = (L - R) / 2, same layout as scope0
 Buffer sc0;            // sidechain mono sum (in4 + in5) / 2, same layout as scope0
 Buffer duckShape;      // duck shape, 1024 x 1 ch, 0..1 (1 = no ducking), written by scope_view.js
 Buffer metaBuf;
+
+// level meter (gen/meter.genexpr)
+History mtSrLast(-1);  // sample rate the K-weighting coefficients were computed for (-1 = none yet)
+History mtN(4800);     // samples per 100 ms block
+History mtHoldN(96000);  // samples of peak hold (2 s)
+History mtB0(1);       // K-weighting stage 1 (high shelf) coefficients
+History mtB1(0);
+History mtB2(0);
+History mtA1(0);
+History mtA2(0);
+History mtC1(0);       // stage 2 (high-pass) denominator (numerator 1, -2, 1)
+History mtC2(0);
+History mtLs1(0);      // left stage 1 state (TDF2)
+History mtLs2(0);
+History mtLh1(0);      // left stage 2 state
+History mtLh2(0);
+History mtRs1(0);      // right stage 1 state
+History mtRs2(0);
+History mtRh1(0);      // right stage 2 state
+History mtRh2(0);
+History mtPk(0);       // block peak
+History mtHeld(0);     // held peak
+History mtAge(0);      // samples since the held peak was set
+History mtSumR(0);     // block sum of raw power
+History mtSumK(0);     // block sum of K-weighted power
+History mtCnt(0);      // samples in the current block
+History mtIdx(0);      // next ring slot to write
+Data mtKRing(30);      // K-weighted block mean power, last 30 blocks
+Data mtRRing(30);      // raw block mean power, last 30 blocks
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
@@ -298,6 +328,9 @@ if (change(tempo) != 0) {
 // ducker (reads phase / win / tempo, produces dkL / dkR / scL / scR / dkK / dkTrig), then the scope
 // analysis input `mono` (post- or pre-duck, Param scopePost) and the band split (moved here from before the beat clock).
 // @include gen/ducker.genexpr
+
+// level meter on scL / scR / dkK (main instance only), writes meta[5..8]
+// @include gen/meter.genexpr
 
 mono = (scL + scR) * 0.5;
 
