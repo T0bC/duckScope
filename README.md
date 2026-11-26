@@ -11,6 +11,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - The waveform is coloured by frequency content. *Band Mix* (the default) blends low / mid / high band energy; there are also perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
 - Draw modes: Line, Fill, Outline. Also a dB grid, a beat / ms grid, a hover readout with a pinnable level line, Ghost (previous sweep), Freeze and Offset.
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
+- **Level meter** in the lower right corner of the scope: Peak (held 2 s, red above 0 dBFS), RMS (300 ms) and short-term LUFS (3 s, ITU-R BS.1770 K-weighting), measured on the signal the scope shows (*Scope shows*: before or after ducking). *Meter* menu (Set, group Scope): No Meter, Meter (default), Meter + Shade (soft dark background behind the numbers).
 - Follows Live's colour themes. The scope canvas itself stays dark on purpose (the frequency colours need a dark background); switching the device off dims the whole device, scope included.
 - **Set** (strip) opens the settings in two groups to the right, Scope and Duck: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed.
 - **Big View**: the *Big* button (top of the strip, between Set and Duck) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
@@ -21,7 +22,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - MIDI sidechain is not drawn; its notes trigger the ducker.
 
 **Ducker** (working, full band or Lo / Hi split)
-- **Duck** (on / off, in the strip) switches the ducker. While it is on, the yellow line on the scope is the duck shape: top = full level, bottom = silence. Its length is one Window.
+- **Duck** (on / off, in the strip) switches the ducker. While it is on, the yellow line on the scope is the duck shape: top (on the red 0 dB line) = full level, bottom = silence. Its length is one Window.
 - Edit the shape on the scope: click to add a point, drag to move it, drag the small middle handle of a segment to bend it (from gentle to a near-vertical snap), double-click a point to delete it or a middle handle to straighten the segment. Points snap to 1/16 of the Window; hold Shift for free placement.
 - Trigger menu (next to "Sidechain" in the strip): **Beat** plays the shape in sync with the scope (what you see is what you hear); **Audio** restarts it on every sidechain hit above Threshold (onset detector, one trigger per kick even for long 808s); **MIDI** restarts it on every note-on.
 - **Depth** bar (strip) is the master amount; **Lo** and **Hi** dials set how far the lows and the highs below / above **X-Over** (40 to 500 Hz, default 160 Hz) are ducked. While Lo and Hi are equal nothing is split (no filter, no phase shift) and X-Over is greyed out; when they differ, a Linkwitz-Riley crossover splits the sound, with a 20 ms crossfade so moving a dial never clicks. **Slope** (Set, group Duck): 12, 24 or 48 dB per octave, default 24.
@@ -74,8 +75,8 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API (device's sidechain audio input and MIDI input) |
 | `js/shape/` | duck shape model (points, curves, factory shapes, snap) |
-| `gen/` | gen~ analysis (beat clock, band split, column writer) and ducker (trigger, shape playback, gain) |
-| `tools/` | `amxd.py` (unpack / pack / lint / roundtrip / check), `patch.py` (patch query), `run_tests.py`, `ramps.py` |
+| `gen/` | gen~ analysis (beat clock, band split, column writer), ducker (trigger, shape playback, gain) and level meter |
+| `tools/` | `amxd.py` (unpack / pack / lint / roundtrip / check), `patch.py` (patch query), `run_tests.py`, `ramps.py`, `meter_model.py` (K-weighting check) |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
 | `templates/` | default Max box JSON used when adding objects (incl. `p`, `pcontrol`, `send`, `receive`, `inlet`, `thispatcher`) |
 
