@@ -256,6 +256,104 @@ def apply_includes(patch):
     return changed
 
 
+# ================================================================ gen~ block-scope check
+SCOPE_KEYWORDS = {"if", "else", "for", "while", "return", "break", "continue"}
+SCOPE_DECL = re.compile(r"^\s*(?:History|Param|Buffer|Data|Delay)\s+(\w+)")
+SCOPE_ASSIGN = re.compile(r"^\s*([A-Za-z_]\w*)\s*(\+=|-=|\*=|/=|=(?!=))")
+SCOPE_IDENT = re.compile(r"(?<![\w.])([A-Za-z_]\w*)(?![\w])")
+
+
+def scope_segments(code):
+    """Split GenExpr text (comments removed, line numbers kept) into (text, terminator, line) at top-level ; { }."""
+    code = re.sub(r"/\*.*?\*/", lambda m: re.sub(r"[^\n]", " ", m.group(0)), code, flags=re.S)
+    code = re.sub(r"//[^\n]*", "", code)
+    segs, buf, depth, line, start = [], [], 0, 1, 1
+    for ch in code:
+        if ch == "\n":
+            line += 1
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+        if depth == 0 and ch in ";{}":
+            segs.append(("".join(buf), ch, start))
+            buf, start = [], line
+            continue
+        if not buf and ch.isspace():
+            start = line
+            continue
+        buf.append(ch)
+    if "".join(buf).strip():
+        segs.append(("".join(buf), "", start))
+    return segs
+
+
+def check_block_scope(code, label):
+    """GenExpr rule: a variable first assigned inside an if / else / for block (or a function) is local to that block;
+    reading it outside gives "variable X is not defined" and the whole gen~ fails to compile. Static check on the expanded
+    codebox text: returns error strings for every read outside the defining block. A later plain assignment outside the
+    defining block counts as a new definition there. Declared names (History / Param / ...) are global."""
+    errors, declared, defined, stack, nblk = [], set(), {}, [0], 0
+
+    def read(text, line):
+        for m in SCOPE_IDENT.finditer(text):
+            t = m.group(1)
+            rest = text[m.end():].lstrip()
+            if t in SCOPE_KEYWORDS or t in declared or rest.startswith("(") or t not in defined:
+                continue
+            if defined[t][0] not in stack:
+                errors.append(f"{label}: line {line}: '{t}' is read outside the block of its first assignment (line {defined[t][1]})")
+                defined[t] = (stack[-1], line)       # report once
+
+    def write(var, op, line):
+        if op == "=" and (var not in defined or defined[var][0] not in stack):
+            defined[var] = (stack[-1], line)
+
+    def stmt(text, line):
+        d = SCOPE_DECL.match(text)
+        if d:
+            for part in re.split(r",", text.split(None, 1)[1]):
+                m = re.match(r"\s*(\w+)", part)
+                if m:
+                    declared.add(m.group(1))
+            return
+        m = SCOPE_ASSIGN.match(text)
+        if m:
+            read(text[m.end():] if m.group(2) == "=" else text, line)
+            write(m.group(1), m.group(2), line)
+        else:
+            read(text, line)
+
+    for text, term, line in scope_segments(code):
+        t = text.strip()
+        if term == ";":
+            if t:
+                stmt(t, line)
+        elif term == "{":
+            nblk += 1
+            fm = re.match(r"^(?!(?:if|else|for|while)\b)\w+\s*\((.*)\)$", t, re.S)
+            fr = re.match(r"^for\s*\((.*)\)$", t, re.S)
+            outer = stack[-1]
+            stack.append(nblk)
+            if fm:
+                for prm in fm.group(1).split(","):
+                    if prm.strip():
+                        defined[prm.strip()] = (nblk, line)
+            elif fr:
+                init, cond, step = (fr.group(1).split(";") + ["", "", ""])[:3]
+                stmt(init.strip(), line)
+                read(cond, line)
+                stmt(step.strip(), line)
+            else:
+                read(t, line)
+        elif term == "}":
+            if t:
+                stmt(t, line)
+            if len(stack) > 1:
+                stack.pop()
+    return errors
+
+
 # ================================================================ lint
 def lint_patcher(patcher, errors, prefix="", longnames=None):
     """Check one patcher level (and its subpatchers). Appends messages to errors."""
@@ -312,6 +410,10 @@ def lint(patch, raw_text):
     for prefix, box in iter_boxes(top):
         if box.get("parameter_enable") == 1 and (prefix + box["id"]) not in params:
             errors.append(f"{prefix}{box['id']}: missing entry in patcher 'parameters'")
+
+    for prefix, box in iter_boxes(top):
+        if box.get("maxclass") == "codebox" and isinstance(box.get("code"), str):
+            errors += check_block_scope(box["code"], prefix + box["id"])
 
     for m in TRACKING_PATTERN.finditer(raw_text):
         errors.append(f"tracking code found: '{m.group(0)}' at char {m.start()}")
