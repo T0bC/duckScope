@@ -1,8 +1,9 @@
 // analysis.genexpr  --  duckScope scope analysis (gen~ codebox body, main part)
 //
-// Ducker: gen/ducker.genexpr between the beat clock and the analysis, outlets out2 / out3, scope0 ch 7.
-// Clean duck onset: 256 samples lookahead = latency (patcher.json), audio + scope + sidechain lane on the delayed timeline,
-// scope column from phaseScope = phase shifted back by scopeShift. See gen/ducker.genexpr.
+// Ducker: gen/ducker.genexpr between the beat clock and the analysis, scope0 ch 7. Clipper: gen/clipper.genexpr after it,
+// outlets out2 / out3.
+// Clean duck onset: 256 samples lookahead (dkLA) + the clipper latency clLat = 79 = latency (patcher.json 335), audio + scope +
+// sidechain lane on the delayed timeline, scope column from phaseScope = phase shifted back by scopeShift. See gen/ducker.genexpr.
 //
 // Screen-blend emulation: scope0 grows to 13 channels, ch 12 (0-based) = total variation of the
 // column (sum of |mono[n] - mono[n-1]|), used by the scope to emulate the reference plugin's
@@ -75,13 +76,20 @@
 //                [3] frozen (1 while the picture is frozen), [4] tempo in BPM (for the
 //                scope's ms grid / time readout), [5] held peak dBFS, [6] RMS dB (300 ms),
 //                [7] LUFS short-term (level meter, gen/meter.genexpr)
+//                [8] held gain reduction of the clipper + limiter in dB (>= 0), [9] held true peak of the output in dBTP
+//                (gen/clipper.genexpr)
 //   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   ducker, see gen/ducker.genexpr
+//   clipOn, clipThrDb, clipCurve, clipOs, clipDelta, clipLink, clipTp   clipper, see gen/clipper.genexpr
 //   duckShape  buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
 //   scope0 ch 7 = minimum applied gain in the column, 1 when Duck is Off (main instance only,
-//            written by columns.genexpr); ch 2 (trigger flag) unused
+//            written by columns.genexpr); ch 2 / ch 3 = min / max of the pre-clip mono (the signal the clipper cuts,
+//            0 while Clip is Off or Delta is On), main instance only
 // OUTPUT
 //   out1 = current column index (debug only, left unconnected)
-//   out2 / out3 = ducked left / right audio (-> plugout~; = the input samples while Duck is Off)
+//   out2 / out3 = clipped left / right audio (-> plugout~; = the input samples delayed by dkLA + clLat while Duck and Clip are Off)
+
+// Curve functions of the clipper: GenExpr wants function definitions before every statement and declaration.
+// @include gen/clip_funcs.genexpr
 
 Param windowIdx(1);
 Param offsetBeats(0);
@@ -102,6 +110,14 @@ Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
 Param duckCh(0);           // which stereo part is ducked: 0 Mid+Side (all) / 1 Mid / 2 Side (Duck Ch menu)
 Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
 Param midiTrig(0);         // counter: every change = one MIDI note-on (midiin -> midiparse -> counter)
+// clipper (gen/clipper.genexpr)
+Param clipOn(0);           // 1 = clipper on (Clip button)
+Param clipThrDb(-6);       // clip threshold in dB, -30..0
+Param clipCurve(0);        // 0 Hard / 1 Soft Knee / 2 Cubic / 3 Quintic / 4 Tanh
+Param clipOs(2);           // oversampling 0 Off / 1 2x / 2 4x / 3 8x
+Param clipDelta(0);        // 1 = output what the clipper (+ limiter) removes
+Param clipLink(1);         // 1 = one gain for L / R from max(|L|, |R|), 0 = independent (Mid+Side mode only)
+Param clipTp(1);           // 1 = true-peak safe limiter (16-sample look-ahead) after the clipper
 Param playing(0);
 Param tempo(120);
 Param beatPos(0);
@@ -140,6 +156,42 @@ History mtCnt(0);      // samples in the current block
 History mtIdx(0);      // next ring slot to write
 Data mtKRing(30);      // K-weighted block mean power, last 30 blocks
 Data mtRRing(30);      // raw block mean power, last 30 blocks
+
+// clipper (gen/clipper.genexpr; tables are filled from gen/clip_coefs.genexpr)
+Data clC(40);          // halfband kernels (3 stages, folded taps)
+Data clSt(16);         // stage table: nh, k, offset per stage
+Data clTp(48);         // true-peak interpolator taps
+Data clPlan(16);       // pad / extra delay per (oversampling stages, ADAA order)
+Data clRing(2304);     // halfband rings: 18 rings x 128 (doubled write)
+Data clHead(32);       // ring write heads (ids in gen/clipper.genexpr)
+Data clWrk(32);        // working samples: (channel * 2 + ping-pong) * 8 + slot
+Data clPd(16);         // pad rings (2 x 8)
+Data clXd(256);        // extra-delay rings (2 x 128)
+Data clYd(256);        // limiter audio delay rings (2 x 128)
+Data clTq(128);        // true-peak rings: limiter input L / R (2 x 32), output L / R (2 x 32)
+Data clLim(144);       // limiter reduction ring (64), max-hold ring (16), gain-reduction delay ring (64)
+Data clQi(6);          // curve input triples (normalised x0, x1, x2) of the current oversampled sample
+Data clQo(6);          // curve outputs (y, linear part, linear-region mask) per signal
+History clInit(0);     // 1 once the Data tables are filled
+History clCfg(-1);     // configuration the filters run with (-1 = stale / idle)
+History clG(0);        // residual gain 0..1 (fade)
+History clWarm(0);     // warm-up samples left after a reset
+History clThr(1);      // smoothed threshold amplitude
+History clDF(0);       // Delta crossfade 0..1
+History clTpF(0);      // true-peak limiter crossfade 0..1
+History clUA1(0);      // previous oversampled input of channel A (raw)
+History clUA2(0);
+History clUB1(0);
+History clUB2(0);
+History clCnt(0);      // samples in the current meter block
+History clGrHeld(1);   // held gain-reduction ratio (>= 1)
+History clGrAge(0);
+History clGrPk(1);
+History clTpHeld(0);   // held true peak
+History clTpAge(0);
+History clTpPk(0);
+History accPreMin(0);  // lowest / highest pre-clip mono sample of the current column (scope0 ch 2 / 3, main only)
+History accPreMax(0);
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
@@ -217,6 +269,12 @@ Delay dkDlyLoL(512);    // pfft~ low band left delayed by dkLA more (total = dkL
 Delay dkDlyLoR(512);    // right
 Delay dkDlyA(256);     // input of moving average A, read at dkN
 Delay dkDlyB(256);     // input of moving average B, read at dkN
+Delay clDlyDL(128);    // ducker output left, read at clLc and clLat
+Delay clDlyDR(128);
+Delay clDlyPreL(128);  // dry input (before the ducker) left, read at clLat (Scope Src = Pre)
+Delay clDlyPreR(128);
+Delay clDlySc(128);    // sidechain lane, read at clLat
+Delay clDlyK(128);     // applied duck gain, read at clLat
 // @instance begin
 History lastCol@@(-1);   // column we were accumulating into
 History curBreak@@(0);   // 1 = the column being accumulated started after a jump (written to ch 11 at its flush)
@@ -265,7 +323,10 @@ History rmsH@@(0);
 // the sidechain instance's per-instance states (same lines again, names + "C")
 // @instance-decls sc
 
-// Constants (plain variables: no const in GenExpr). The device latency in samples; MUST equal "latency" in src/patch/patcher.json.
+// clipper constants (clLc, clLook, clLat) and table fill (the curve functions are included at the very top)
+// @include gen/clip_coefs.genexpr
+
+// Constants (plain variables: no const in GenExpr). The device latency in samples = dkLA + clLat (+ dkLinD in Linear); MUST equal "latency" in src/patch/patcher.json (335).
 dkLA = 256;
 dkHoldM = 32;                 // safety margin (samples) for the detector delay; ramp = dkLA - dkHoldM samples
 dkN = (dkLA - dkHoldM) / 2;   // length of each of the two moving averages (112)
@@ -274,7 +335,7 @@ dkLinD = 4032;                // pfft~ I/O delay measured in the device = N - si
 dkLin = (xoSlope > 2.5) ? 1 : 0;
 dkLat = dkLA + dkLin * dkLinD;   // total audio delay (= reported device latency, set at runtime by xover_linear.js); dkLA alone keeps the hold / moving-average geometry
 dkLinScale = 1;               // pfft~ overlap-add gain correction for the low band; measured in the device: low / input = 0.999 (unity)
-scopeShift = dkLat;           // scope column shift in samples (runtime: dkLA, or dkLA + dkLinD in Linear); set 0 if Live already shifts the transport for the device latency
+scopeShift = dkLat + clLat;   // scope column shift in samples (runtime: dkLA + clLat, plus dkLinD in Linear); set 0 if Live already shifts the transport for the device latency
 
 ramp = in3;
 
@@ -325,11 +386,13 @@ if (change(tempo) != 0) {
     poke(metaBuf, tempo, 4, 0);
 }
 
-// ducker (reads phase / win / tempo, produces dkL / dkR / scL / scR / dkK / dkTrig), then the scope
-// analysis input `mono` (post- or pre-duck, Param scopePost) and the band split (moved here from before the beat clock).
+// ducker (reads phase / win / tempo, produces dkL / dkR / dkInL / dkInR / dkK / dkScDel / dkTrig)
 // @include gen/ducker.genexpr
 
-// level meter on scL / scR / dkK (main instance only), writes meta[5..8]
+// clipper on dkL / dkR: produces clL / clR (output), scL / scR (what the scope analysis sees, Param scopePost), clScDel, clKd, clPre
+// @include gen/clipper.genexpr
+
+// level meter on scL / scR (main instance only), writes meta[5..7]
 // @include gen/meter.genexpr
 
 mono = (scL + scR) * 0.5;
@@ -371,7 +434,7 @@ if (scOn < 0.5) {
     lastColC = -1;
 }
 if (scOn > 0.5) {
-    monoC = dkScDel;   // delayed sidechain mono sum (same timeline as the scope), made in gen/ducker.genexpr
+    monoC = clScDel;   // delayed sidechain mono sum (same timeline as the scope), made in gen/clipper.genexpr
     // @include gen/bands.genexpr as sc
     // @include gen/columns.genexpr as sc
     rmsLC = sqrt(pLC);
@@ -380,5 +443,5 @@ if (scOn > 0.5) {
 }
 
 out1 = col;
-out2 = dkL;    // ducked left  -> plugout~ inlet 0
-out3 = dkR;    // ducked right -> plugout~ inlet 1
+out2 = clL;    // clipped left  -> plugout~ inlet 0
+out3 = clR;    // clipped right -> plugout~ inlet 1
