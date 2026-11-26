@@ -1351,48 +1351,55 @@
     "n": 199
    },
    {
-    "h": "e602e20b",
+    "h": "29618050",
     "n": 779
    },
    {
-    "h": "1e1cc240",
+    "h": "a8b97718",
     "n": 779
    },
    {
-    "h": "eac78e20",
+    "h": "6c53b983",
     "n": 785
    },
    {
-    "h": "3f5a49c0",
+    "h": "ae80409f",
     "n": 794
    },
    {
-    "h": "34d209df",
+    "h": "74d4fb2f",
     "n": 799
    },
    {
-    "h": "1be7a104",
+    "h": "ce292ef0",
     "n": 799
    },
    {
-    "h": "90d3a97c",
+    "h": "c0fad9f4",
     "n": 794
    },
    {
-    "h": "90d3a97c",
+    "h": "c0fad9f4",
     "n": 794
    },
    {
-    "h": "2537477c",
+    "h": "37861060",
     "n": 786
    }
   ],
   "out": [
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 -0.48 0.598 0.7633 0 0.6 1 0 1 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.598 0.7633 0 0.6 1 0 1 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.598 0.7633 0 0.6 1 0 0.6875 0.4083 0 1 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.3125 0.1716 0 0.598 0.7633 0 0.6 1 0 0.6875 0.4083 0 1 1 0",
-   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.3125 0.1716 0 0.6 1 0 0.6875 0.4083 0 1 1 0"
+   "0 shapemenu set 0",
+   "0 shapeedit 0 0 -0.48 0.2476 0.8698 0 0.3125 0.1716 0 0.6 1 0 0.6875 0.4083 0 1 1 0",
+   "0 shapemenu set 0"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
@@ -1415,14 +1422,18 @@
     "n": 782
    },
    {
-    "h": "16f680fc",
+    "h": "c13441e4",
     "n": 782
    }
   ],
   "out": [
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 0 0.5 0.2 0 0.52 0.52 0 1 1 0",
+   "0 shapemenu set 0",
    "--- point",
    "0 shapeedit 0 0 -1 0.5 0.2 0 0.52 0.52 0 1 1 0",
+   "0 shapemenu set 0",
    "--- handle"
   ],
   "posts": [
@@ -1442,70 +1453,79 @@
     "n": 199
    },
    {
-    "h": "7729b538",
+    "h": "eaa472f0",
     "n": 773
    },
    {
-    "h": "f33f41d8",
+    "h": "e5cd4010",
     "n": 773
    },
    {
-    "h": "3b9a1570",
+    "h": "a358a47c",
     "n": 773
    },
    {
-    "h": "882b02e8",
+    "h": "3d09dee8",
     "n": 773
    },
    {
-    "h": "626ce990",
+    "h": "e4dfe090",
     "n": 773
    },
    {
-    "h": "2ae68033",
+    "h": "fd097584",
     "n": 776
    }
   ],
   "out": [
-   "0 shapeedit 0 0 0.3983 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 2",
+   "0 shapemenu checkitem 2 1",
+   "0 shapeedit 0 0 0.1743 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 2 0",
+   "0 shapemenu set 0",
    "--- bent",
-   "0 shapeedit 0 0 0 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 0 0.5 1 0 1 1 0",
+   "0 shapemenu set 0",
    "--- straightened",
-   "0 shapeedit 0 0 0 0.6 1 0 0.6875 1 0 1 1 0",
+   "0 shapeedit 0 0 0 0.5 1 0 0.6875 1 0 1 1 0",
+   "0 shapemenu set 0",
    "--- flat"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
-   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+   "duckScope: VERIFY gen~ writes meta (column 900) OK",
+   "duckScope: shape preset Pump (3 points)"
   ],
   "shapeVals": [
    [
     0,
-    0.0054,
-    0.4461,
-    0.8923,
-    0.9974,
+    0.0173,
+    0.6862,
+    0.9274,
     1,
-    1,
-    1
-   ],
-   [
-    0,
-    0,
-    0.0428,
-    0.2884,
-    0.7298,
     1,
     1,
     1
    ],
    [
     0,
-    0.0016,
-    0.1629,
-    0.4888,
-    0.8341,
+    0.0008,
+    0.0943,
+    0.3781,
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.002,
+    0.1955,
+    0.5865,
+    1,
     1,
     1,
     1
@@ -1534,14 +1554,14 @@
   "frames": [],
   "out": [
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -1552,71 +1572,23 @@
    "0 shapemenu enableitem 12 0",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
-   "0 shapemenu set 0",
-   "0 shapemenu clear",
-   "0 shapemenu append Shape...",
-   "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
-   "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
-   "0 shapemenu append Gate 1/4",
-   "0 shapemenu append <separator>",
-   "0 shapemenu append User 1",
-   "0 shapemenu enableitem 10 0",
-   "0 shapemenu append User 2",
-   "0 shapemenu enableitem 11 0",
-   "0 shapemenu append User 3",
-   "0 shapemenu enableitem 12 0",
-   "0 shapemenu append User 4",
-   "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
-   "0 shapemenu append <separator>",
-   "0 shapemenu append Save to User 1",
-   "0 shapemenu append Save to User 2",
-   "0 shapemenu append Save to User 3",
-   "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
-   "0 shapemenu set 0",
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1",
    "--- rebuild",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -1627,24 +1599,13 @@
    "0 shapemenu enableitem 12 0",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
-   "0 shapemenu set 0"
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
@@ -1659,55 +1620,46 @@
   "frames": [],
   "out": [
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
-   "0 shapemenu set 0",
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
-   "0 shapemenu set 0",
-   "0 shapemenu clear",
-   "0 shapemenu append Shape...",
-   "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
-   "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
-   "0 shapemenu append Gate 1/4",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0 -0.48 0.6 1 0 1 1 0",
-   "0 shapemenu set 0"
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1",
+   "0 shapeedit 0 0 0 0.444 0 0.712 0.5 0.875 0 0.71 0.875 0.493 0.75 1 0 1 1 0",
+   "0 shapemenu set 1"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: shape library disabled (no device path)",
-   "duckScope: shape preset Pump (3 points)"
+   "duckScope: shape preset Step (6 points)"
   ],
   "shapeVals": [
    [
     0,
-    0.0032,
-    0.2924,
-    0.7289,
-    0.9697,
-    1,
+    0,
+    0,
+    0,
+    0.875,
+    0.875,
     1,
     1
    ]
@@ -1720,58 +1672,88 @@
   "colors": 0,
   "frames": [],
   "out": [
-   "0 shapeedit 0 0 -0.48 0.6 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0 -0.48 0.3 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0 -0.48 0.9 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0 -0.6 0.05 0.38 0 0.45 0.48 0.3 0.55 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0.4 -0.34 0.5 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 0 0 0.25 0 0 0.26 1 0 1 1 0",
-   "0 shapemenu set 0",
-   "0 shapeedit 0 1 0 0.5 1 0 0.51 0 0 1 0 0",
-   "0 shapemenu set 0",
+   "0 shapeedit 0 0 0 0.444 0 0.712 0.5 0.875 0 0.71 0.875 0.493 0.75 1 0 1 1 0",
+   "0 shapemenu set 1",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 2",
+   "0 shapemenu checkitem 2 1",
+   "0 shapeedit 0 0 0 0.405 0 0.503 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 2 0",
+   "0 shapemenu set 3",
+   "0 shapemenu checkitem 3 1",
+   "0 shapeedit 0 0 0.673 0.25 0.774 -0.603 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 3 0",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
+   "0 shapeedit 0 0 0 0.028 0 -0.735 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 4 0",
+   "0 shapemenu set 5",
+   "0 shapemenu checkitem 5 1",
+   "0 shapeedit 0 0 -1 0.25 1 0 1 1 0",
+   "0 shapemenu checkitem 5 0",
+   "0 shapemenu set 6",
+   "0 shapemenu checkitem 6 1",
+   "0 shapeedit 0 0.4 -0.147 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 6 0",
+   "0 shapemenu set 7",
+   "0 shapemenu checkitem 7 1",
    "0 shapeedit 0 1 0 0.25 1 0 0.26 0 0 0.5 0 0 0.51 1 0 0.75 1 0 0.76 0 0 1 0 0",
-   "0 shapemenu set 0",
-   "0 shapemenu set 0",
+   "0 shapemenu checkitem 7 0",
+   "0 shapemenu set 8",
+   "0 shapemenu checkitem 8 1",
+   "0 shapemenu set 8",
    "--- label / unknown ignored",
-   "0 shapeedit 0 0 -0.6 0.05 0.38 0 0.45 0.48 0.3 0.55 1 0 1 1 0",
-   "0 shapeedit 0 0 -0.48 0.6 1 0 1 1 0",
+   "0 shapeedit 0 0 0.673 0.25 0.774 -0.603 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 8 0",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
+   "0 shapeedit 0 0 0 0.444 0 0.712 0.5 0.875 0 0.71 0.875 0.493 0.75 1 0 1 1 0",
+   "0 shapemenu checkitem 4 0",
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1",
    "--- old preset msg"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: shape preset Step (6 points)",
    "duckScope: shape preset Pump (3 points)",
-   "duckScope: shape preset Pump Short (3 points)",
-   "duckScope: shape preset Pump Long (3 points)",
-   "duckScope: shape preset Two-Stage (5 points)",
+   "duckScope: shape preset Late Snap (4 points)",
+   "duckScope: shape preset Kick Tight (4 points)",
+   "duckScope: shape preset Dip (4 points)",
+   "duckScope: shape preset Click (3 points)",
    "duckScope: shape preset Soft (3 points)",
-   "duckScope: shape preset Hard Cut (4 points)",
-   "duckScope: shape preset Gate 1/2 (4 points)",
    "duckScope: shape preset Gate 1/4 (8 points)",
-   "duckScope: shape preset Two-Stage (5 points)",
-   "duckScope: shape preset Pump (3 points)"
+   "duckScope: shape preset Kick Tight (4 points)",
+   "duckScope: shape preset Step (6 points)"
   ],
   "shapeVals": [
    [
     0,
-    0.0032,
-    0.2924,
-    0.7289,
-    0.9697,
+    0,
+    0,
+    0,
+    0.875,
+    0.875,
+    1,
+    1
+   ],
+   [
+    0,
+    0.0001,
+    0.01,
+    0.0558,
+    1,
     1,
     1,
     1
    ],
    [
     0,
-    0.0063,
-    0.5356,
-    0.9994,
+    0,
+    0,
+    0,
     1,
     1,
     1,
@@ -1779,53 +1761,43 @@
    ],
    [
     0,
-    0.0021,
-    0.2004,
-    0.5356,
-    0.794,
-    0.8822,
-    0.9808,
+    0.0001,
+    0.0184,
+    0.9541,
+    1,
+    1,
+    1,
     1
    ],
    [
     0,
-    0.0169,
-    0.3919,
-    0.4408,
-    0.6646,
+    0,
+    0.8605,
+    0.9786,
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.3362,
+    0.9881,
+    1,
+    1,
     1,
     1,
     1
    ],
    [
     0.4,
-    0.4019,
-    0.5766,
-    0.8542,
+    0.4024,
+    0.5991,
+    0.8461,
     1,
     1,
     1,
     1
-   ],
-   [
-    0,
-    0,
-    0,
-    1,
-    1,
-    1,
-    1,
-    1
-   ],
-   [
-    1,
-    1,
-    1,
-    1,
-    0.9511,
-    0,
-    0,
-    0
    ],
    [
     1,
@@ -1847,17 +1819,18 @@
   "frames": [],
   "out": [
    "0 shapeedit 0 1 0 0.5 0.2 0.3 1 0 0",
+   "0 shapemenu checkitem 1 0",
    "0 shapemenu set 0",
    "--- loaded User 2 saved by another instance",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -1868,23 +1841,11 @@
    "0 shapemenu enableitem 12 0",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
    "0 shapemenu set 0",
    "--- corrupt file = empty library"
   ],
@@ -1900,13 +1861,115 @@
     0.8436,
     0.5308,
     0.2,
-    0.1825,
-    0.116,
+    0.189,
+    0.1537,
     0
    ]
   ],
   "strokes": 0,
   "surfaces": 0
+ },
+ "duck_menu_label": {
+  "blits": 36,
+  "colors": 71,
+  "frames": [
+   {
+    "h": "c1942b74",
+    "n": 199
+   },
+   {
+    "h": "85aafb88",
+    "n": 765
+   },
+   {
+    "h": "e2cd9fbc",
+    "n": 781
+   }
+  ],
+  "out": [
+   "0 shapemenu clear",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
+   "0 shapemenu append Pump",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
+   "0 shapemenu append Soft",
+   "0 shapemenu append Gate 1/4",
+   "0 shapemenu append <separator>",
+   "0 shapemenu append User 1",
+   "0 shapemenu enableitem 10 0",
+   "0 shapemenu append User 2",
+   "0 shapemenu enableitem 11 0",
+   "0 shapemenu append User 3",
+   "0 shapemenu enableitem 12 0",
+   "0 shapemenu append User 4",
+   "0 shapemenu enableitem 13 0",
+   "0 shapemenu append <separator>",
+   "0 shapemenu append Save to User 1",
+   "0 shapemenu append Save to User 2",
+   "0 shapemenu append Save to User 3",
+   "0 shapemenu append Save to User 4",
+   "0 shapemenu set 1",
+   "0 shapemenu checkitem 1 1",
+   "--- fresh device (Step)",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 2",
+   "0 shapemenu checkitem 2 1",
+   "--- choose Pump",
+   "0 shapeedit 0 0 0.654 0.5 1 0 0.75 0.5266 0 1 1 0",
+   "0 shapemenu checkitem 2 0",
+   "0 shapemenu set 0",
+   "--- edit gesture",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
+   "--- external Kick Tight",
+   "0 shapemenu clear",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
+   "0 shapemenu append Pump",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
+   "0 shapemenu append Soft",
+   "0 shapemenu append Gate 1/4",
+   "0 shapemenu append <separator>",
+   "0 shapemenu append User 1",
+   "0 shapemenu append User 2",
+   "0 shapemenu enableitem 11 0",
+   "0 shapemenu append User 3",
+   "0 shapemenu enableitem 12 0",
+   "0 shapemenu append User 4",
+   "0 shapemenu enableitem 13 0",
+   "0 shapemenu append <separator>",
+   "0 shapemenu append Save to User 1",
+   "0 shapemenu append Save to User 2",
+   "0 shapemenu append Save to User 3",
+   "0 shapemenu append Save to User 4",
+   "0 shapemenu append <separator>",
+   "0 shapemenu append Clear User 1",
+   "0 shapemenu set 10",
+   "0 shapemenu checkitem 10 1",
+   "--- save to User 1",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 10 0",
+   "0 shapemenu set 2",
+   "0 shapemenu checkitem 2 1",
+   "--- preset Pump"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK",
+   "duckScope: shape preset Pump (3 points)",
+   "duckScope: shape saved to User 1 (/Users/tester/Music/duckScope-shapes.json)",
+   "duckScope: shape preset Pump (3 points)"
+  ],
+  "strokes": 188,
+  "surfaces": 12
  },
  "duck_menu_path_forms": {
   "blits": 0,
@@ -1931,16 +1994,19 @@
   "colors": 0,
   "frames": [],
   "out": [
-   "0 shapeedit 0 0 -0.6 0.05 0.38 0 0.45 0.48 0.3 0.55 1 0 1 1 0",
+   "0 shapeedit 0 0 0.673 0.25 0.774 -0.603 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -1950,42 +2016,36 @@
    "0 shapemenu append User 3",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
    "0 shapemenu append <separator>",
    "0 shapemenu append Clear User 3",
-   "0 shapemenu set 0",
-   "--- saved to User 3 (item 21)",
-   "--- file: {\"version\":1,\"slots\":[null,null,[0,0,-0.6,0.05,0.38,0,0.45,0.48,0.3,0.55,1,0,1,1,0],null,null,null,null,null]}",
-   "0 shapeedit 0 1 0 0.5 1 0 0.51 0 0 1 0 0",
-   "--- gate loaded, now load User 3",
-   "0 shapeedit 0 0 -0.6 0.05 0.38 0 0.45 0.48 0.3 0.55 1 0 1 1 0",
-   "0 shapemenu set 0",
+   "0 shapemenu set 12",
+   "0 shapemenu checkitem 12 1",
+   "--- saved to User 3 (item 17)",
+   "--- file: {\"version\":1,\"slots\":[null,null,[0,0,0.673,0.25,0.774,-0.603,0.5,1,0,1,1,0],null]}",
+   "0 shapeedit 0 0.4 -0.147 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 12 0",
+   "0 shapemenu set 7",
+   "0 shapemenu checkitem 7 1",
+   "--- Soft loaded, now load User 3",
+   "0 shapeedit 0 0 0.673 0.25 0.774 -0.603 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 7 0",
+   "0 shapemenu set 12",
+   "0 shapemenu checkitem 12 1",
    "--- loaded User 3",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -1995,37 +2055,25 @@
    "0 shapemenu append User 3",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
    "0 shapemenu append <separator>",
    "0 shapemenu append Clear User 3",
-   "0 shapemenu set 0",
-   "0 shapemenu set 0",
-   "--- empty User 5 ignored",
+   "0 shapemenu set 12",
+   "0 shapemenu checkitem 12 1",
+   "--- empty User 4 ignored",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -2036,35 +2084,24 @@
    "0 shapemenu enableitem 12 0",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
-   "0 shapemenu set 0",
-   "--- clear User 3 (first clear item, 28)",
-   "--- file: {\"version\":1,\"slots\":[null,null,null,null,null,null,null,null]}",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
+   "--- clear User 3 (first clear item, 20)",
+   "--- file: {\"version\":1,\"slots\":[null,null,null,null]}",
    "0 shapemenu clear",
-   "0 shapemenu append Shape...",
+   "0 shapemenu append Custom",
+   "0 shapemenu append Step",
    "0 shapemenu append Pump",
-   "0 shapemenu append Pump Short",
-   "0 shapemenu append Pump Long",
-   "0 shapemenu append Two-Stage",
+   "0 shapemenu append Late Snap",
+   "0 shapemenu append Kick Tight",
+   "0 shapemenu append Dip",
+   "0 shapemenu append Click",
    "0 shapemenu append Soft",
-   "0 shapemenu append Hard Cut",
-   "0 shapemenu append Gate 1/2",
    "0 shapemenu append Gate 1/4",
    "0 shapemenu append <separator>",
    "0 shapemenu append User 1",
@@ -2075,44 +2112,33 @@
    "0 shapemenu enableitem 12 0",
    "0 shapemenu append User 4",
    "0 shapemenu enableitem 13 0",
-   "0 shapemenu append User 5",
-   "0 shapemenu enableitem 14 0",
-   "0 shapemenu append User 6",
-   "0 shapemenu enableitem 15 0",
-   "0 shapemenu append User 7",
-   "0 shapemenu enableitem 16 0",
-   "0 shapemenu append User 8",
-   "0 shapemenu enableitem 17 0",
    "0 shapemenu append <separator>",
    "0 shapemenu append Save to User 1",
    "0 shapemenu append Save to User 2",
    "0 shapemenu append Save to User 3",
    "0 shapemenu append Save to User 4",
-   "0 shapemenu append Save to User 5",
-   "0 shapemenu append Save to User 6",
-   "0 shapemenu append Save to User 7",
-   "0 shapemenu append Save to User 8",
-   "0 shapemenu set 0",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
    "--- save failure"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
-   "duckScope: shape preset Two-Stage (5 points)",
+   "duckScope: shape preset Kick Tight (4 points)",
    "duckScope: shape saved to User 3 (/Users/tester/Music/duckScope-shapes.json)",
-   "duckScope: shape preset Gate 1/2 (4 points)",
-   "duckScope: shape User 3 (5 points)",
-   "duckScope: shape User 5 is empty or unreadable",
+   "duckScope: shape preset Soft (3 points)",
+   "duckScope: shape User 3 (4 points)",
+   "duckScope: shape User 4 is empty or unreadable",
    "duckScope: shape cleared User 3 (/Users/tester/Music/duckScope-shapes.json)",
    "duckScope: shape library write failed (/Users/tester/Music/duckScope-shapes.json): Error: write denied"
   ],
   "shapeVals": [
    [
     0,
-    0.0169,
-    0.3919,
-    0.4408,
-    0.6646,
+    0.0001,
+    0.0184,
+    0.9541,
+    1,
     1,
     1,
     1
@@ -2126,29 +2152,29 @@
   "colors": 24,
   "frames": [
    {
-    "h": "5669d42c",
-    "n": 747
+    "h": "76fb2270",
+    "n": 758
    },
    {
-    "h": "7f8dac9c",
-    "n": 749
+    "h": "7c443ffc",
+    "n": 760
    },
    {
-    "h": "c3215148",
-    "n": 755
+    "h": "153342f0",
+    "n": 766
    }
   ],
   "out": [
-   "0 shapeedit 0 0 -0.48 0.3 1 0 1 1 0",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
    "--- end"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 100) OK",
-   "duckScope: shape preset Pump Short (3 points)"
+   "duckScope: shape preset Pump (3 points)"
   ],
-  "strokes": 104,
+  "strokes": 107,
   "surfaces": 4
  },
  "duck_overlay_mid": {
@@ -2168,28 +2194,28 @@
     "n": 196
    },
    {
-    "h": "26577858",
-    "n": 779
+    "h": "00b30a04",
+    "n": 790
    },
    {
-    "h": "952139cc",
-    "n": 783
+    "h": "86f577d0",
+    "n": 794
    },
    {
-    "h": "544e7eb0",
-    "n": 784
+    "h": "20a15164",
+    "n": 795
    },
    {
-    "h": "814c9638",
-    "n": 789
+    "h": "146dc0e7",
+    "n": 800
    },
    {
-    "h": "814c9638",
-    "n": 789
+    "h": "146dc0e7",
+    "n": 800
    },
    {
-    "h": "814c9638",
-    "n": 789
+    "h": "146dc0e7",
+    "n": 800
    },
    {
     "h": "7362cb90",
@@ -2205,7 +2231,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 524,
+  "strokes": 530,
   "surfaces": 29
  },
  "duck_overlay_sc_above": {
@@ -2225,28 +2251,28 @@
     "n": 236
    },
    {
-    "h": "e43f017c",
-    "n": 819
+    "h": "08858734",
+    "n": 830
    },
    {
-    "h": "c24912ec",
-    "n": 823
+    "h": "ca970444",
+    "n": 834
    },
    {
-    "h": "9ca0e873",
-    "n": 824
+    "h": "030c7c68",
+    "n": 835
    },
    {
-    "h": "84e8beb4",
-    "n": 829
+    "h": "3e047448",
+    "n": 840
    },
    {
-    "h": "84e8beb4",
-    "n": 829
+    "h": "3e047448",
+    "n": 840
    },
    {
-    "h": "84e8beb4",
-    "n": 829
+    "h": "3e047448",
+    "n": 840
    },
    {
     "h": "3604635e",
@@ -2262,7 +2288,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 658,
+  "strokes": 664,
   "surfaces": 34
  },
  "duck_overlay_sc_ontop": {
@@ -2282,28 +2308,28 @@
     "n": 196
    },
    {
-    "h": "449e61bb",
-    "n": 779
+    "h": "eb6c7c04",
+    "n": 790
    },
    {
-    "h": "56573b7f",
-    "n": 783
+    "h": "dc6c84ec",
+    "n": 794
    },
    {
-    "h": "842f808c",
-    "n": 784
+    "h": "4cd213d7",
+    "n": 795
    },
    {
-    "h": "6dc0f8a3",
-    "n": 789
+    "h": "bd18b200",
+    "n": 800
    },
    {
-    "h": "6dc0f8a3",
-    "n": 789
+    "h": "bd18b200",
+    "n": 800
    },
    {
-    "h": "6dc0f8a3",
-    "n": 789
+    "h": "bd18b200",
+    "n": 800
    },
    {
     "h": "91623f28",
@@ -2319,7 +2345,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 616,
+  "strokes": 622,
   "surfaces": 34
  },
  "duck_overlay_stacked": {
@@ -2339,28 +2365,28 @@
     "n": 236
    },
    {
-    "h": "88bc357c",
-    "n": 819
+    "h": "f96cc5cc",
+    "n": 830
    },
    {
-    "h": "fedc43cf",
-    "n": 823
+    "h": "deebaf60",
+    "n": 834
    },
    {
-    "h": "65af61f4",
-    "n": 824
+    "h": "a1e3befc",
+    "n": 835
    },
    {
-    "h": "c7de41f8",
-    "n": 829
+    "h": "698cd508",
+    "n": 840
    },
    {
-    "h": "c7de41f8",
-    "n": 829
+    "h": "698cd508",
+    "n": 840
    },
    {
-    "h": "c7de41f8",
-    "n": 829
+    "h": "698cd508",
+    "n": 840
    },
    {
     "h": "30c22484",
@@ -2376,7 +2402,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 869,
+  "strokes": 875,
   "surfaces": 33
  },
  "duck_overlay_stacked_sc_above": {
@@ -2396,28 +2422,28 @@
     "n": 286
    },
    {
-    "h": "4b841f20",
-    "n": 869
+    "h": "7f767b37",
+    "n": 880
    },
    {
-    "h": "a9f08b9c",
-    "n": 873
+    "h": "0f437680",
+    "n": 884
    },
    {
-    "h": "9ba702f8",
-    "n": 874
+    "h": "8868200b",
+    "n": 885
    },
    {
-    "h": "cebe731c",
-    "n": 879
+    "h": "4ebfe0e8",
+    "n": 890
    },
    {
-    "h": "cebe731c",
-    "n": 879
+    "h": "4ebfe0e8",
+    "n": 890
    },
    {
-    "h": "cebe731c",
-    "n": 879
+    "h": "4ebfe0e8",
+    "n": 890
    },
    {
     "h": "2143f46e",
@@ -2433,7 +2459,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 1005,
+  "strokes": 1011,
   "surfaces": 34
  },
  "duck_pin_disabled": {
@@ -2453,7 +2479,7 @@
     "n": 404
    },
    {
-    "h": "2b5e499c",
+    "h": "ea800940",
     "n": 779
    },
    {
@@ -2462,7 +2488,10 @@
    }
   ],
   "out": [
-   "0 shapeedit 0 0 -0.48 0.125 0.5266 0 0.6 1 0 1 1 0"
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 0",
+   "0 shapeedit 0 0 -0.48 0.125 0.5266 0 0.6 1 0 1 1 0",
+   "0 shapemenu set 0"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
@@ -2541,39 +2570,39 @@
     "n": 199
    },
    {
-    "h": "cad84478",
-    "n": 765
-   },
-   {
-    "h": "5fe3dda4",
-    "n": 765
-   },
-   {
-    "h": "fba7fffc",
-    "n": 765
-   },
-   {
-    "h": "be4244a8",
+    "h": "7c262ccd",
     "n": 776
    },
    {
-    "h": "91a2f6a8",
+    "h": "85aafb88",
     "n": 765
    },
    {
-    "h": "98d4227c",
+    "h": "59cd9e20",
     "n": 768
    },
    {
-    "h": "fe6c9c0c",
+    "h": "75895af4",
+    "n": 770
+   },
+   {
+    "h": "48b34f04",
     "n": 768
+   },
+   {
+    "h": "99d8e654",
+    "n": 765
+   },
+   {
+    "h": "acfc8087",
+    "n": 765
    },
    {
     "h": "d5030038",
     "n": 784
    },
    {
-    "h": "e6581898",
+    "h": "9d6319dc",
     "n": 768
    },
    {
@@ -2582,55 +2611,90 @@
    }
   ],
   "out": [
-   "0 shapeedit 0 0 -0.48 0.6 1 0 1 1 0",
-   "0 shapeedit 0 0 -0.48 0.3 1 0 1 1 0",
-   "0 shapeedit 0 0 -0.48 0.9 1 0 1 1 0",
-   "0 shapeedit 0 0 -0.6 0.05 0.38 0 0.45 0.48 0.3 0.55 1 0 1 1 0",
-   "0 shapeedit 0 0.4 -0.34 0.5 1 0 1 1 0",
-   "0 shapeedit 0 0 0 0.25 0 0 0.26 1 0 1 1 0",
-   "0 shapeedit 0 1 0 0.5 1 0 0.51 0 0 1 0 0",
+   "0 shapeedit 0 0 0 0.444 0 0.712 0.5 0.875 0 0.71 0.875 0.493 0.75 1 0 1 1 0",
+   "0 shapemenu set 1",
+   "0 shapeedit 0 0 0.654 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 2",
+   "0 shapemenu checkitem 2 1",
+   "0 shapeedit 0 0 0 0.405 0 0.503 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 2 0",
+   "0 shapemenu set 3",
+   "0 shapemenu checkitem 3 1",
+   "0 shapeedit 0 0 0.673 0.25 0.774 -0.603 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 3 0",
+   "0 shapemenu set 4",
+   "0 shapemenu checkitem 4 1",
+   "0 shapeedit 0 0 0 0.028 0 -0.735 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 4 0",
+   "0 shapemenu set 5",
+   "0 shapemenu checkitem 5 1",
+   "0 shapeedit 0 0 -1 0.25 1 0 1 1 0",
+   "0 shapemenu checkitem 5 0",
+   "0 shapemenu set 6",
+   "0 shapemenu checkitem 6 1",
+   "0 shapeedit 0 0.4 -0.147 0.5 1 0 1 1 0",
+   "0 shapemenu checkitem 6 0",
+   "0 shapemenu set 7",
+   "0 shapemenu checkitem 7 1",
    "0 shapeedit 0 1 0 0.25 1 0 0.26 0 0 0.5 0 0 0.51 1 0 0.75 1 0 0.76 0 0 1 0 0",
+   "0 shapemenu checkitem 7 0",
+   "0 shapemenu set 8",
+   "0 shapemenu checkitem 8 1",
+   "0 shapemenu checkitem 8 0",
+   "0 shapemenu set 0",
+   "0 shapemenu set 0",
    "--- end"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK",
+   "duckScope: shape preset Step (6 points)",
    "duckScope: shape preset Pump (3 points)",
-   "duckScope: shape preset Pump Short (3 points)",
-   "duckScope: shape preset Pump Long (3 points)",
-   "duckScope: shape preset Two-Stage (5 points)",
+   "duckScope: shape preset Late Snap (4 points)",
+   "duckScope: shape preset Kick Tight (4 points)",
+   "duckScope: shape preset Dip (4 points)",
+   "duckScope: shape preset Click (3 points)",
    "duckScope: shape preset Soft (3 points)",
-   "duckScope: shape preset Hard Cut (4 points)",
-   "duckScope: shape preset Gate 1/2 (4 points)",
    "duckScope: shape preset Gate 1/4 (8 points)"
   ],
   "shapeVals": [
    [
     0,
-    0.0032,
-    0.2924,
-    0.7289,
-    0.9697,
+    0,
+    0,
+    0,
+    0.875,
+    0.875,
+    1,
+    1
+   ],
+   [
+    0,
+    0,
+    0,
+    0,
+    0.875,
+    0.875,
+    1,
+    1
+   ],
+   [
+    0,
+    0.0001,
+    0.01,
+    0.0558,
+    1,
     1,
     1,
     1
    ],
    [
     0,
-    0.0032,
-    0.2924,
-    0.7289,
-    0.9697,
-    1,
-    1,
-    1
-   ],
-   [
     0,
-    0.0063,
-    0.5356,
-    0.9994,
+    0,
+    0,
     1,
     1,
     1,
@@ -2638,53 +2702,43 @@
    ],
    [
     0,
-    0.0021,
-    0.2004,
-    0.5356,
-    0.794,
-    0.8822,
-    0.9808,
+    0.0001,
+    0.0184,
+    0.9541,
+    1,
+    1,
+    1,
     1
    ],
    [
     0,
-    0.0169,
-    0.3919,
-    0.4408,
-    0.6646,
+    0,
+    0.8605,
+    0.9786,
+    1,
+    1,
+    1,
+    1
+   ],
+   [
+    0,
+    0.3362,
+    0.9881,
+    1,
+    1,
     1,
     1,
     1
    ],
    [
     0.4,
-    0.4019,
-    0.5766,
-    0.8542,
+    0.4024,
+    0.5991,
+    0.8461,
     1,
     1,
     1,
     1
-   ],
-   [
-    0,
-    0,
-    0,
-    1,
-    1,
-    1,
-    1,
-    1
-   ],
-   [
-    1,
-    1,
-    1,
-    1,
-    0.9511,
-    0,
-    0,
-    0
    ],
    [
     1,
@@ -2701,9 +2755,9 @@
     0.9984,
     0.8436,
     0.5308,
-    0.2,
-    0.2262,
-    0.3259,
+    0.2001,
+    0.2165,
+    0.2694,
     0.5
    ],
    [
@@ -2711,9 +2765,9 @@
     0.9984,
     0.8436,
     0.5308,
-    0.2,
-    0.2262,
-    0.3259,
+    0.2001,
+    0.2165,
+    0.2694,
     0.5
    ],
    [
@@ -2721,9 +2775,9 @@
     0.9984,
     0.8436,
     0.5308,
-    0.2,
-    0.2262,
-    0.3259,
+    0.2001,
+    0.2165,
+    0.2694,
     0.5
    ],
    [
@@ -2749,6 +2803,10 @@
     "n": 199
    }
   ],
+  "out": [
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 0"
+  ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK",
@@ -2757,11 +2815,11 @@
   "shapeVals": [
    [
     0,
-    0.0032,
-    0.2924,
-    0.7289,
-    0.9697,
-    1,
+    0,
+    0,
+    0,
+    0.875,
+    0.875,
     1,
     1
    ],
@@ -2788,13 +2846,17 @@
     "n": 199
    },
    {
-    "h": "d4ff5bb8",
+    "h": "902d14a0",
     "n": 781
    }
   ],
   "out": [
+   "0 shapemenu checkitem 1 0",
+   "0 shapemenu set 0",
    "0 shapeedit 0 0 -0.48 0.25 0.8225 0 0.6 1 0 1 1 0",
-   "0 shapeedit 0 0 -0.48 0.25 0.8225 0 0.381 0.8225 0 0.6 1 0 1 1 0"
+   "0 shapemenu set 0",
+   "0 shapeedit 0 0 -0.48 0.25 0.8225 0 0.381 0.8225 0 0.6 1 0 1 1 0",
+   "0 shapemenu set 0"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
