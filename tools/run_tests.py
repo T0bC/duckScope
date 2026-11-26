@@ -15,7 +15,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Also runs test/sc_routing_test.js, test/shape_model_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (12).
+Also runs test/sc_routing_test.js, test/shape_model_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (13).
 """
 
 import json
@@ -119,7 +119,7 @@ def main():
     # loader failure: nothing resolves -> no exception, one error line per module, no success line
     lf = run_mode("none")["loaderFail"]
     errs = [p for p in lf.get("posts", []) if p.startswith("duckScope: could not load module")]
-    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 12 and not any("modules loaded via" in p for p in lf["posts"])
+    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 13 and not any("modules loaded via" in p for p in lf["posts"])
     print("mode none: loader failure handling %s (%d 'could not load module' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), lf["error"]))
     if not ok:
         bad += 1
