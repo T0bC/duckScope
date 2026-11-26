@@ -2,14 +2,14 @@
  duck_overlay.js  --  draws the duck shape, the applied gain on top of the scope
 
  WHAT   draw(g, o): over the track area (top y, height h, width w):
-          - the shape as ONE line (#ffe040, 2 px; gain 1 = top of the area, gain 0 = bottom) + square handles
+          - the shape as ONE line (#ffe040, 2 px; gain 1 = top of the area = upper 0 dB line, gain 0 = bottom = lower one) + square handles
             (slightly larger for the hot = hovered / dragged point)
           - the applied gain (scope buffer channel 8, 1-based) as a line in the same yellow at 40 % alpha, one
             value per pixel = minimum of the columns in that pixel; skipped when the whole channel is 0 (old device)
           - a round mid-handle (r 3, yellow outline, filled when hotH = its segment index) at the
             curve midpoint of every non-flat segment (bend by dragging it)
         readout(g, o, hover): small "gain NN %" label of the shape at the mouse x ("drag = bend" when o.bend).
-        o = { w, top, h, pts, applied, cols, hot, hotH, bend }  (applied = array of cols values or null)
+        o = { w, vh (view height, handles stay inside), top, h, pts, applied, cols, hot, hotH, bend }  (applied = array of cols values or null)
  WHY    the shape is edited on top of the scope. Drawn every frame AFTER the waveform (never cached in
         tiles); one path per line keeps the paint cost small (< 1 ms for 420 px).
 */
@@ -55,6 +55,7 @@ function create(prims, model) {
         g.set_source_rgba(1, 0.878, 0.25, 1);
         for (i = 0; i < pts.length; i++) {
             var r = i === o.hot ? 4 : 3, hx = pts[i][0] * w, hy = shapeY(o, pts[i][1]);
+            hx = Math.max(r, Math.min(w - r, hx)); hy = Math.max(r, Math.min(o.vh - r, hy));   // keep the square inside the view
             g.rectangle(hx - r, hy - r, 2 * r, 2 * r);
             g.fill();
         }
@@ -63,8 +64,9 @@ function create(prims, model) {
         for (i = 0; i < pts.length - 1; i++) {
             var mh = model.midHandle(pts, i);
             if (!mh) continue;
-            g.move_to(mh.x * w + 3, shapeY(o, mh.y));
-            g.arc(mh.x * w, shapeY(o, mh.y), 3, 0, 6.283185307179586);
+            var cx = Math.max(3, Math.min(w - 3, mh.x * w)), cy = Math.max(3, Math.min(o.vh - 3, shapeY(o, mh.y)));
+            g.move_to(cx + 3, cy);
+            g.arc(cx, cy, 3, 0, 6.283185307179586);
             if (i === o.hotH) g.fill(); else g.stroke();
         }
     }
