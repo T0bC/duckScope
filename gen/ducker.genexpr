@@ -16,8 +16,8 @@
 //        tpos = 1 as well.
 // CLEAN DUCK ONSET (lookahead limiter style, O(1) per sample). A 3 ms one-pole would let the transient of
 //        a kick through (~14 ms to -40 dB; the audio trigger is reactive; in Beat mode the wrap 100 % -> 0 % at the
-//        beat was late). So the audio is DELAYED by dkLA = 256 samples (device latency, patcher.json "latency" must
-//        equal it) while the gain target is computed on the UNDELAYED timeline (shape at phase / tpos, detector on the
+//        beat was late). So the audio is DELAYED by dkLA = 256 samples (+ clLat of the clipper = device latency, patcher.json
+//        "latency" = 335) while the gain target is computed on the UNDELAYED timeline (shape at phase / tpos, detector on the
 //        undelayed sidechain). So the gain knows about a duck dkLA samples before the delayed audio arrives:
 //          1. work in REDUCTION r = 1 - gain (0 = no ducking): every delay line / sum starts at 0 -> no duck at load.
 //          2. max-hold of r over dkLA - dkHoldM samples (= min-hold of the gain),
@@ -27,8 +27,9 @@
 //             hold ends, i.e. around the delayed rise, and finish within dkLA after it.
 //          4. running sums can leave float residue: when a box input was exactly 0 for dkN samples its sum is forced to 0,
 //             so Duck Off settles at exactly r = 0 -> k = 1 -> output = input delayed by exactly dkLA samples.
-//        scL / scR (and the sidechain lane input dkScDel) are the delayed signals: everything the scope sees lives on the
-//        delayed timeline; analysis.genexpr shifts the scope column by scopeShift to match.
+//        dkInL / dkInR and the sidechain lane input dkScDel are the delayed signals: everything the scope sees lives on the
+//        delayed timeline (plus the clipper latency, see gen/clipper.genexpr); analysis.genexpr shifts the scope column by
+//        scopeShift to match.
 // AUDIO DETECTOR (srcMode 1)  SC mono = (in4 + in5) / 2; ONSET trigger (onset trigger): fast envelope
 //        (instant attack, 100 ms release) and slow envelope (10 ms attack, 100 ms release); trigger when fast > dbtoa(threshDb)
 //        AND fast > slow * 2 (+6 dB sudden rise) AND armed AND >= 50 ms since the last trigger; re-armed when fast < slow * 1.41
@@ -40,12 +41,11 @@
 //        shape(x) at x = i / 1023. Chosen over sample() because the index convention is then explicit and testable.
 // DUCK OFF  while duckOn = 0 and the smoothed reduction has settled at 0 the outputs are the input samples themselves
 //        delayed by dkLA (k = 1 exactly) -> bit-identical apart from the fixed latency.
-// OUTPUTS  dkL / dkR (-> out2 / out3 -> plugout~). scL / scR = the stereo pair the scope analysis sees
-//        (Param scopePost = 1: the ducked signal, 0: the dry input). dkK = applied gain of this sample
-//        (per channel factor), dkTrig = 1 on the sample a trigger fired. columns.genexpr turns dkK
-//        into scope0 ch 7 (min dkK in the column; scope0 ch 2 is unused).
+// OUTPUTS  dkL / dkR (-> the clipper, gen/clipper.genexpr). dkInL / dkInR = the delayed dry input. dkK = applied gain of
+//        this sample (per channel factor), dkTrig = 1 on the sample a trigger fired. The clipper delays dkK, which
+//        columns.genexpr turns into scope0 ch 7 (min gain in the column).
 // HOW IT IS USED  NOT a standalone file: tools/amxd.py pack pastes it into gen/analysis.genexpr at the line
-//        "// @include gen/ducker.genexpr", AFTER the beat clock (phase, win) and BEFORE mono is computed.
+//        "// @include gen/ducker.genexpr", AFTER the beat clock (phase, win) and BEFORE the clipper.
 //        Declarations (Param duckOn ... midiTrig, Buffer duckShape, History dk*, Delay dkDly*) and the constants
 //        dkLA / dkHoldM / dkN / scopeShift live in analysis.genexpr.
 // DUCK CH  Param duckCh (Duck Ch menu): 0 Mid+Side = dry * k per channel (original formula); 1 Mid: m = (L+R)/2 * k,
@@ -294,7 +294,3 @@ if (duckOn < 0.5 && dkK == 1) {
 // sidechain mono sum on the same delayed timeline (sidechain lane of the scope); written every sample, even with scOn = 0
 dkScDel = dkDlySc.read(dkLat);
 dkDlySc.write((in4 + in5) * 0.5);
-
-// --- 6e. what the scope analysis sees (Param scopePost) ---------------------
-scL = (scopePost > 0.5) ? dkL : dkInL;
-scR = (scopePost > 0.5) ? dkR : dkInR;
