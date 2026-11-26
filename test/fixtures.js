@@ -152,7 +152,7 @@ var FX = (function () {
         // reset(k): fresh buffers + posts, signal kind k ("kick", "sine", "noise", "silence")
         reset: function (k) {
             kind = k || "kick"; seed = 12345; colNow = 0; sweepNo = 0;
-            TEST.store.shape = mk(1024, 1); TEST.store.s = mk(COLS, 13); TEST.store.m = mk(8, 1); TEST.store.side = mk(COLS, 13); TEST.store.sc = mk(COLS, 13);
+            TEST.store.shape = mk(1024, 1); TEST.store.s = mk(COLS, 13); TEST.store.m = mk(5, 1); TEST.store.side = mk(COLS, 13); TEST.store.sc = mk(COLS, 13);
             S = TEST.store.s; M = TEST.store.m.d[0]; SD = TEST.store.side; SC = TEST.store.sc;
             TEST.posts = []; TEST.surfaces = 0; TEST.failMG = false;
         },
@@ -173,11 +173,15 @@ var FX = (function () {
                 SC.d[11][c] = 1; SC.d[11][(c + COLS - 1) % COLS] = 1;     // ... and the sidechain
             }
         },
-        // setMeta(o): publish meta {win, frozen, tempo, playing}; column = current write position
+        // setMeta(o): publish meta {win, frozen, tempo, playing, meter:[pk, rms, lufs]}; column = current write position
         setMeta: function (o) {
             o = o || {};
             M[0] = colNow; M[1] = o.win === undefined ? 1 : o.win; M[2] = o.playing === undefined ? 1 : o.playing;
             M[3] = o.frozen ? 1 : 0; M[4] = o.tempo === undefined ? 120 : o.tempo;
+            if (o.meter) {   // o.meter = [peak, rms, lufs] dB -> meta frames 5..7 (buffer grows to 16 frames)
+                if (M.length < 16) { var nm = new Float64Array(16); nm.set(M); TEST.store.m.d[0] = nm; TEST.store.m.frames = 16; M = nm; }
+                for (var i = 0; i < 3; i++) M[5 + i] = o.meter[i];
+            }
         },
         col: function () { return colNow; },
         // setSweep(n): sweep number (changes the kick amplitude of later columns)
