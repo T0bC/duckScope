@@ -6,6 +6,18 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
   <a href="https://t0bc.github.io/duckScope/"><img src="site/media/duckscope-hero.gif" width="548" alt="duckScope: a bass line ducked by the kick on the sidechain, the duck shape drawn on the scope"></a>
 </p>
 
+## Background
+
+duckScope is not a new kind of tool. Each of its parts already exists as an established plugin, and these were used side by side before duckScope:
+- **Beat-synced, frequency-coloured scope:** [Signalizer](https://github.com/jthorborg/signalizer).
+- **Drawn ducking / volume shapes:** [LFO Tool](https://xferrecords.com/products/lfo-tool) (Xfer Records), [Duck](https://deviousmachines.com/) (Devious Machines), [Duck Buddy](https://slynk.net/product/duck-buddy-2/) (Slynk, Max for Live).
+- **Clipping:** [Free Clip](https://www.vennaudio.com/free-clip/) (Venn Audio).
+
+What duckScope adds is the combination in one Max for Live device:
+- **One beat clock** for scope and ducker: the duck shape is drawn on the waveform it ducks, and the sidechain sits in the same view.
+- **No routing** between separate plugins.
+- **Free and open source** (GPL-3.0); no code from the tools above.
+
 ## Overview
 
 <p align="center">
