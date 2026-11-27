@@ -705,6 +705,47 @@ run("duck_menu_path_forms", function () {
     TEST.out.length = 0; outp.forEach(function (l) { TEST.out.push(l); });
 });
 
+// ---- clipper overlay: cut-off part, threshold lines + tab, meter rows, tab drag ----------------------
+// clipBegin(thrDb, gainDb, delta, stereoMode): fresh scenario with pre-clip data in the buffers
+function clipBegin(thrDb, gainDb, delta, stereoMode) {
+    begin("kick"); bind4(); bindShape();
+    if (stereoMode) stereo(stereoMode);
+    FX.setClip(Math.pow(10, thrDb / 20), delta);
+    gain(gainDb); clip(1); clipthr(thrDb); if (delta) clipdelta(1);
+    FX.advance(900); frame({ win: 1, meter: [-0.5, -14.8, -12.4], clip: [3.2, -0.4] });
+}
+[[-6, 0], [-20, 0], [-6, 12], [-20, 12]].forEach(function (c) {
+    run("clip_overlay_t" + (-c[0]) + "_g" + c[1], function () {
+        clipBegin(c[0], c[1], false, 0);
+        frames(2, 150, { win: 1, meter: [-0.5, -14.8, -12.4], clip: [3.2, -0.4] });
+        onidle(10, 60); frame();                 // hover on the tab
+        duck(1); frame();                        // layer order with the shape
+        clip(0); frame();                        // Clip Off: no overlay, meter without the two rows
+    });
+});
+run("clip_overlay_delta", function () {
+    clipBegin(-6, 0, true, 0);
+    frames(2, 150, { win: 1, meter: [-0.5, -14.8, -12.4], clip: [0, -120] });
+});
+run("clip_overlay_stacked", function () {
+    clipBegin(-6, 0, false, 3);
+    frames(2, 150);
+});
+// tab drag: the chip hit comes first (Duck off and on), preview only, one clipthrset on the release, echo ignored while dragging
+run("clip_tab_drag", function () {
+    clipBegin(-6, 0, false, 0);
+    var yl = 84.5 - 82.5 * Math.pow(10, -6 / 20);
+    mdown(10, yl, 0, 0); frame();
+    mdrag(10, 60); frame();
+    clipthr(-3); frame();                         // echo while dragging: ignored
+    mdrag(10, 120); frame();                      // past the centre
+    mup(10, 120); frame();
+    clipthr(-30); frame();                        // echo after the release
+    clipthr(-6); duck(1); mdown(10, yl); mdrag(10, 40); mup(10, 40); frame();   // Duck on: the tab still wins (one clipthrset, no shape edit)
+    TEST.out.push("--- Duck on, press away from the tab edits the shape");
+    mdown(200, 80); mup(200, 80); frame();
+});
+
 // device off (power button): active 0 veils the frame, active 1 restores it
 run("device_inactive", function () {
     begin("kick"); bind();
