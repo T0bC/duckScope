@@ -1,4 +1,256 @@
 {
+ "clip_overlay_delta": {
+  "blits": 42,
+  "colors": 82,
+  "frames": [
+   {
+    "h": "d0b19af4",
+    "n": 656
+   },
+   {
+    "h": "137685f4",
+    "n": 651
+   },
+   {
+    "h": "4aeee2a0",
+    "n": 655
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 235,
+  "surfaces": 18
+ },
+ "clip_overlay_stacked": {
+  "blits": 42,
+  "colors": 147,
+  "frames": [
+   {
+    "h": "61e860c4",
+    "n": 791
+   },
+   {
+    "h": "a9227112",
+    "n": 786
+   },
+   {
+    "h": "e609254c",
+    "n": 790
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 430,
+  "surfaces": 18
+ },
+ "clip_overlay_t20_g0": {
+  "blits": 90,
+  "colors": 114,
+  "frames": [
+   {
+    "h": "689018ec",
+    "n": 981
+   },
+   {
+    "h": "0e2398c0",
+    "n": 976
+   },
+   {
+    "h": "cb679d9c",
+    "n": 980
+   },
+   {
+    "h": "5dec3a3e",
+    "n": 1194
+   },
+   {
+    "h": "3378de70",
+    "n": 1610
+   },
+   {
+    "h": "aa468b67",
+    "n": 954
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 353,
+  "surfaces": 18
+ },
+ "clip_overlay_t20_g12": {
+  "blits": 90,
+  "colors": 113,
+  "frames": [
+   {
+    "h": "8c2760d4",
+    "n": 981
+   },
+   {
+    "h": "99c45b58",
+    "n": 976
+   },
+   {
+    "h": "9ab96fd4",
+    "n": 980
+   },
+   {
+    "h": "dd17d336",
+    "n": 1194
+   },
+   {
+    "h": "6840b79c",
+    "n": 1610
+   },
+   {
+    "h": "62b2d050",
+    "n": 954
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 353,
+  "surfaces": 18
+ },
+ "clip_overlay_t6_g0": {
+  "blits": 90,
+  "colors": 88,
+  "frames": [
+   {
+    "h": "68a8ec94",
+    "n": 751
+   },
+   {
+    "h": "e2f224bc",
+    "n": 746
+   },
+   {
+    "h": "56741c26",
+    "n": 750
+   },
+   {
+    "h": "bba304ee",
+    "n": 964
+   },
+   {
+    "h": "1e1e1f80",
+    "n": 1380
+   },
+   {
+    "h": "85953d28",
+    "n": 954
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 333,
+  "surfaces": 18
+ },
+ "clip_overlay_t6_g12": {
+  "blits": 90,
+  "colors": 85,
+  "frames": [
+   {
+    "h": "b705f828",
+    "n": 510
+   },
+   {
+    "h": "55a8198c",
+    "n": 505
+   },
+   {
+    "h": "76b756c8",
+    "n": 509
+   },
+   {
+    "h": "b0b417e0",
+    "n": 719
+   },
+   {
+    "h": "a7a08c30",
+    "n": 1139
+   },
+   {
+    "h": "f8477c00",
+    "n": 954
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 327,
+  "surfaces": 18
+ },
+ "clip_tab_drag": {
+  "blits": 108,
+  "colors": 84,
+  "frames": [
+   {
+    "h": "68a8ec94",
+    "n": 751
+   },
+   {
+    "h": "a4b3f164",
+    "n": 739
+   },
+   {
+    "h": "ce786bd0",
+    "n": 739
+   },
+   {
+    "h": "ce786bd0",
+    "n": 739
+   },
+   {
+    "h": "a24fdf8c",
+    "n": 739
+   },
+   {
+    "h": "8206913e",
+    "n": 956
+   },
+   {
+    "h": "8206913e",
+    "n": 956
+   },
+   {
+    "h": "fb6e92a0",
+    "n": 1364
+   },
+   {
+    "h": "72b3b604",
+    "n": 1372
+   }
+  ],
+  "out": [
+   "0 clipthrset -30",
+   "0 clipthrset -5.4",
+   "--- Duck on, press away from the tab edits the shape"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 368,
+  "surfaces": 12
+ },
  "console": {
   "blits": 3781,
   "colors": 112,
@@ -1344,47 +1596,47 @@
  },
  "duck_gestures": {
   "blits": 120,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "7b1fc400",
-    "n": 779
+    "h": "b1b619d0",
+    "n": 803
    },
    {
-    "h": "1089edd7",
-    "n": 779
+    "h": "0f495dcb",
+    "n": 803
    },
    {
-    "h": "19291414",
-    "n": 785
+    "h": "14558eb3",
+    "n": 815
    },
    {
-    "h": "1bc13e1d",
-    "n": 794
+    "h": "2ecb83d0",
+    "n": 830
    },
    {
-    "h": "64f8ad2c",
-    "n": 799
+    "h": "2bd702d7",
+    "n": 841
    },
    {
-    "h": "bd92498f",
-    "n": 799
+    "h": "f58f4060",
+    "n": 841
    },
    {
-    "h": "11c07d8c",
-    "n": 794
+    "h": "0446bcd7",
+    "n": 830
    },
    {
-    "h": "11c07d8c",
-    "n": 794
+    "h": "0446bcd7",
+    "n": 830
    },
    {
-    "h": "f8e15dac",
-    "n": 786
+    "h": "3e2a1b0c",
+    "n": 822
    }
   ],
   "out": [
@@ -1406,24 +1658,24 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 398,
+  "strokes": 449,
   "surfaces": 12
  },
  "duck_handle_priority": {
   "blits": 36,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "87a9ef38",
-    "n": 782
+    "h": "6da92b80",
+    "n": 806
    },
    {
-    "h": "ad23df9c",
-    "n": 782
+    "h": "da89a0ec",
+    "n": 806
    }
   ],
   "out": [
@@ -1441,40 +1693,40 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 189,
+  "strokes": 197,
   "surfaces": 12
  },
  "duck_handles": {
   "blits": 84,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "0c8e2277",
-    "n": 773
+    "h": "c1c334b4",
+    "n": 791
    },
    {
-    "h": "1ce6e3c4",
-    "n": 773
+    "h": "d793fa14",
+    "n": 791
    },
    {
-    "h": "ae586b30",
-    "n": 773
+    "h": "4b64c626",
+    "n": 791
    },
    {
-    "h": "1f883890",
-    "n": 773
+    "h": "ad8a5477",
+    "n": 791
    },
    {
-    "h": "44f8ad63",
-    "n": 773
+    "h": "cdd357c4",
+    "n": 791
    },
    {
-    "h": "242a4d64",
-    "n": 776
+    "h": "2518ecb8",
+    "n": 800
    }
   ],
   "out": [
@@ -1531,7 +1783,7 @@
     1
    ]
   ],
-  "strokes": 287,
+  "strokes": 306,
   "surfaces": 12
  },
  "duck_menu_big": {
@@ -1871,19 +2123,19 @@
  },
  "duck_menu_label": {
   "blits": 36,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "bf496f38",
-    "n": 765
+    "h": "ad42ca2c",
+    "n": 783
    },
    {
-    "h": "3e64c4c8",
-    "n": 781
+    "h": "61ab9e30",
+    "n": 805
    }
   ],
   "out": [
@@ -1968,7 +2220,7 @@
    "duckScope: shape saved to User 1 (/Users/tester/Music/duckScope-shapes.json)",
    "duckScope: shape preset Pump (3 points)"
   ],
-  "strokes": 188,
+  "strokes": 195,
   "surfaces": 12
  },
  "duck_menu_path_forms": {
@@ -2149,19 +2401,19 @@
  },
  "duck_missing_data": {
   "blits": 8,
-  "colors": 24,
+  "colors": 25,
   "frames": [
    {
-    "h": "2efb5260",
-    "n": 758
+    "h": "638cc0b0",
+    "n": 794
    },
    {
-    "h": "813bd850",
-    "n": 760
+    "h": "593414cc",
+    "n": 796
    },
    {
-    "h": "cf226407",
-    "n": 766
+    "h": "5f206488",
+    "n": 802
    }
   ],
   "out": [
@@ -2174,12 +2426,12 @@
    "duckScope: VERIFY gen~ writes meta (column 100) OK",
    "duckScope: shape preset Pump (3 points)"
   ],
-  "strokes": 107,
+  "strokes": 125,
   "surfaces": 4
  },
  "duck_overlay_mid": {
   "blits": 196,
-  "colors": 110,
+  "colors": 111,
   "frames": [
    {
     "h": "c1942b74",
@@ -2194,28 +2446,28 @@
     "n": 196
    },
    {
-    "h": "8c357d80",
-    "n": 790
+    "h": "36b28e6c",
+    "n": 826
    },
    {
-    "h": "a7ec5ee0",
-    "n": 794
+    "h": "dffcf9c8",
+    "n": 830
    },
    {
-    "h": "b0c10364",
-    "n": 795
+    "h": "5e885fac",
+    "n": 831
    },
    {
-    "h": "ee740a58",
-    "n": 800
+    "h": "50dbfa87",
+    "n": 836
    },
    {
-    "h": "ee740a58",
-    "n": 800
+    "h": "50dbfa87",
+    "n": 836
    },
    {
-    "h": "ee740a58",
-    "n": 800
+    "h": "50dbfa87",
+    "n": 836
    },
    {
     "h": "7362cb90",
@@ -2231,12 +2483,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 530,
+  "strokes": 566,
   "surfaces": 29
  },
  "duck_overlay_sc_above": {
   "blits": 201,
-  "colors": 116,
+  "colors": 117,
   "frames": [
    {
     "h": "8c17bb04",
@@ -2251,28 +2503,28 @@
     "n": 236
    },
    {
-    "h": "0f8f2ae4",
-    "n": 830
+    "h": "c1f36170",
+    "n": 866
    },
    {
-    "h": "c5cad3b4",
-    "n": 834
+    "h": "927fdbf0",
+    "n": 870
    },
    {
-    "h": "37ef10b8",
-    "n": 835
+    "h": "56243ab4",
+    "n": 871
    },
    {
-    "h": "bd65ec00",
-    "n": 840
+    "h": "4c986097",
+    "n": 876
    },
    {
-    "h": "bd65ec00",
-    "n": 840
+    "h": "4c986097",
+    "n": 876
    },
    {
-    "h": "bd65ec00",
-    "n": 840
+    "h": "4c986097",
+    "n": 876
    },
    {
     "h": "3604635e",
@@ -2288,12 +2540,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 664,
+  "strokes": 700,
   "surfaces": 34
  },
  "duck_overlay_sc_ontop": {
   "blits": 201,
-  "colors": 116,
+  "colors": 117,
   "frames": [
    {
     "h": "cb3bac74",
@@ -2308,28 +2560,28 @@
     "n": 196
    },
    {
-    "h": "a5465d90",
-    "n": 790
+    "h": "ddee939c",
+    "n": 826
    },
    {
-    "h": "6b6d5d3b",
-    "n": 794
+    "h": "977f7d8c",
+    "n": 830
    },
    {
-    "h": "f56880dc",
-    "n": 795
+    "h": "c07ddf73",
+    "n": 831
    },
    {
-    "h": "35acda97",
-    "n": 800
+    "h": "63150b88",
+    "n": 836
    },
    {
-    "h": "35acda97",
-    "n": 800
+    "h": "63150b88",
+    "n": 836
    },
    {
-    "h": "35acda97",
-    "n": 800
+    "h": "63150b88",
+    "n": 836
    },
    {
     "h": "91623f28",
@@ -2345,12 +2597,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 622,
+  "strokes": 658,
   "surfaces": 34
  },
  "duck_overlay_stacked": {
   "blits": 200,
-  "colors": 181,
+  "colors": 182,
   "frames": [
    {
     "h": "00b8daf8",
@@ -2365,28 +2617,28 @@
     "n": 236
    },
    {
-    "h": "bccf69ac",
-    "n": 830
+    "h": "91473c1b",
+    "n": 866
    },
    {
-    "h": "e3970458",
-    "n": 834
+    "h": "7973ac58",
+    "n": 870
    },
    {
-    "h": "daa96250",
-    "n": 835
+    "h": "2f71f9b4",
+    "n": 871
    },
    {
-    "h": "db7c6ea7",
-    "n": 840
+    "h": "97a918c7",
+    "n": 876
    },
    {
-    "h": "db7c6ea7",
-    "n": 840
+    "h": "97a918c7",
+    "n": 876
    },
    {
-    "h": "db7c6ea7",
-    "n": 840
+    "h": "97a918c7",
+    "n": 876
    },
    {
     "h": "30c22484",
@@ -2402,12 +2654,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 875,
+  "strokes": 911,
   "surfaces": 33
  },
  "duck_overlay_stacked_sc_above": {
   "blits": 201,
-  "colors": 187,
+  "colors": 188,
   "frames": [
    {
     "h": "cacc7590",
@@ -2422,28 +2674,28 @@
     "n": 286
    },
    {
-    "h": "d65f0733",
-    "n": 880
+    "h": "9fbd691c",
+    "n": 916
    },
    {
-    "h": "6b3bfa4b",
-    "n": 884
+    "h": "34b9e1f0",
+    "n": 920
    },
    {
-    "h": "8815798b",
-    "n": 885
+    "h": "bb3e77e0",
+    "n": 921
    },
    {
-    "h": "a9403720",
-    "n": 890
+    "h": "eca74a80",
+    "n": 926
    },
    {
-    "h": "a9403720",
-    "n": 890
+    "h": "eca74a80",
+    "n": 926
    },
    {
-    "h": "a9403720",
-    "n": 890
+    "h": "eca74a80",
+    "n": 926
    },
    {
     "h": "2143f46e",
@@ -2459,12 +2711,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 1011,
+  "strokes": 1047,
   "surfaces": 34
  },
  "duck_pin_disabled": {
   "blits": 60,
-  "colors": 74,
+  "colors": 75,
   "frames": [
    {
     "h": "c1942b74",
@@ -2479,8 +2731,8 @@
     "n": 404
    },
    {
-    "h": "01fb8a8c",
-    "n": 779
+    "h": "38bb1dc0",
+    "n": 803
    },
    {
     "h": "56ab8f6c",
@@ -2498,24 +2750,24 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 238,
+  "strokes": 242,
   "surfaces": 12
  },
  "duck_presets_big": {
   "blits": 36,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "0a89bdb4",
-    "n": 768
+    "h": "6b98d344",
+    "n": 786
    },
    {
-    "h": "6f6664d8",
-    "n": 782
+    "h": "a28cdf78",
+    "n": 806
    }
   ],
   "out": [
@@ -2558,56 +2810,56 @@
     0
    ]
   ],
-  "strokes": 189,
+  "strokes": 196,
   "surfaces": 12
  },
  "duck_presets_device": {
   "blits": 132,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "4b3bb750",
-    "n": 776
+    "h": "ca12b72c",
+    "n": 812
    },
    {
-    "h": "bf496f38",
-    "n": 765
+    "h": "ad42ca2c",
+    "n": 783
    },
    {
-    "h": "038f675b",
-    "n": 768
+    "h": "fd1a1910",
+    "n": 792
    },
    {
-    "h": "171241d4",
-    "n": 770
+    "h": "253427fc",
+    "n": 794
    },
    {
-    "h": "76e5b0c8",
-    "n": 768
+    "h": "b9596924",
+    "n": 792
    },
    {
-    "h": "c375a41f",
-    "n": 765
+    "h": "550cefc8",
+    "n": 783
    },
    {
-    "h": "862a44d4",
-    "n": 765
+    "h": "9d88eb60",
+    "n": 783
    },
    {
-    "h": "d962ef04",
-    "n": 784
+    "h": "03d6ca18",
+    "n": 832
    },
    {
-    "h": "aa076037",
-    "n": 768
+    "h": "757d3598",
+    "n": 786
    },
    {
-    "h": "96bf7e68",
-    "n": 763
+    "h": "34fee1f4",
+    "n": 775
    }
   ],
   "out": [
@@ -2791,7 +3043,7 @@
     0
    ]
   ],
-  "strokes": 399,
+  "strokes": 439,
   "surfaces": 12
  },
  "duck_shapebuf_default": {
@@ -2839,15 +3091,15 @@
  },
  "duck_snap": {
   "blits": 24,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
     "n": 199
    },
    {
-    "h": "e3b1e938",
-    "n": 781
+    "h": "f8b68130",
+    "n": 811
    }
   ],
   "out": [
@@ -2863,7 +3115,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 161,
+  "strokes": 166,
   "surfaces": 12
  },
  "fixtures_noise_m0": {
@@ -15473,7 +15725,7 @@
  },
  "meter_modes": {
   "blits": 84,
-  "colors": 71,
+  "colors": 72,
   "frames": [
    {
     "h": "c1942b74",
@@ -15492,12 +15744,12 @@
     "n": 187
    },
    {
-    "h": "94595830",
-    "n": 902
+    "h": "1d76161c",
+    "n": 938
    },
    {
-    "h": "94595830",
-    "n": 902
+    "h": "1d76161c",
+    "n": 938
    },
    {
     "h": "7d7d9cec",
@@ -15509,7 +15761,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 280,
+  "strokes": 292,
   "surfaces": 12
  },
  "meter_pin": {
