@@ -9,5 +9,3 @@ test/phase/*_files/
 test/phase/renders/
 .quarto/
 
-# demo: commercial-sample column data, untracked until the pack licence is checked
-site/data/perc.js
