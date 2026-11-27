@@ -46,7 +46,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `buffers` | `buffer~` objects (scope columns, meta, `---xmask`) + the load-time messages that bind their names |
 | `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
 | `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
-| `settings_toggle` | Set button: shows the settings groups and widens the device (`setwidth 900 / 548` -> live.thisdevice; ready / preset load closes Set) |
+| `settings_toggle` | Set button: shows the settings groups and widens the device (`setwidth 900 / 548` -> live.thisdevice; ready / preset load closes Set); also the i icon (`info_icon.js`, shown with the settings), the update dot on the button (`update_dot.js`) and the release check (`update_check.js`, once per Live session) |
 | `settings_pages` | show / hide / park messages of the Scope, sidechain-display and Duck and Clip groups |
 | `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
 | `sidechain_source` | Trigger menu (SC Source: Beat / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
