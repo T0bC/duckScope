@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<!--
+ index.html  --  browser demo page for the duckScope scope view
+
+ WHAT   Hosts the device's real scope drawing code (device/scope_view.js + modules) on a canvas at its
+        true size (420 x 169), fed by precomputed column data, with a few plain dev controls.
+ WHY    Lets visitors see the scope animate without Live. Works from file:// (script tags only, no
+        network access); the signal data under data/ is loaded on demand.
+ BUILD  python3 tools/build_site.py regenerates device/ from the device sources.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>duckScope demo</title>
+<style>
+    body { margin: 0; padding: 16px; background: #1a1a1a; color: #ddd; font: 13px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; }
+    #scope { display: block; background: #141414; }
+    .row { margin: 10px 0; }
+    label { margin-right: 12px; white-space: nowrap; }
+    select, button { font: inherit; }
+    #debug, #status { font: 11px/1.4 Menlo, monospace; color: #999; margin-top: 8px; min-height: 1.4em; }
+</style>
+</head>
+<body>
+<canvas id="scope" width="420" height="169"></canvas>
+<div id="debug"></div>
+<div id="status"></div>
+<div class="row">
+    <button id="btn-play" type="button">Stop</button>
+    <label>Signal <select id="sel-signal"></select></label>
+    <label>Sidechain <select id="sel-sc"></select></label>
+    <label>Window <select id="sel-window"></select></label>
+</div>
+<div class="row">
+    <label>Stereo <select id="sel-stereo"></select></label>
+    <label>Draw <select id="sel-draw"></select></label>
+    <label>Ramp <select id="sel-ramp"></select></label>
+    <label>SC view <select id="sel-scview"></select></label>
+</div>
+<script src="shim.js"></script>
+<script src="device/modules.js"></script>
+<script src="device/scope_view.js"></script>
+<script src="demo.js"></script>
+<script>DUCKDEMO.init();</script>
+</body>
+</html>
