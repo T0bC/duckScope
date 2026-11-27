@@ -13,8 +13,8 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
 - **Level meter** in the lower right corner of the scope: Peak (held 2 s, red above 0 dBFS), RMS (300 ms) and short-term LUFS (3 s, ITU-R BS.1770 K-weighting), measured on the signal the scope shows (*Scope shows*: before or after ducking). *Meter* menu (Set, group Scope): No Meter, Meter (default), Meter + Shade (soft dark background behind the numbers).
 - Follows Live's colour themes. The scope canvas itself stays dark on purpose (the frequency colours need a dark background); switching the device off dims the whole device, scope included.
-- **Set** (strip) opens the settings in three groups to the right, Scope, Duck and Clip: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed. Controls that currently have no effect (for example Depth, Lo, Hi and Slope while Duck is off, or the Clip options while Clip is off) are greyed out but stay editable.
-- **Big View**: the *Big* button (top of the strip, between Set and Duck / Clip) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
+- **...** (last button of the strip) opens the settings in three groups to the right, Scope, Duck and Clip: the device grows wider and the scope keeps its full size. Click again to close them. The **i** icon (top right of the settings) opens the duckScope page in your browser. A device always opens with the settings closed. Controls that currently have no effect (for example Depth, Lo, Hi and Slope while Duck is off, or the Clip options while Clip is off) are greyed out but stay editable.
+- **Big View**: the *Big* button (top of the strip, between Clip and ...) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
 
 **Sidechain** (working)
 - One source, chosen in the strip right of the scope: **Beat / Audio / MIDI**. For Audio and MIDI, pick the track in the menu below (tracks, return tracks and Main only; hardware inputs and the device's own track are hidden). Tap (Pre FX / Post FX / Post Mixer, where on that track the signal is taken) sits below it, then the Shape menu.
@@ -26,7 +26,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - Edit the shape on the scope: click to add a point, drag to move it, drag the small middle handle of a segment to bend it (from gentle to a near-vertical snap), double-click a point to delete it or a middle handle to straighten the segment. Points snap to 1/16 of the Window; hold Shift for free placement.
 - Trigger menu (next to "Sidechain" in the strip): **Beat** plays the shape in sync with the scope (what you see is what you hear); **Audio** restarts it on every sidechain hit above Threshold (onset detector, one trigger per kick even for long 808s); **MIDI** restarts it on every note-on.
 - **Depth** bar (strip) is the master amount; **Lo** and **Hi** dials set how far the lows and the highs below / above **X-Over** (40 to 500 Hz, default 160 Hz) are ducked. While Lo and Hi are equal nothing is split (no filter, no phase shift) and X-Over is greyed out; when they differ, a Linkwitz-Riley crossover splits the sound, with a 20 ms crossfade so moving a dial never clicks. **Slope** (Set, group Duck): 12, 24 or 48 dB per octave, default 24.
-- Threshold, Scope shows (scope shows the track before or after ducking) and Ducks (Mid+Side / Mid / Side: which part of the stereo sound is ducked) are in Set, group Duck.
+- Threshold, Scope shows (scope shows the track before or after ducking) and Ducks (Mid+Side / Mid / Side: which part of the stereo sound is ducked) are in the settings (...), group Duck.
 - **Lookahead:** duckScope delays its audio by 335 samples (about 7 ms at 48 kHz: 256 for the ducker lookahead, 79 for the clipper's oversampling filters and true-peak limiter) and reports this as device latency, so Live compensates it. The duck is fully down when the kick arrives, with no transient leaking through. The latency is always there, also with Duck and Clip off.
 - **Shape** menu: factory shapes (Step (default), Pump, Late Snap, Kick Tight, Dip, Click, Soft, Gate 1/4), plus 4 user slots shared by all your Live sets (Save to User N / Clear User N; stored in `~/Music/duckScope-shapes.json`). The menu shows the name of the current shape ("Custom" after an edit). The current shape is saved with the Live set.
 - **Help:** turn on Live's Info View and hover a control for a short description.
@@ -41,6 +41,9 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Delta** plays only what the clipper removes. **Link** (only with Ducks = Mid+Side): one gain for left and right, keeps the stereo image; otherwise greyed out. With Ducks = Mid or Side only that part of the stereo sound is clipped.
 - **TP Safe** (default on): a true-peak limiter after the clipper, so the output never goes above Threshold in dBTP (true peak = the level between the samples).
 - While Clip is on the level meter adds two rows: CLIP (how many dB are cut, held) and TP (output true peak in dBTP).
+
+**Update check**
+- Once per Live session the device asks GitHub for the number of the newest duckScope release (a plain request; nothing about you or your set is sent). When a newer release exists, a dot appears on the **...** button and on the **i** icon; the icon then opens the releases page. Offline, or no answer: nothing happens.
 
 ## Requirements
 
@@ -97,7 +100,7 @@ Issues and pull requests are welcome. Please:
 - Follow Ableton's [Max for Live production guidelines and patch code standard](https://github.com/Ableton/maxdevtools).
 - Give every file a header comment (what / why) and every function a comment; comments explain why, not the history of a change (that is what git is for). Label each patch section with a Max comment box.
 - Copy box JSON from `templates/` or existing boxes instead of writing Max JSON by hand.
-- Add no tracking, telemetry or network code (lint rejects it), and no code from other people's devices.
+- Add no tracking or telemetry; the only network use is the update check (lint rejects everything else), and no code from other people's devices.
 - Keep existing parameters compatible (see below).
 
 ## Versioning and compatibility
