@@ -14,3 +14,7 @@ dependencies:
   - jupyter        # kernel for Quarto python cells
   - ipykernel
   - quarto         # renders .qmd -> self-contained HTML
+  - pillow         # assembles the README animations (GIF / WebP) in tools/record_demo.py
+  - pip
+  - pip:
+      - playwright # records the README animations from site/index.html; after env create run: python -m playwright install chromium
