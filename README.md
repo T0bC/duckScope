@@ -13,7 +13,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - Stereo views: Mid, Side, M+S Overlay, M/S Stacked.
 - **Level meter** in the lower right corner of the scope: Peak (held 2 s, red above 0 dBFS), RMS (300 ms) and short-term LUFS (3 s, ITU-R BS.1770 K-weighting), measured on the signal the scope shows (*Scope shows*: before or after ducking). *Meter* menu (Set, group Scope): No Meter, Meter (default), Meter + Shade (soft dark background behind the numbers).
 - Follows Live's colour themes. The scope canvas itself stays dark on purpose (the frequency colours need a dark background); switching the device off dims the whole device, scope included.
-- **Set** (strip) opens the settings in three groups to the right, Scope, Duck and Clip: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed.
+- **Set** (strip) opens the settings in three groups to the right, Scope, Duck and Clip: the device grows wider and the scope keeps its full size. Set again closes them. A device always opens with the settings closed. Controls that currently have no effect (for example Depth, Lo, Hi and Slope while Duck is off, or the Clip options while Clip is off) are greyed out but stay editable.
 - **Big View**: the *Big* button (top of the strip, between Set and Duck / Clip) opens a large, resizable, floating window with a second copy of the scope. It follows every setting of the device (Window, Gain, Ramp, Stereo, Sidechain ...) and keeps its own hover readout and pinned level line. Close it with the window's close button.
 
 **Sidechain** (working)
@@ -34,7 +34,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 - **Linear** (fourth Slope option): FFT-based split with no phase shift around X-Over (fixed 2/3-octave transition); Lo and Hi add back up to exactly the input. It adds about 91 ms of latency (4367 samples at 48 kHz) only while selected; switching re-aligns the tracks in Live (one click).
 
 **Clipper** (working, after the ducker)
-- **Clip** (on / off, in the strip) cuts short peaks (hats, clicks, kick transients) above **Threshold** (Set, group Clip; −30 to 0 dB, default −6). Off = the audio passes unchanged, with the same latency.
+- **Clip** (on / off, in the strip) cuts short peaks (hats, clicks, kick transients) above **Threshold** (−30 to 0 dB, default −6; set it with the value tab on the scope, or by automation, modulation and Push). Off = the audio passes unchanged, with the same latency.
 - On the scope: dashed orange lines at ± Threshold, the cut-off part of the waveform in red, and a small value tab on the upper line at the left edge. Drag the tab up or down to set Threshold right on the scope; the new value applies when you release the mouse (one undo step). It works with Duck on or off and in the Big View.
 - **Curve:** Hard (flat top, cleanest for short transients), Soft Knee, Cubic, Quintic, Tanh (round the edge, bend a little below the threshold).
 - **OS** (oversampling): Off, 2x, 4x (default), 8x. Higher = less aliasing, more CPU. Switching never changes the latency.
