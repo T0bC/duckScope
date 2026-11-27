@@ -21,6 +21,7 @@ var FX = (function () {
     var S = null, M = null;          // scope buffer arrays, meta array
     var SD = null;                   // side buffer arrays: same 13-channel layout as S
     var SC = null;                   // sidechain buffer arrays: same 13-channel layout as S
+    var clipThr = 0, clipDelta = false;   // clipper emulation of writeCol: threshold (linear, 0 = off) and Delta
     var colNow = 0, sweepNo = 0, kind = "kick", seed = 12345;
 
     // rnd(): deterministic uniform 0..1 (LCG)
@@ -143,6 +144,10 @@ var FX = (function () {
         // ch 8 (0-based 7) = applied duck gain:
         // a pump-like dip after every trigger (0 at the trigger, back to 1 after 300 columns). Not read by old scenarios.
         S.d[7][c] = Math.min(1, Math.pow((c % 512) / 300, 0.5));
+        if (clipThr > 0) {   // clipper: ch 2 / 3 = pre-clip min / max (1.5 x the signal, 0 with Delta), ch 0 / 1 = clipped output
+            S.d[2][c] = clipDelta ? 0 : mn * 1.5; S.d[3][c] = clipDelta ? 0 : mx * 1.5;
+            S.d[0][c] = Math.max(-clipThr, Math.min(clipThr, mn * 1.5)); S.d[1][c] = Math.max(-clipThr, Math.min(clipThr, mx * 1.5));
+        }
         writeSide(c, sweep);
         writeSc(c, sweep);
     }
@@ -151,6 +156,7 @@ var FX = (function () {
         COLS: COLS,
         // reset(k): fresh buffers + posts, signal kind k ("kick", "sine", "noise", "silence")
         reset: function (k) {
+            clipThr = 0; clipDelta = false;
             kind = k || "kick"; seed = 12345; colNow = 0; sweepNo = 0;
             TEST.store.shape = mk(1024, 1); TEST.store.s = mk(COLS, 13); TEST.store.m = mk(5, 1); TEST.store.side = mk(COLS, 13); TEST.store.sc = mk(COLS, 13);
             S = TEST.store.s; M = TEST.store.m.d[0]; SD = TEST.store.side; SC = TEST.store.sc;
@@ -182,7 +188,13 @@ var FX = (function () {
                 if (M.length < 16) { var nm = new Float64Array(16); nm.set(M); TEST.store.m.d[0] = nm; TEST.store.m.frames = 16; M = nm; }
                 for (var i = 0; i < 3; i++) M[5 + i] = o.meter[i];
             }
+            if (o.clip) {   // o.clip = [gain reduction dB, true peak dBTP] -> meta frames 8, 9
+                if (M.length < 16) { var nm2 = new Float64Array(16); nm2.set(M); TEST.store.m.d[0] = nm2; TEST.store.m.frames = 16; M = nm2; }
+                M[8] = o.clip[0]; M[9] = o.clip[1];
+            }
         },
+        // setClip(thr, delta): columns written from now on carry pre-clip data (thr = linear threshold, 0 = off)
+        setClip: function (thr, delta) { clipThr = thr; clipDelta = !!delta; },
         col: function () { return colNow; },
         // setSweep(n): sweep number (changes the kick amplitude of later columns)
         setSweep: function (n) { sweepNo = n; },
