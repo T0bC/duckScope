@@ -1,6 +1,6 @@
 # duckScope
 
-A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
+A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope** with a **drawable beat / sidechain / MIDI ducker** and an **oversampled clipper** on top of it.
 
 <p align="center">
   <a href="https://t0bc.github.io/duckScope/"><img src="site/media/duckscope-hero.gif" width="548" alt="duckScope: a bass line ducked by the kick on the sidechain, the duck shape drawn on the scope"></a>
