@@ -7,11 +7,12 @@
   "scope_view": ["obj-50", "obj-51", "obj-52", "obj-345", "obj-346"],
   "view_controls": ["obj-60", "obj-61", "obj-394", "obj-395", "obj-62", "obj-63", "obj-64", "obj-65", "obj-66", "obj-67", "obj-68", "obj-70", "obj-71", "obj-72", "obj-73", "obj-74", "obj-75", "obj-76", "obj-81", "obj-82", "obj-85", "obj-86", "obj-210", "obj-211", "obj-212", "obj-213", "obj-214", "obj-215", "obj-216", "obj-217", "obj-218", "obj-221", "obj-452", "obj-453"],
   "settings_toggle": ["obj-90", "obj-83", "obj-207", "obj-208", "obj-209", "obj-92", "obj-91", "obj-201", "obj-202", "obj-87", "obj-94", "obj-95", "obj-203", "obj-206", "obj-84", "obj-392", "obj-393", "obj-397", "obj-398"],
-  "settings_pages": ["obj-279", "obj-292", "obj-293", "obj-294", "obj-388", "obj-389", "obj-390"],
+  "settings_pages": ["obj-279", "obj-292", "obj-293", "obj-294", "obj-388", "obj-389", "obj-390", "obj-480", "obj-481", "obj-482"],
   "sidechain_routing": ["obj-222", "obj-230", "obj-231", "obj-237", "obj-238", "obj-333"],
   "sidechain_source": ["obj-313", "obj-295", "obj-300", "obj-301", "obj-302", "obj-320", "obj-324", "obj-326", "obj-327", "obj-328", "obj-334", "obj-335", "obj-336", "obj-441"],
   "sidechain_display": ["obj-314", "obj-303", "obj-304", "obj-305", "obj-306", "obj-309", "obj-310"],
   "big_view": ["obj-337", "obj-338", "obj-339", "obj-340", "obj-341", "obj-343", "obj-344", "obj-342"],
   "ducker": ["obj-348", "obj-352", "obj-353", "obj-354", "obj-355", "obj-356", "obj-357", "obj-358", "obj-359", "obj-360", "obj-361", "obj-362", "obj-363", "obj-364", "obj-365", "obj-366", "obj-396", "obj-391", "obj-372", "obj-373", "obj-374", "obj-375", "obj-376", "obj-427", "obj-380", "obj-381", "obj-382", "obj-399", "obj-400", "obj-401", "obj-402", "obj-403", "obj-404", "obj-405", "obj-406", "obj-407", "obj-408", "obj-409", "obj-410", "obj-411", "obj-412", "obj-414", "obj-415", "obj-416", "obj-417", "obj-418", "obj-419", "obj-420", "obj-421", "obj-422", "obj-423", "obj-424", "obj-425", "obj-426", "obj-442", "obj-443", "obj-444", "obj-445", "obj-446", "obj-447", "obj-448", "obj-449", "obj-451"],
-  "linear_split": ["obj-434", "obj-435", "obj-436", "obj-437", "obj-438", "obj-439"]
+  "linear_split": ["obj-434", "obj-435", "obj-436", "obj-437", "obj-438", "obj-439"],
+  "clipper": ["obj-454", "obj-455", "obj-456", "obj-457", "obj-458", "obj-459", "obj-460", "obj-461", "obj-462", "obj-463", "obj-464", "obj-465", "obj-466", "obj-467", "obj-468", "obj-469", "obj-470", "obj-471", "obj-472", "obj-473", "obj-474", "obj-475", "obj-476", "obj-477", "obj-478", "obj-479"]
 }
