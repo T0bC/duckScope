@@ -372,6 +372,16 @@
             else if (c.cls === "live.dial") e = makeDial(c, dev);
             if (e && c.info) bindInfo(e, c.title, c.info);
         });
+        // static "i" icon of the settings (top right, like the device): opens the project page
+        var ic = el("a", "info-icon el", dev);
+        ic.href = "https://github.com/T0bC/duckScope";
+        ic.target = "_blank";
+        ic.rel = "noopener";
+        ic.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .5a5.5 5.5 0 1 0 0 11a5.5 5.5 0 1 0 0-11zM6 2.8a.8.8 0 1 0 0 1.6a.8.8 0 1 0 0-1.6zM6 5.4a.8.8 0 0 1 .8.8v3.2a.8.8 0 0 1-1.6 0V6.2a.8.8 0 0 1 .8-.8z"/></svg>';
+        ic.style.left = "884px"; ic.style.top = "3px";
+        C.infoIcon = { id: "infoIcon", rect: [884, 3, 12, 12], cls: "icon" };
+        E.infoIcon = { el: ic, update: function () { } };
+        bindInfo(ic, "About duckScope", "Opens the duckScope page (tutorial and demo) in your browser. When a newer release is available the icon shows a dot and a click opens the releases page instead.");
         V.clipThresh = -6;                            // the Clip Thresh parameter has no control of its own (the scope's tab sets it)
         var sc = root.DUCKUI_SCOPE;
         if (sc) bindInfo(doc.getElementById("scope"), sc.title, sc.info);
