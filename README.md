@@ -2,7 +2,15 @@
 
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
 
+<p align="center">
+  <a href="https://t0bc.github.io/duckScope/"><img src="site/media/duckscope-hero.gif" width="548" alt="duckScope: a bass line ducked by the kick on the sidechain, the duck shape drawn on the scope"></a>
+</p>
+
 ## Overview
+
+<p align="center">
+  <img src="site/media/duckscope-tour.gif" width="900" alt="duckScope with the settings open: frequency-coloured sweep, sidechain lane, ducking and clipping">
+</p>
 
 ### Scope
 
@@ -120,6 +128,7 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
     + Runs the device's own scope drawing code in the browser on precomputed data, with an HTML copy of the device controls.
     + `python3 tools/build_site.py` copies the drawing code and Info texts into `site/device/` (rerun after changing `scope_view.js`, `js/` or the patch).
     + `conda run -n m4l-dev python tools/demo_data.py` regenerates `site/data/` (`--perc <loop.wav>` / `--kick <kick.wav>`: optional samples of your own).
+    + `conda run -n m4l-dev python tools/record_demo.py` re-records the README animations in `site/media/` from the demo page (headless Chromium via Playwright; after creating the env run `python -m playwright install chromium` once).
 
 ## Project layout
 
@@ -134,8 +143,8 @@ python3 tools/amxd.py check        # split + merge + pack of the device must be 
 | `xover_linear.js`, `duck_split~.maxpat` | Linear split (FFT mask, latency) |
 | `info_icon.js`, `update_dot.js`, `update_check.js` | i icon, update dot, once-per-session release check |
 | `gen/` | gen~ code: analysis (beat clock, band split, columns), ducker, oversampled clipper + true-peak limiter, level meter |
-| `tools/` | `amxd.py` (unpack / pack / lint / check), `patch.py` (patch query), `run_tests.py`, `build_site.py` + `demo_data.py` (demo page), `ramps.py`, `meter_model.py`, `clip_model.py` (clipper filters and curves, `--emit` writes the gen~ coefficients) |
-| `site/` | browser demo page: `index.html`, `shim.js` (Max drawing API on an HTML canvas), `demo.js` (beat clock, ducker / clipper approximation), `ui.js` + `style.css` (device controls), generated `device/` and `data/` |
+| `tools/` | `amxd.py` (unpack / pack / lint / check), `patch.py` (patch query), `run_tests.py`, `build_site.py` + `demo_data.py` + `record_demo.py` (demo page, README animations), `ramps.py`, `meter_model.py`, `clip_model.py` (clipper filters and curves, `--emit` writes the gen~ coefficients) |
+| `site/` | browser demo page: `index.html`, `shim.js` (Max drawing API on an HTML canvas), `demo.js` (beat clock, ducker / clipper approximation), `ui.js` + `style.css` (device controls), generated `device/` and `data/`, README animations in `media/` |
 | `test/` | mocks, fixtures, regression scenarios, golden file |
 | `templates/` | default Max box JSON used when adding objects |
 
