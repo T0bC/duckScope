@@ -446,13 +446,13 @@ window.DUCKUI_PATCH = [
   "id": "ovToggle",
   "cls": "live.text",
   "rect": [
-   424,
+   517,
    2,
    27,
    14
   ],
-  "text": "Set",
-  "texton": "Set",
+  "text": "...",
+  "texton": "...",
   "fontsize": 10.0,
   "enum": null,
   "init": null,
@@ -462,7 +462,7 @@ window.DUCKUI_PATCH = [
   "exp": null,
   "short": null,
   "title": "Settings",
-  "info": "Opens the Scope and Duck settings to the right of the strip. The device gets wider; click again to close."
+  "info": "Opens the settings (Scope, Duck and Clip groups) to the right of the strip. The device gets wider; click again to close. A dot on this button means a newer duckScope release is available (details on the i icon)."
  },
  {
   "id": "scType",
@@ -542,7 +542,7 @@ window.DUCKUI_PATCH = [
   "id": "Duck",
   "cls": "live.text",
   "rect": [
-   486,
+   424,
    2,
    27,
    14
@@ -669,7 +669,7 @@ window.DUCKUI_PATCH = [
   "id": "bigToggle",
   "cls": "live.text",
   "rect": [
-   455,
+   486,
    2,
    27,
    14
@@ -1033,7 +1033,7 @@ window.DUCKUI_PATCH = [
   "id": "Clip",
   "cls": "live.text",
   "rect": [
-   517,
+   455,
    2,
    27,
    14
