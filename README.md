@@ -2,7 +2,7 @@
 
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope**, with a **drawable beat / sidechain / MIDI ducker** on top of it.
 
-> **Status: work in progress.** Scope, sidechain input, full-band ducker (with lookahead) and the Lo / Hi split (12 / 24 / 48 dB and Linear) work. Expect changes before the first release.
+> **Status: work in progress.** Scope, sidechain input, full-band ducker (with lookahead), the Lo / Hi split (12 / 24 / 48 dB and Linear) and the clipper work. Expect changes before the first release.
 
 ## What it does
 
@@ -18,7 +18,7 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 
 **Sidechain** (working)
 - One source, chosen in the strip right of the scope: **Beat / Audio / MIDI**. For Audio and MIDI, pick the track in the menu below (tracks, return tracks and Main only; hardware inputs and the device's own track are hidden). Tap (Pre FX / Post FX / Post Mixer, where on that track the signal is taken) sits below it, then the Shape menu.
-- Audio sidechain is drawn in the scope, on top of the track (default) or in its own lane above it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact.
+- Audio sidechain is drawn in the scope, on top of the track (default) or in its own lane above it (SC View), with its own colour ramp (SC Ramp), so you can see how kick and bass interact. On top of the track it gets a thin dark outline, so it stays readable over a busy waveform.
 - MIDI sidechain is not drawn; its notes trigger the ducker.
 
 **Ducker** (working, full band or Lo / Hi split)
