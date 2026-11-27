@@ -63,6 +63,8 @@ p { margin: 0 0 8px; }
 .dev .lab { color: var(--dv-label); font-size: 10px; line-height: 12px; white-space: nowrap; }
 .dev .head { font-weight: 600; font-size: 11px; line-height: 14px; padding-top: 3px; white-space: nowrap; }
 .dev .sep { position: absolute; top: 4px; width: 1px; height: 161px; background: #2c2c2c; }
+.dev a.info-icon { position: absolute; width: 12px; height: 12px; display: block; text-decoration: none; }
+.dev a.info-icon svg { display: block; width: 12px; height: 12px; fill: var(--dv-text); fill-rule: evenodd; }
 .dev button { font-family: var(--font); }
 .dev button.tx { position: absolute; font-size: 9px; font-weight: 500; color: var(--dv-text); background: var(--dv-field); border: 1px solid var(--dv-edge);
     padding: 0; cursor: pointer; display: flex; align-items: center; justify-content: center; }
