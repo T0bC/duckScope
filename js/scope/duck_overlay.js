@@ -2,11 +2,11 @@
  duck_overlay.js  --  draws the duck shape, the applied gain on top of the scope
 
  WHAT   draw(g, o): over the track area (top y, height h, width w):
-          - the shape as ONE line (#ffe040, 2 px; gain 1 = top of the area = upper 0 dB line, gain 0 = bottom = lower one) + square handles
-            (slightly larger for the hot = hovered / dragged point)
-          - the applied gain (scope buffer channel 8, 1-based) as a line in the same yellow at 40 % alpha, one
+          - the shape as ONE thin line (#ffe040, 1 px; gain 1 = top of the area = upper 0 dB line, gain 0 = bottom = lower one)
+            + hollow round point handles (r 3.5, 1 px ring; filled for the hot = hovered / dragged point)
+          - the applied gain (scope buffer channel 8, 1-based) as a 1 px line in the same yellow at 35 % alpha, one
             value per pixel = minimum of the columns in that pixel; skipped when the whole channel is 0 (old device)
-          - a round mid-handle (r 3, yellow outline, filled when hotH = its segment index) at the
+          - a bend handle (1 px ring, r 2.5, filled when hotH = its segment index) at the
             curve midpoint of every non-flat segment (bend by dragging it)
         readout(g, o, hover): small "gain NN %" label of the shape at the mouse x ("drag = bend" when o.bend).
         o = { w, vh (view height, handles stay inside), top, h, pts, applied, cols, hot, hotH, bend }  (applied = array of cols values or null)
@@ -29,8 +29,8 @@ function create(prims, model) {
             var any = false;
             for (i = 0; i < o.cols; i++) if (o.applied[i] > 0) { any = true; break; }
             if (any) {
-                g.set_source_rgba(1, 0.878, 0.25, 0.4);
-                g.set_line_width(2);
+                g.set_source_rgba(1, 0.878, 0.25, 0.35);
+                g.set_line_width(1);
                 for (x = 0; x < w; x++) {
                     var c0 = Math.floor(x * o.cols / w), c1 = Math.max(c0 + 1, Math.floor((x + 1) * o.cols / w)), mn = 1;
                     for (k = c0; k < c1 && k < o.cols; k++) if (o.applied[k] < mn) mn = o.applied[k];
@@ -41,7 +41,7 @@ function create(prims, model) {
         }
         // shape line: each segment sampled every ~3 px (curves), one path
         g.set_source_rgba(1, 0.878, 0.25, 1);
-        g.set_line_width(2);
+        g.set_line_width(1);
         g.move_to(pts[0][0] * w, shapeY(o, pts[0][1]));
         for (i = 0; i < pts.length - 1; i++) {
             var xa = pts[i][0] * w, xb = pts[i + 1][0] * w, n = Math.max(1, Math.ceil((xb - xa) / 3));
@@ -51,22 +51,28 @@ function create(prims, model) {
             }
         }
         g.stroke();
-        // handles
-        g.set_source_rgba(1, 0.878, 0.25, 1);
+        // point handles: hollow circles (dark inside), filled yellow while hot
+        g.set_line_width(1);
         for (i = 0; i < pts.length; i++) {
-            var r = i === o.hot ? 4 : 3, hx = pts[i][0] * w, hy = shapeY(o, pts[i][1]);
-            hx = Math.max(r, Math.min(w - r, hx)); hy = Math.max(r, Math.min(o.vh - r, hy));   // keep the square inside the view
-            g.rectangle(hx - r, hy - r, 2 * r, 2 * r);
+            var r = 3.5, hx = pts[i][0] * w, hy = shapeY(o, pts[i][1]);
+            hx = Math.max(r, Math.min(w - r, hx)); hy = Math.max(r, Math.min(o.vh - r, hy));   // keep the circle inside the view
+            g.move_to(hx + r, hy);
+            g.arc(hx, hy, r, 0, 6.283185307179586);
+            if (i === o.hot) g.set_source_rgba(1, 0.878, 0.25, 1); else g.set_source_rgba(0.078, 0.078, 0.078, 1);
             g.fill();
+            g.move_to(hx + r, hy);
+            g.arc(hx, hy, r, 0, 6.283185307179586);
+            g.set_source_rgba(1, 0.878, 0.25, 1);
+            g.stroke();
         }
-        // mid-handles (circles): outline, filled when hot
-        g.set_line_width(1.5);
+        // bend handles (small rings): outline, filled when hot
+        g.set_source_rgba(1, 0.878, 0.25, 0.75);
         for (i = 0; i < pts.length - 1; i++) {
             var mh = model.midHandle(pts, i);
             if (!mh) continue;
-            var cx = Math.max(3, Math.min(w - 3, mh.x * w)), cy = Math.max(3, Math.min(o.vh - 3, shapeY(o, mh.y)));
-            g.move_to(cx + 3, cy);
-            g.arc(cx, cy, 3, 0, 6.283185307179586);
+            var cx = Math.max(2.5, Math.min(w - 2.5, mh.x * w)), cy = Math.max(2.5, Math.min(o.vh - 2.5, shapeY(o, mh.y)));
+            g.move_to(cx + 2.5, cy);
+            g.arc(cx, cy, 2.5, 0, 6.283185307179586);
             if (i === o.hotH) g.fill(); else g.stroke();
         }
     }
