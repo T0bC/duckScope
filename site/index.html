@@ -1,47 +1,56 @@
 <!DOCTYPE html>
 <!--
- index.html  --  browser demo page for the duckScope scope view
+ index.html  --  browser demo page for duckScope
 
- WHAT   Hosts the device's real scope drawing code (device/scope_view.js + modules) on a canvas at its
-        true size (420 x 169), fed by precomputed column data, with a few plain dev controls.
- WHY    Lets visitors see the scope animate without Live. Works from file:// (script tags only, no
-        network access); the signal data under data/ is loaded on demand.
- BUILD  python3 tools/build_site.py regenerates device/ from the device sources.
+ WHAT   A replica of the device (transport bar, device with all controls, Info box) around the device's
+        real scope drawing code (device/scope_view.js + modules), plus a short tour with four cards.
+        The scope is fed by precomputed column data; there is no audio.
+ WHY    Lets visitors try the scope, the duck shape and the clipper overlay without Live. Works from
+        file:// (script tags only, no network access); the signal data under data/ loads on demand.
+ BUILD  python3 tools/build_site.py regenerates device/ (scripts, module sources, control list + Info texts).
 -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>duckScope demo</title>
-<style>
-    body { margin: 0; padding: 16px; background: #1a1a1a; color: #ddd; font: 13px/1.5 -apple-system, "Helvetica Neue", Arial, sans-serif; }
-    #scope { display: block; background: #141414; }
-    .row { margin: 10px 0; }
-    label { margin-right: 12px; white-space: nowrap; }
-    select, button { font: inherit; }
-    #debug, #status { font: 11px/1.4 Menlo, monospace; color: #999; margin-top: 8px; min-height: 1.4em; }
-</style>
+<link rel="stylesheet" href="style.css">
 </head>
 <body>
-<canvas id="scope" width="420" height="169"></canvas>
-<div id="debug"></div>
-<div id="status"></div>
-<div class="row">
-    <button id="btn-play" type="button">Stop</button>
-    <label>Signal <select id="sel-signal"></select></label>
-    <label>Sidechain <select id="sel-sc"></select></label>
-    <label>Window <select id="sel-window"></select></label>
+<div class="wrap">
+    <h1>duckScope</h1>
+    <p class="lead">A beat-synced, frequency-coloured oscilloscope with a drawable ducker and a clipper, as a Max for Live device for Ableton Live 12.</p>
+    <p class="muted">This page runs the device's real drawing code on precomputed data. There is no audio. Click, drag and hover everything: the Info box shows what each control does.</p>
+    <!-- GitHub link goes here once the repository is public -->
+
+    <section class="stage" aria-label="Device">
+        <div class="live">
+            <div class="transport" id="transport"></div>
+            <div class="scroller" id="scroller">
+                <div class="devwrap" id="devwrap">
+                    <div class="titlebar">duckScope</div>
+                    <div class="dev" id="dev"><canvas id="scope" width="420" height="169"></canvas></div>
+                </div>
+            </div>
+            <div class="info" id="info"></div>
+        </div>
+        <div id="status"></div>
+        <div id="debug" hidden></div>
+    </section>
+
+    <section class="tour" id="tour" aria-label="Tour"></section>
+
+    <footer>
+        <p>duckScope is licensed under GPL-3.0. Max for Live device for Ableton Live 12.</p>
+    </footer>
 </div>
-<div class="row">
-    <label>Stereo <select id="sel-stereo"></select></label>
-    <label>Draw <select id="sel-draw"></select></label>
-    <label>Ramp <select id="sel-ramp"></select></label>
-    <label>SC view <select id="sel-scview"></select></label>
-</div>
+<div class="bigov" id="bigov" hidden><canvas id="bigcanvas" width="840" height="338"></canvas></div>
 <script src="shim.js"></script>
 <script src="device/modules.js"></script>
 <script src="device/scope_view.js"></script>
+<script src="device/info.js"></script>
 <script src="demo.js"></script>
-<script>DUCKDEMO.init();</script>
+<script src="ui.js"></script>
+<script>DUCKUI.init();</script>
 </body>
 </html>
