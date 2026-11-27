@@ -105,6 +105,13 @@ BOXES_PH, LINES_PH, PARAMS_PH = "@sections", "@sections", "@parameters.json"   #
 # Strings that must never appear in the device (tracking / phone-home code).
 # Checked case-insensitively on every lint.
 TRACKING_PATTERN = re.compile(r"udpsend|maxurl|launchbrowser|gestalt|telemetry", re.I)
+# The only network uses: opening the project pages (the one message box `; max launchbrowser $1`; the URLs live
+# in info_icon.js) and the release check (the GitHub API URL, only in update_check.js).
+OPEN_MESSAGE = "; max launchbrowser $1"
+PAGE_URLS = ("https://t0bc.github.io/duckScope/", "https://github.com/T0bC/duckScope/releases")
+API_URL = "https://api.github.com/repos/T0bC/duckScope/releases/latest"
+UPDATE_FILE = "update_check.js"
+URL_PATTERN = re.compile(r"https?://[^\s\"'`)<>]+", re.I)
 
 INCLUDE_PATTERN = re.compile(r"^// @include (\S+\.genexpr)[^\n]*\n?")           # first line of a codebox
 # a whole line inside a .genexpr; optional "as <instance>"
@@ -415,8 +422,31 @@ def lint(patch, raw_text):
         if box.get("maxclass") == "codebox" and isinstance(box.get("code"), str):
             errors += check_block_scope(box["code"], prefix + box["id"])
 
-    for m in TRACKING_PATTERN.finditer(raw_text):
+    # launchbrowser is allowed only in the one message box that opens a URL given by info_icon.js
+    allowed = raw_text.replace(OPEN_MESSAGE, "")
+    for m in TRACKING_PATTERN.finditer(allowed):
         errors.append(f"tracking code found: '{m.group(0)}' at char {m.start()}")
+    errors += lint_network_files()
+    return errors
+
+
+def lint_network_files():
+    """Scan the device's js files: every URL must be one of the allowed ones (the API URL only in
+    update_check.js), and network words (XMLHttpRequest, udpsend, ...) only appear where allowed."""
+    errors = []
+    files = [f for f in list(ROOT.glob("*.js")) + list((ROOT / "js").rglob("*.js"))]
+    for f in sorted(files):
+        text = f.read_text(encoding="utf-8")
+        for m in URL_PATTERN.finditer(text):
+            url = m.group(0).rstrip(".,;")
+            ok = url in PAGE_URLS or (url == API_URL and f.name == UPDATE_FILE)
+            if not ok:
+                errors.append(f"tracking code found: URL '{url}' in {f.relative_to(ROOT)}")
+        words = r"udpsend|maxurl|gestalt|telemetry|launchbrowser" + ("" if f.name == UPDATE_FILE else r"|XMLHttpRequest")
+        for m in re.finditer(words, text, re.I):
+            if m.group(0).lower() == "launchbrowser" and f.name == "info_icon.js":
+                continue
+            errors.append(f"tracking code found: '{m.group(0)}' in {f.relative_to(ROOT)}")
     return errors
 
 
