@@ -46,14 +46,15 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | `buffers` | `buffer~` objects (scope columns, meta, `---xmask`) + the load-time messages that bind their names |
 | `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
 | `view_controls` | scope options (Window, Gain, Draw, Ramp, Stereo, ...) -> `prepend` -> gen~ / v8ui |
-| `settings_toggle` | Set button: shows the settings groups and widens the device (`setwidth 874 / 548` -> live.thisdevice; ready / preset load closes Set) |
-| `settings_pages` | show / hide / park messages of the Scope, sidechain-display and Duck groups |
+| `settings_toggle` | Set button: shows the settings groups and widens the device (`setwidth 974 / 548` -> live.thisdevice; ready / preset load closes Set) |
+| `settings_pages` | show / hide / park messages of the Scope, sidechain-display and Duck and Clip groups |
 | `sidechain_routing` | From / Tap menus, filled by `sc_routing.js` via the Live API |
 | `sidechain_source` | Trigger menu (SC Source: Beat / Audio / MIDI), Duck switch, `live.thisdevice`, `midiin` |
 | `sidechain_display` | SC View and SC Ramp (how the sidechain is drawn) |
 | `big_view` | the Big button -> `pcontrol` -> `p BigView` subpatcher (its own window with a second scope v8ui, fed by `receive ---view`; window set up by `thispatcher`) |
 | `ducker` | ducker wiring (DSP = `gen/ducker.genexpr`): Duck / Trigger / Depth bar / Lo / Hi / X-Over / Slope -> gen~ + views; X-Over dimming chain (live.colors theme tokens); Shape preset menu; `midiin -> midiparse -> counter` MIDI trigger; hidden `pattr duckShapePts` (Blob, shape points); Duck settings group (Threshold, Scope shows, Ducks, Slope) |
 | `linear_split` | Linear crossover (Slope item 3): `pfft~ duck_split~ 4096 4` (low band via `buffer~ ---xmask` mask) -> gen~ in6 / in7; `js xover_linear.js` (mask from X-Over + sample rate, runtime latency 256 / 4288, pfft~ mute). |
+| `clipper` | Clipper (DSP = `gen/ducker.genexpr`): Clip button (strip) + Clip group (Clip Thresh, Curve, OS, Delta, Link, TP Safe) -> `prepend` -> gen~ and (Clip, Thresh, Delta, Duck Ch) the scope views; Clip Link greyed unless Duck Ch = Mid+Side (the group's show / hide / park messages are in `settings_pages`) |
 
 ## Subpatchers
 
