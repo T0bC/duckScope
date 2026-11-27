@@ -15,7 +15,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Also runs test/sc_routing_test.js, test/shape_model_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (13).
+Also runs test/sc_routing_test.js, test/shape_model_test.js, test/clip_overlay_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (14).
 """
 
 import json
@@ -119,7 +119,7 @@ def main():
     # loader failure: nothing resolves -> no exception, one error line per module, no success line
     lf = run_mode("none")["loaderFail"]
     errs = [p for p in lf.get("posts", []) if p.startswith("duckScope: could not load module")]
-    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 13 and not any("modules loaded via" in p for p in lf["posts"])
+    ok = lf["error"] is None and lf.get("frames") == 4 and len(errs) == 14 and not any("modules loaded via" in p for p in lf["posts"])
     print("mode none: loader failure handling %s (%d 'could not load module' lines, error=%s)" % ("ok" if ok else "FAILED", len(errs), lf["error"]))
     if not ok:
         bad += 1
@@ -140,6 +140,12 @@ def main():
     sh_ok = p.returncode == 0 and "SHAPE MODEL TEST OK" in p.stdout
     print("shape_model: %s" % (p.stdout.strip() if sh_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not sh_ok:
+        bad += 1
+    # pure unit test of js/scope/clip_overlay.js and the meter CLIP / TP rows
+    p = subprocess.run([find_jsc(), "test/clip_overlay_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    co_ok = p.returncode == 0 and "CLIP OVERLAY TEST OK" in p.stdout
+    print("clip_overlay: %s" % (p.stdout.strip() if co_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not co_ok:
         bad += 1
     # crossover flatness: LP + HP sum of tools/xover_model.py must stay within 0.01 dB
     sys.path.insert(0, str(ROOT / "tools"))
