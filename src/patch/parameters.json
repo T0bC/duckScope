@@ -7,7 +7,7 @@
   "obj-67": ["Playhead", "Playhead", 0],
   "obj-452": ["Meter", "Meter", 0],
   "obj-68": ["Freeze", "Freeze", 0],
-  "parameterbanks": {"0": {"index": 0, "name": "Duck", "parameters": ["Duck", "SC Source", "Depth", "Depth Low", "Depth High", "X-Over", "Threshold", "X-Over Slope"]}, "1": {"index": 1, "name": "Options", "parameters": ["Duck Ch", "-", "-", "-", "-", "-", "-", "-"]}},
+  "parameterbanks": {"0": {"index": 0, "name": "Duck", "parameters": ["Duck", "SC Source", "Depth", "Depth Low", "Depth High", "X-Over", "Threshold", "X-Over Slope"]}, "1": {"index": 1, "name": "Options", "parameters": ["Duck Ch", "-", "-", "-", "-", "-", "-", "-"]}, "2": {"index": 2, "name": "Clip", "parameters": ["Clip", "Clip Thresh", "Clip Curve", "Clip OS", "Clip Delta", "Clip Link", "TP Safe", "-"]}},
   "inherited_shortname": 1,
   "obj-81": ["Grid", "Grid", 0],
   "obj-82": ["X Units", "X Units", 0],
@@ -27,5 +27,12 @@
   "obj-405": ["Depth High", "Hi", 0],
   "obj-408": ["X-Over", "X-Over", 0],
   "obj-424": ["X-Over Slope", "Slope", 0],
-  "obj-362": ["duckShapePts", "duckShapePts", 0]
+  "obj-362": ["duckShapePts", "duckShapePts", 0],
+  "obj-455": ["Clip", "Clip", 0],
+  "obj-456": ["Clip Thresh", "Clip Thresh", 0],
+  "obj-457": ["Clip Curve", "Clip Curve", 0],
+  "obj-458": ["Clip OS", "Clip OS", 0],
+  "obj-459": ["Clip Delta", "Clip Delta", 0],
+  "obj-460": ["Clip Link", "Clip Link", 0],
+  "obj-461": ["TP Safe", "TP Safe", 0]
 }
