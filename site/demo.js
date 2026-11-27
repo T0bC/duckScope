@@ -50,6 +50,13 @@
         drag: false, started: false, freeze: false, onSignal: null
     };
 
+    // REC: recording mode (URL hash contains "record"); the clock is virtual and advances only through recordStep().
+    var REC = /record/.test((typeof window !== "undefined" && window.location) ? window.location.hash : "");
+    var vnow = 1000;            // the virtual clock in ms (recording mode only)
+
+    // clock(): the demo time in ms; real time normally, the virtual clock while recording.
+    function clock() { return REC ? vnow : root.performance.now(); }
+
     // mod(a, n): positive modulo.
     function mod(a, n) { return ((a % n) + n) % n; }
 
@@ -300,7 +307,7 @@
 
     // setPlaying(on): Play / Stop of the transport; Play restarts the loop from beat 0.
     function setPlaying(on) {
-        if (on && !D.playing) { D.t0 = root.performance.now(); D.backfill = true; }
+        if (on && !D.playing) { D.t0 = clock(); D.backfill = true; }
         if (!on && D.playing) D.stopA = D.lastA + 1;
         D.playing = !!on;
     }
@@ -447,7 +454,7 @@
         for (var i = 0; i < 3; i++) { var d = SHIM.store[["---scope0", "---side0", "---sc0"][i]].d; for (var c = 0; c < COLS; c++) d[7][c] = 1; }
         root.buffers("---scope0", "---meta", "---side0", "---sc0");
         root.onresize(VIEW_W, VIEW_H);
-        D.t0 = root.performance.now();
+        D.t0 = clock();
 
         SHIM.store["---duckShape"] = makeBuffer(1024, 2);
         for (var q = 0; q < 1024; q++) SHIM.store["---duckShape"].d[0][q] = 1;
@@ -458,9 +465,20 @@
         }
         bindMouse(canvas);
         setSignal(D.sigId);
-        root.requestAnimationFrame(frame);
+        if (!REC) root.requestAnimationFrame(frame);
+    }
+
+    // recordStep(ms): recording mode: advance the clock by exactly ms, write the columns, process and paint synchronously.
+    function recordStep(ms) {
+        vnow += ms;
+        step(vnow);
+        root.bang();
+        if (root.SHIM.takeDirty()) {
+            root.SHIM.main.clear();
+            root.paint();
+        }
     }
 
     root.DUCKDEMO = { init: init, step: step, frame: frame, state: D, setSignal: setSignal, setSidechain: setSidechain, setParam: setParam, setTrigTrack: setTrigTrack, setWindow: setWindow,
-        setPlaying: setPlaying, setFreeze: setFreeze, sendMessage: sendMessage };
+        setPlaying: setPlaying, recordStep: recordStep, recording: REC, setFreeze: setFreeze, sendMessage: sendMessage };
 }(typeof window !== "undefined" ? window : this));
