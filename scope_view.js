@@ -834,13 +834,18 @@ function paintBroken() {
     mgraphics.show_text("duckScope: module load failed - see Max Console");
 }
 
+// haloOf(layer): true for the sidechain layer drawn On top of the tracks (gets a dark halo underlay).
+function haloOf(layer) {
+    return scView === 1 && layer.src === mLanes.SRC_SC;
+}
+
 // drawFull(w, px, layers): full-redraw path, the whole waveform straight onto the main canvas:
 // pixels 0..px (current sweep), plus px..w (previous sweep) if Ghost is on; all at the layer's alpha
 // (ghost is not dimmed -> one call, no split at the playhead). One drawWave call per layer
 // (Mid, or Side, or Side then Mid, or one layer per lane).
 function drawFull(w, px, layers) {
     for (var i = 0; i < layers.length; i++) {
-        mDrawWave.drawWave(mgraphics, storeOf(layers[i]), colorOf(layers[i]), drawMode, 0, 0, showGhost ? w : px, 0, layers[i].alpha);
+        mDrawWave.drawWave(mgraphics, storeOf(layers[i]), colorOf(layers[i]), drawMode, 0, 0, showGhost ? w : px, 0, layers[i].alpha, haloOf(layers[i]));
     }
 }
 
@@ -1013,7 +1018,7 @@ function paintBody() {
             for (i = 0; i < flags.length; i++) if (flags[i]) {
                 T.renderTile(i, w, h, silent,
                     function (off, x0, lo, hi) {
-                        for (var k = 0; k < layers.length; k++) mDrawWave.drawWave(off, storeOf(layers[k]), colorOf(layers[k]), drawMode, x0, lo, hi, lo, layers[k].alpha);
+                        for (var k = 0; k < layers.length; k++) mDrawWave.drawWave(off, storeOf(layers[k]), colorOf(layers[k]), drawMode, x0, lo, hi, lo, layers[k].alpha, haloOf(layers[k]));
                     },
                     function (tw, th) { return new MGraphics(tw, th); },
                     function (off) { return new Image(off); });
