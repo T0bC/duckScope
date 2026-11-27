@@ -31,7 +31,8 @@ var TOKENS = ["live_value_arc", "live_value_arc_zombie", "live_dial_fg", "live_d
 var KINDS = {
     dial: [["activedialcolor", "live_value_arc", "live_value_arc_zombie"], ["activefgdialcolor", "live_dial_fg", "live_dial_fg_zombie"],
         ["activeneedlecolor", "live_dial_needle", "live_dial_needle_zombie"], ["textcolor", "live_control_fg", "live_control_zombie"]],
-    numbox: [["activeslidercolor", "live_value_bar", "live_value_arc_zombie"], ["textcolor", "live_control_fg", "live_control_zombie"]],
+    // bar fill only: the value text keeps its normal colour so it stays readable (like Live's own devices when off)
+    numbox: [["activeslidercolor", "live_value_bar", "live_value_arc_zombie"]],
     menu: [["textcolor", "live_control_fg", "live_control_zombie"], ["tricolor", "live_control_fg", "live_control_zombie"]],
     text: [["activebgoncolor", "live_control_selection", "live_control_zombie"], ["activetextcolor", "live_control_fg_off", "live_control_fg_off_zombie"], ["activetextoncolor", "live_control_fg_on", "live_control_fg_on_zombie"]],
     umenu: [["textcolor", "live_control_fg", "live_control_zombie"], ["arrowcolor", "live_control_fg", "live_control_zombie"],
