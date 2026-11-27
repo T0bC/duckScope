@@ -22,6 +22,7 @@
           js/scope/hover.js        hover readout, peak tick, pinned line
           js/scope/lanes.js        lane geometry + layer plan of the Stereo modes
           js/scope/duck_overlay.js shape line, applied gain, gain readout
+          js/scope/clip_overlay.js clipper cut-off part, threshold lines + tab
           js/shape/shape_model.js  pure duck-shape model (points, eval, render, edit helpers, presets)
  INCREMENTAL DRAWING: per frame only the tiles touched by newly written columns are redrawn offscreen,
         then all tiles are composited between the cheap grid layer and the cheap playhead / pin / hover layer.
@@ -165,8 +166,9 @@ var mHover = loadModule("js/scope", "hover.js");
 var mLanes = loadModule("js/scope", "lanes.js");
 var mDuckOverlay = loadModule("js/scope", "duck_overlay.js");
 var mMeter = loadModule("js/scope", "meter.js");
+var mClipOverlay = loadModule("js/scope", "clip_overlay.js");
 var mShape = loadModule("js/shape", "shape_model.js");
-var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mMeter && mShape);
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mMeter && mClipOverlay && mShape);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
@@ -181,6 +183,7 @@ var gridDraw = modulesOk ? mGrid.create(mPrims) : null;
 var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
 var duckDraw = modulesOk ? mDuckOverlay.create(mPrims, mShape) : null;
 var meterDraw = modulesOk ? mMeter.create() : null;
+var clipDraw = modulesOk ? mClipOverlay.create() : null;
 var COLS = modulesOk ? mColumns.COLS : 2048;   // frames per scope buffer
 
 outlets = 1;                    // outlet 0: shapeedit messages
@@ -218,11 +221,17 @@ var hover = null;           // {x, y} while the mouse is over the view, else nul
 var pinDb = null;           // pinned reference level in dBFS (real signal), null = none
 var meterMode = 1;          // `meter` message: 0 = none, 1 = meter, 2 = meter + shade
 var duckOn = 0;             // `duck` message: 1 = shape overlay + editing
+var clipOn = 0;             // `clip` message: 1 = clipper on
+var clipThrDb = -6;         // `clipthr` message: clip threshold in dB (-30..0)
+var clipDelta = 0;          // `clipdelta` message: 1 = clipper delta (removed part) monitored
+var duckCh = 0;             // `duckch` message: 0 Mid+Side, 1 Mid, 2 Side
 var srcMode = 0;            // `srcmode` message: 0 Beat, 1 Audio trigger, 2 MIDI trigger (display only)
 var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Step
 var bufShape = null;        // Buffer object of the shape buffer (device view only), null = not bound
 var SHAPE_N = 1024;         // frames of the shape buffer
 var drag = null;            // active shape drag: {mode: "point"|"curve"|"bend", idx, y0, c0, shift} or null
+var clipPrev = null;        // threshold tab drag: preview threshold in dB (null = no drag)
+var clipGrab = 0;           // threshold tab drag: mouse y minus the upper threshold line y at the press
 var duckEdited = false;     // the current drag changed something (commit emits only then)
 
 // toArray(v): convert whatever peek() returns (number or array) into an array.
@@ -367,6 +376,31 @@ function xunits(u) {
 function duck(on) {
     duckOn = on ? 1 : 0;
     if (!duckOn) drag = null;
+    mgraphics.redraw();
+}
+
+// clip(on): Clip switch, 1 = clipper on.
+function clip(on) {
+    clipOn = on ? 1 : 0;
+    mgraphics.redraw();
+}
+
+// clipthr(db): clipper threshold in dB, clamped to -30..0.
+function clipthr(db) {
+    if (clipPrev !== null) return;   // a tab drag is active: the preview stays until the release
+    clipThrDb = Math.max(-30, Math.min(0, Number(db) || 0));
+    mgraphics.redraw();
+}
+
+// clipdelta(on): Clip Delta switch, 1 = only the removed part is played.
+function clipdelta(on) {
+    clipDelta = on ? 1 : 0;
+    mgraphics.redraw();
+}
+
+// duckch(n): Duck Ch menu, 0 = Mid+Side, 1 = Mid, 2 = Side.
+function duckch(n) {
+    duckCh = Math.max(0, Math.min(2, Math.round(Number(n) || 0)));
     mgraphics.redraw();
 }
 
@@ -671,6 +705,29 @@ function ondblclick(x, y) {
     mgraphics.redraw();
 }
 
+// clipLaneGeo(h): geometry of the main lane (first lane that is not the sidechain) the clipper overlay is drawn in
+function clipLaneGeo(h) {
+    var geo = mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
+    for (var i = 0; i < geo.length; i++) if (geo[i].src !== mLanes.SRC_SC) return geo[i];
+    return geo[0];
+}
+
+// clipThrNow(): the threshold drawn now: the drag preview, else the last value of the Clip Thresh parameter
+function clipThrNow() { return clipPrev !== null ? clipPrev : clipThrDb; }
+
+// clipChipHit(x, y): true when the mouse is on the threshold tab (Clip On only)
+function clipChipHit(x, y) {
+    if (!clipOn || !modulesOk) return false;
+    var lane = clipLaneGeo(mgraphics.size[1]);
+    return clipDraw.hitChip(clipDraw.chipRect(lane, clipThrNow()), x, y);
+}
+
+// clipTabDrag(x, y): a tab drag moves the preview threshold (no output until the release)
+function clipTabDrag(y) {
+    var lane = clipLaneGeo(mgraphics.size[1]);
+    clipPrev = clipDraw.yToDb(lane, y - clipGrab);
+}
+
 // onidle(x, y): mouse moves over the view without a button -> hover readout.
 function onidle(x, y) {
     hover = { x: x, y: y };
@@ -686,6 +743,14 @@ function onidleout() {
 // ondrag(x, y): mouse moves with a button held -> readout follows (fallback path).
 function ondrag(x, y, but, cmd, shift) {
     hover = { x: x, y: y };
+    if (clipPrev !== null) {   // threshold tab drag (before the shape handling)
+        if (but === 0) {       // mouse-up: commit once, the parameter's echo sets the final value
+            clipThrDb = clipPrev; clipPrev = null;
+            outlet(0, "clipthrset", clipThrDb);
+        } else clipTabDrag(y);
+        mgraphics.redraw();
+        return;
+    }
     if (duckOn && modulesOk) {
         if (drag) {
             if (but === 0) { drag = null; if (duckEdited) { emitShape(); updateMenuLabel(); } duckEdited = false; }   // mouse-up: commit
@@ -700,6 +765,15 @@ function ondrag(x, y, but, cmd, shift) {
 // onclick(x, y): pin a reference line at the clicked level; clicking again clears it.
 function onclick(x, y, but, cmd, shift, capslock, option) {
     hover = { x: x, y: y };
+    if (clipChipHit(x, y)) {   // threshold tab first, with Duck on or off
+        var cl = clipLaneGeo(mgraphics.size[1]);
+        clipGrab = y - (cl.mid - clipDraw.thrPx(cl, clipThrDb));
+        clipPrev = clipThrDb;
+        drag = null; duckEdited = false;
+        clipTabDrag(y);
+        mgraphics.redraw();
+        return;
+    }
     if (duckOn && modulesOk) { duckDown(x, y, shift, option); mgraphics.redraw(); return; }   // Duck On: edit, no pin
     if (pinDb !== null) {
         pinDb = null;
@@ -846,7 +920,7 @@ function paintBody() {
     // 1) peek. toArray() returns peek's array as is (no copy). Min/max + meta every frame
     // (hover, validity); the other channels only when pixels have to be recomputed.
     var bound = !!(bufScope && bufMeta);
-    var meta = bound ? toArray(bufMeta.peek(1, 0, 8)) : [];
+    var meta = bound ? toArray(bufMeta.peek(1, 0, 10)) : [];
     var mins = null, maxs = null;
     if (bound) {
         mins = toArray(bufScope.peek(1, 0, COLS));
@@ -967,7 +1041,23 @@ function paintBody() {
     var mRect = null;
     if (meterDraw) {
         meterDraw.update(meta, Date.now());
-        mRect = meterDraw.rect(mgraphics, w, h, meterMode);
+        mRect = meterDraw.rect(mgraphics, w, h, meterMode, clipOn);
+    }
+
+    // clipper overlay (Clip On): red cut-off part, then the threshold lines + tab; below the duck shape
+    var chipHot = false;
+    if (clipOn) {
+        var cLane = clipLaneGeo(h);
+        if (!clipDelta) {
+            try {
+                var pMins = toArray(bufScope.peek(3, 0, COLS)), pMaxs = toArray(bufScope.peek(4, 0, COLS));
+                for (i = 0; i < geo.length; i++) if (geo[i].src === mLanes.SRC_MID) {
+                    clipDraw.cutOff(mgraphics, { w: w, lane: geo[i], cols: COLS, mins: mins, maxs: maxs, pMins: pMins, pMaxs: pMaxs });
+                }
+            } catch (eClip) { /* no pre-clip data: nothing to draw */ }
+        }
+        chipHot = clipPrev !== null || !!(hover && clipDraw.hitChip(clipDraw.chipRect(cLane, clipThrNow()), hover.x, hover.y));
+        clipDraw.threshold(mgraphics, { w: w, lane: cLane, thrDb: clipThrNow(), hot: chipHot });
     }
 
     if (pinDb !== null) for (i = 0; i < geo.length; i++) hoverDraw.drawPin(mgraphics, w, geo[i].mid, geo[i].amp, pinDb, geo[i].half, mRect);
@@ -991,10 +1081,12 @@ function paintBody() {
     }
 
     // level meter (above the playhead, below the hover readout)
-    if (mRect) meterDraw.draw(mgraphics, w, h, meterMode);
+    if (mRect) meterDraw.draw(mgraphics, w, h, meterMode, clipOn);
 
     // hover readout on top of everything: the lane under the mouse decides the level scale and the data
-    if (hover && duckOn) {
+    if (hover && chipHot) {
+        // over the threshold tab: no readout
+    } else if (hover && duckOn) {
         // Duck On: gain readout instead of the dB tooltip
         var da = trackArea(h);
         var bend = !drag && mShape.hitPoint(duckPts, hover.x, hover.y - da.top, w, da.h, 8) < 0 &&
