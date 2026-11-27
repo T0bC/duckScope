@@ -30,9 +30,22 @@ FILE FORMAT  site/data/<id>.js sets window.DUCKSCOPE_DATA["<id>"] = {bpm, sr,
        chanIds are constant: consts[ch] (keys are strings). side is null when
        the signal has no side content.
 
+PERC (anonymised)  The loop is tiled to 4 bars, cut into 64 sixteenth-note
+       slices, re-ordered (slices shuffled within each beat, then the four bars
+       supplying each beat position permuted), given a seeded +-1.5 dB gain per
+       slice and a seeded left/right swap on some slices; every slice boundary
+       gets a 2 ms raised-cosine crossfade. The shown waveform therefore keeps
+       the feel of a perc loop but does not match the source sample.
+
+KICK   With --kick the "kick" signal is that one-shot on every beat (48 kHz,
+       each hit choked 5 ms before the next beat), peak 0.9; otherwise a
+       synthesized kick is used.
+
 USAGE  conda run -n m4l-dev python tools/demo_data.py [--check] [--perc <loop.wav>]
+                                                      [--kick <one-shot.wav>]
        --check runs the aggregation self-check only and writes nothing.
        --perc  a local 123 BPM drum loop for the "perc" signal (skipped without it).
+       --kick  a local kick one-shot for the "kick" signal (synthesized without it).
 """
 import base64
 import os
@@ -214,8 +227,31 @@ def sig_noise():
     return np.stack([fold(buf[:, 0]), fold(buf[:, 1])], axis=1)
 
 
+def sig_kick_sample(path):
+    """Kick one-shot on every beat, choked 5 ms before the next hit, peak 0.9."""
+    x = load_stereo(path)
+    beat = LOOP / LOOP_BEATS
+    nmax = int(beat) - int(0.005 * SR)
+    fade = int(0.005 * SR)
+    x = x[:nmax + fade].copy()
+    n = len(x)
+    cut = min(n, int(round(beat)) - fade)
+    x[cut:] = 0
+    f0 = max(0, cut - fade)
+    x[f0:cut] *= np.linspace(1, 0, cut - f0)[:, None]
+    x = 0.9 * x / np.abs(x).max()
+    buf = np.zeros((LOOP + n, 2))
+    for b in range(LOOP_BEATS):
+        s = int(round(b * LOOP / LOOP_BEATS))
+        buf[s:s + n] += x
+    return np.stack([fold(buf[:, 0]), fold(buf[:, 1])], axis=1)
+
+
 def sig_kick():
-    """4-on-the-floor kick: pitch-swept sine 150 -> 45 Hz, ~300 ms, short click."""
+    """4-on-the-floor kick: from --kick when given, else pitch-swept sine 150 -> 45 Hz."""
+    path = arg_path("--kick")
+    if path and os.path.isfile(path):
+        return sig_kick_sample(path)
     n = int(0.45 * SR)
     t = np.arange(n) / SR
     f = 45 + 105 * np.exp(-t / 0.03)
@@ -245,28 +281,71 @@ def sig_bass():
     return np.stack([m, m], axis=1)
 
 
-def perc_path():
-    """Path of the perc loop given as --perc <file.wav> (a local sample, not in the repo)."""
-    if "--perc" in sys.argv:
-        i = sys.argv.index("--perc")
+def arg_path(flag):
+    """Value following a command line flag (a local sample, not in the repo), or None."""
+    if flag in sys.argv:
+        i = sys.argv.index(flag)
         if i + 1 < len(sys.argv):
             return sys.argv[i + 1]
     return None
 
 
-def sig_perc():
-    """Perc loop (123 BPM) tiled / trimmed to the loop; None when no --perc file is given."""
-    path = perc_path()
-    if not path or not os.path.isfile(path):
-        return None
+def load_stereo(path):
+    """Read a wav file as stereo float at SR (mono -> both channels, extra channels dropped)."""
     x, sr = sf.read(path, always_2d=True)
     if x.shape[1] == 1:
         x = np.repeat(x, 2, axis=1)
     x = x[:, :2]
     if sr != SR:
         x = resample_poly(x, SR, sr, axis=0)
+    return x
+
+
+def anonymise(x):
+    """Re-order the loop's 16th slices, jitter gains, swap channels, crossfade 2 ms.
+
+    Slice slot j of the output takes its audio from source slice perm[j]
+    (shuffled within each beat; the bar supplying each beat position is
+    permuted). Windows overlap by 2 ms and sum to one, so boundaries are
+    click-free; source reads wrap around the loop."""
+    rng = np.random.default_rng(20261)
+    nsl = 64
+    bnd = [int(round(i * LOOP / nsl)) for i in range(nsl + 1)]
+    perm = np.zeros(nsl, dtype=int)
+    for beat in range(4):
+        bars = rng.permutation(4)
+        for bar in range(4):
+            src_beat = bar * 16 + beat * 4
+            dst = bars[bar] * 16 + beat * 4
+            perm[dst:dst + 4] = src_beat + rng.permutation(4)
+    gains = 10 ** (rng.uniform(-1.5, 1.5, nsl) / 20)
+    swap = rng.random(nsl) < 0.3
+    h = int(round(0.001 * SR))
+    ramp = 0.5 - 0.5 * np.cos(np.pi * (np.arange(2 * h) + 0.5) / (2 * h))
+    out = np.zeros_like(x)
+    for j in range(nsl):
+        d0, d1 = bnd[j], bnd[j + 1]
+        n = d1 - d0 + 2 * h
+        src = (bnd[perm[j]] - h + np.arange(n)) % LOOP
+        seg = x[src] * gains[j]
+        if swap[j]:
+            seg = seg[:, ::-1]
+        w = np.ones(n)
+        w[:2 * h] = ramp
+        w[-2 * h:] = ramp[::-1]
+        dst = (d0 - h + np.arange(n)) % LOOP
+        np.add.at(out, dst, seg * w[:, None])
+    return out
+
+
+def sig_perc():
+    """Perc loop (123 BPM) tiled / trimmed to the loop; None when no --perc file is given."""
+    path = arg_path("--perc")
+    if not path or not os.path.isfile(path):
+        return None
+    x = load_stereo(path)
     reps = int(np.ceil(LOOP / len(x)))
-    return np.tile(x, (reps, 1))[:LOOP]
+    return anonymise(np.tile(x, (reps, 1))[:LOOP])
 
 
 def encode(cols):
