@@ -15,7 +15,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Also runs test/sc_routing_test.js, test/shape_model_test.js, test/clip_overlay_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (14).
+Also runs test/sc_routing_test.js, test/shape_model_test.js, test/clip_overlay_test.js, test/ui_dim_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (14).
 """
 
 import json
@@ -146,6 +146,12 @@ def main():
     co_ok = p.returncode == 0 and "CLIP OVERLAY TEST OK" in p.stdout
     print("clip_overlay: %s" % (p.stdout.strip() if co_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not co_ok:
+        bad += 1
+    # pure unit test of ui_dim.js (dim rules, change-only output)
+    p = subprocess.run([find_jsc(), "test/ui_dim_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    ud_ok = p.returncode == 0 and "UI DIM TEST OK" in p.stdout
+    print("ui_dim: %s" % (p.stdout.strip() if ud_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not ud_ok:
         bad += 1
     # crossover flatness: LP + HP sum of tools/xover_model.py must stay within 0.01 dB
     sys.path.insert(0, str(ROOT / "tools"))
