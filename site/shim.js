@@ -243,8 +243,13 @@
         if (typeof console !== "undefined") console.warn(s);
     }
 
-    // outlet(n, ...): remember what a script sends out (nothing is connected in the page).
-    function outlet() { SHIM.outlets.push(Array.prototype.join.call(arguments, " ")); }
+    // outlet(n, ...): remember what a script sends out (the last 200 lines) and pass the argument list
+    // to SHIM.onOutlet when the page set one (the page uses it to follow the shape menu).
+    function outlet() {
+        SHIM.outlets.push(Array.prototype.join.call(arguments, " "));
+        if (SHIM.outlets.length > 200) SHIM.outlets.shift();
+        if (typeof SHIM.onOutlet === "function") SHIM.onOutlet(Array.prototype.slice.call(arguments));
+    }
 
     var cache = {};
 
