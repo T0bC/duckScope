@@ -486,6 +486,11 @@
 
     // runTour(t): apply a tour preset and pulse the controls it changed.
     function runTour(t) {
+        Object.keys(C).forEach(function (id) {               // start from the device defaults so nothing carries over
+            var c = C[id];
+            if (id === "ovToggle" || id === "bigToggle" || id === "scType" || c.init === null || c.init === undefined) return;
+            if (c.cls === "live.menu" || c.cls === "live.text" || c.cls === "live.numbox" || c.cls === "live.dial") setValue(id, c.init);
+        });
         if (t.signal) setSignal(t.signal);
         if (t.open) setSet(true);
         if (t.scTrack) {
@@ -502,6 +507,14 @@
         }
         updateSc();
         pulse(t.mark);
+    }
+
+    // applyTour(i): apply tour preset i without the pulse outlines (recording hook).
+    function applyTour(i) {
+        var t = TOUR[i], c = {};
+        Object.keys(t).forEach(function (k) { c[k] = t[k]; });
+        c.mark = [];
+        runTour(c);
     }
 
     // buildTour(): the cards below the device.
@@ -540,5 +553,5 @@
         setSignal("perc");
     }
 
-    root.DUCKUI = { init: init, state: UI, values: V, setValue: setValue, setSet: setSet, runTour: runTour, tour: TOUR, setSignal: setSignal };
+    root.DUCKUI = { init: init, state: UI, values: V, setValue: setValue, setSet: setSet, setOpen: setSet, applyTour: applyTour, runTour: runTour, tour: TOUR, setSignal: setSignal };
 }(typeof window !== "undefined" ? window : this));
