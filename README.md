@@ -8,15 +8,14 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
 
 ## Background
 
-duckScope is not a new kind of tool. Each of its parts already exists as an established plugin, and these were used side by side before duckScope:
-- **Beat-synced, frequency-coloured scope:** [Signalizer](https://github.com/jthorborg/signalizer).
+duckScope is not a new kind of tool. Each of its parts already exists as an established plugin, and I used these side by side before duckScope:
+- **Beat-synced, frequency-coloured scope:** [Signalizer](https://github.com/jthorborg/signalizer) and much more.
 - **Drawn ducking / volume shapes:** [LFO Tool](https://xferrecords.com/products/lfo-tool) (Xfer Records), [Duck](https://deviousmachines.com/) (Devious Machines), [Duck Buddy](https://slynk.net/product/duck-buddy-2/) (Slynk, Max for Live).
 - **Clipping:** [Free Clip](https://www.vennaudio.com/free-clip/) (Venn Audio).
 
 What duckScope adds is the combination in one Max for Live device:
 - **One beat clock** for scope and ducker: the duck shape is drawn on the waveform it ducks, and the sidechain sits in the same view.
-- **No routing** between separate plugins.
-- **Free and open source** (GPL-3.0); no code from the tools above.
+- **Free and open source** (GPL-3.0).
 
 ## Overview
 
@@ -26,83 +25,85 @@ What duckScope adds is the combination in one Max for Live device:
 
 ### Scope
 
-- **Beat-synced sweep:** restarts every *Window* (½ beat … 4 bars) with Live's transport, so every kick of a four-on-the-floor beat lands at the same x position. Phase and transient shape are easy to compare.
-- **Colour = frequency content:**
-    + *Band Mix* (default) blends low / mid / high band energy.
-    + Perceptual ramps (Spectral, Viridis, Magma, …) and Mono.
+- **Beat-synced sweep:** restarts every `Window` (½ beat … 4 bars) with Live's transport, so every kick of a four-on-the-floor beat lands at the same x position. Phase and transient shape are easy to compare.
+- **Colour = frequency content** (`Ramp`):
+    + `Band Mix` (default) blends low / mid / high band energy.
+    + Perceptual ramps (`Spectral`, `Viridis`, `Magma`, …) and `Mono`.
 - **Views:**
-    + Draw: Line, Fill, Outline.
-    + Stereo: Mid, Side, M+S Overlay, M/S Stacked.
-    + dB grid, beat / ms grid, Ghost (previous sweep), Freeze.
-    + Offset (samples): compensates the latency of devices before duckScope, which Live does not apply to the beat clock. Cmd-click a transient to snap it to the grid.
+    + `Draw`: `Line`, `Fill`, `Outline`.
+    + `Stereo`: `Mid`, `Side`, `M+S Overlay`, `M/S Stacked`.
+    + `Gain`: vertical zoom of the waveform (picture only, not the sound).
+    + `Grid` (dB and time lines), `Beats` (beat / ms grid), `Ghost` (previous sweep), `Freeze`, `Playhead`.
+    + `Offset` (samples): compensates the latency of devices before duckScope, which Live does not apply to the beat clock. Cmd-click (Ctrl-click on Windows) a transient to snap it to the grid.
     + Hover readout with a pinnable level line.
     + Zoom: Option+drag (Alt+drag on Windows) a rectangle; Option/Alt-click steps back, Option/Alt-double-click resets.
 - **Level meter** (lower right of the scope), measured on what the scope shows:
     + Peak (held 2 s, red above 0 dBFS), RMS (300 ms), short-term LUFS (3 s, ITU-R BS.1770).
-    + *Meter* menu: No Meter, Meter (default), Meter + Shade (dark background behind the numbers).
-- **Strip buttons** (right of the scope): Duck, Clip, Big, ...
-    + **...** opens the settings in three groups to the right: Scope, Duck, Clip. The device grows wider, the scope keeps its size.
-    + **i** (top right of the settings) opens the duckScope page in your browser.
-    + **Big** opens a large, resizable, floating window with a second copy of the scope.
+    + `Meter` menu: `No Meter`, `Meter` (default), `Meter + Shade` (dark background behind the numbers).
+- **Menu buttons:** `Duck`, `Clip`, `Big`, `...`
+    + `...` opens the settings in three groups to the right: Scope, Duck, Clip. The device grows wider, the scope keeps its size.
+    + `i` (top right of the settings) opens the duckScope page in your browser.
+    + `Big` opens a large, resizable, floating window with a second copy of the scope.
 
 ### Sidechain
 
-- **Trigger menu** (strip): Beat / Audio / MIDI.
-- **From** picks the track for Audio and MIDI (tracks, return tracks and Main; hardware inputs and the device's own track are hidden).
-- **Tap**: where on that track the signal is taken (Pre FX / Post FX / Post Mixer).
+- **Trigger menu:** `Beat` / `Audio` / `MIDI`.
+- `From` picks the track for Audio and MIDI (tracks, return tracks and Main; hardware inputs and the device's own track are hidden).
+- `Tap`: where on that track the signal is taken (`Pre FX` / `Post FX` / `Post Mixer`).
 - **Audio** sidechain is drawn in the scope:
-    + On top of the track (default, with a thin dark outline) or in its own lane above it (*SC View*).
-    + Own colour ramp (*SC Ramp*), so you can see how kick and bass interact.
+    + On top of the track (default, with a thin dark outline) or in its own lane above it (`SC View`).
+    + Own colour ramp (`SC Ramp`), so you can see how kick and bass interact.
 - **MIDI** sidechain is not drawn; its notes trigger the ducker.
 
 ### Ducker
 
-- **Duck** (strip) switches the ducker. The yellow line on the scope is the duck shape: top (red 0 dB line) = full level, bottom = silence, length = one Window.
+- `Duck` switches the ducker. The yellow line on the scope is the duck shape: top (red 0 dB line) = full level, bottom = silence, length = one `Window`.
 - **Edit the shape on the scope:**
     + Click to add a point, drag to move it, double-click to delete it.
     + Drag the middle handle of a segment to bend it (gentle to near-vertical snap), double-click it to straighten the segment.
-    + Points snap to 1/16 of the Window; hold Shift for free placement.
+    + Points snap to 1/16 of the `Window`; hold Shift for free placement.
 - **Trigger:**
-    + **Beat** plays the shape in sync with the scope (what you see is what you hear).
-    + **Audio** restarts it on every sidechain hit above *Threshold* (one trigger per kick, even for long 808s).
-    + **MIDI** restarts it on every note-on.
+    + `Beat` plays the shape in sync with the scope (what you see is what you hear).
+    + `Audio` restarts it on every sidechain hit above `Threshold` (one trigger per kick, even for long 808s).
+    + `MIDI` restarts it on every note-on.
 - **Amount:**
-    + **Depth** (strip): master amount.
-    + **Lo** / **Hi**: how far the lows / highs below / above **X-Over** (40 to 500 Hz, default 160 Hz) are ducked.
-    + Lo = Hi: nothing is split (no filter, no phase shift), X-Over is greyed out. Lo ≠ Hi: Linkwitz-Riley crossover, with a 20 ms crossfade so moving a dial never clicks.
+    + `Depth`: master amount.
+    + `Lo` / `Hi`: how far the lows / highs below / above `X-Over` (40 to 500 Hz, default 160 Hz) are ducked.
+    + `Lo` = `Hi`: nothing is split (no filter, no phase shift), `X-Over` is greyed out. `Lo` ≠ `Hi`: Linkwitz-Riley crossover, with a 20 ms crossfade so moving a dial never clicks.
 - **Settings group Duck:**
-    + **Threshold** (Audio trigger), **Scope shows** (before / after ducking), **Ducks** (Mid+Side / Mid / Side: which part of the stereo sound is ducked).
-    + **Slope**: 12, 24 (default) or 48 dB per octave.
-    + **Linear** (fourth Slope option): FFT split without phase shift (2/3-octave transition); Lo and Hi add back up to exactly the input. Adds about 91 ms of latency (4367 samples at 48 kHz) only while selected; switching re-aligns the tracks in Live (one click).
+    + `Threshold` (Audio trigger), `Scope shows` (before / after ducking), `Ducks` (`Mid+Side` / `Mid` / `Side`: which part of the stereo sound is ducked).
+    + `Slope`: `12`, `24` (default) or `48` dB per octave.
+    + `Linear` (fourth `Slope` option): FFT split without phase shift (2/3-octave transition); `Lo` and `Hi` add back up to exactly the input. Adds about 91 ms of latency (4367 samples at 48 kHz) only while selected; switching re-aligns the tracks in Live (one click).
 - **Shape menu:**
-    + Factory shapes: Step (default), Pump, Late Snap, Kick Tight, Dip, Click, Soft, Gate 1/4.
-    + 4 user slots shared by all your Live sets (Save to / Clear User N; stored in `~/Music/duckScope-shapes.json`).
-    + Shows the current shape's name ("Custom" after an edit). The shape is saved with the Live set.
-- **Lookahead:** the audio is delayed by 335 samples (about 7 ms at 48 kHz: 256 ducker lookahead + 79 clipper oversampling and true-peak limiter), reported to Live as latency and compensated. Always on, also with Duck and Clip off.
+    + Factory shapes: `Step` (default), `Pump`, `Late Snap`, `Kick Tight`, `Dip`, `Click`, `Soft`, `Gate 1/4`.
+    + 4 user slots shared by all your Live sets (`Save to` / `Clear User N`; stored in `~/Music/duckScope-shapes.json`).
+    + Shows the current shape's name (`Custom` after an edit). The shape is saved with the Live set.
+- **Lookahead:** the audio is delayed by 335 samples (about 7 ms at 48 kHz: 256 ducker lookahead + 79 clipper oversampling and true-peak limiter), reported to Live as latency and compensated. Always on, also with `Duck` and `Clip` off.
+- **Several duckScopes in a row** (same track, or a track and then Main): Live delays the audio for the latency but not the beat clock a device reads, so a later instance draws and ducks (`Beat` trigger) late. Set its `Offset` to the latency before it, or Cmd-click the kick.
 
 ### Clipper
 
-- **Clip** (strip, always after the ducker) cuts short peaks (hats, clicks, kick transients) above **Threshold** (−30 to 0 dB, default −6). Off = the audio passes unchanged, with the same latency.
+- `Clip` (always after the ducker) cuts short peaks (hats, clicks, kick transients) above `Threshold` (−30 to 0 dB, default −6). Off = the audio passes unchanged, with the same latency.
 - **On the scope:**
-    + Dashed orange lines at ± Threshold, the cut-off part of the waveform in red.
-    + Drag the value tab (upper line, left edge) to set Threshold; it applies on mouse release (one undo step). Works with Duck on or off and in the Big View.
+    + Dashed orange lines at ± `Threshold`, the cut-off part of the waveform in red.
+    + Drag the value tab (upper line, left edge) to set `Threshold`; it applies on mouse release (one undo step). Works with `Duck` on or off and in the Big View.
 - **Settings group Clip:**
-    + **Curve:** Hard (flat top, cleanest for short transients), Soft Knee, Cubic, Quintic, Tanh (round the edge, bend a little below the threshold).
-    + **OS** (oversampling): Off, 2x, 4x (default), 8x. Higher = less aliasing, more CPU; the latency stays the same.
-    + **Delta** plays only what the clipper removes.
-    + **Link** (only with Ducks = Mid+Side): one gain for left and right, keeps the stereo image. With Ducks = Mid or Side only that part is clipped.
-    + **TP Safe** (default on): true-peak limiter after the clipper, so the output never goes above Threshold in dBTP.
-- **Meter:** while Clip is on it adds CLIP (dB cut, held) and TP (output true peak in dBTP).
+    + `Curve`: `Hard` (flat top, cleanest for short transients), `Soft Knee`, `Cubic`, `Quintic`, `Tanh` (round the edge, bend a little below the threshold).
+    + `OS` (oversampling): `Off`, `2x`, `4x` (default), `8x`. Higher = less aliasing, more CPU; the latency stays the same.
+    + `Delta` plays only what the clipper removes.
+    + `Link` (only with `Ducks` = `Mid+Side`): one gain for left and right, keeps the stereo image. With `Ducks` = `Mid` or `Side` only that part is clipped.
+    + `TP Safe` (default on): true-peak limiter after the clipper, so the output never goes above `Threshold` in dBTP.
+- **Meter:** while `Clip` is on it adds CLIP (dB cut, held) and TP (output true peak in dBTP).
 
 ### Live integration
 
-- Gain, Depth, Threshold, Lo, Hi, X-Over and Clip Thresh can be modulated in clip envelopes (bipolar).
+- `Gain`, `Depth`, `Threshold`, `Lo`, `Hi`, `X-Over` and `Clip Thresh` can be modulated in clip envelopes (bipolar).
 - Push: three banks, *Duck*, *Options* and *Clip* (the scope is not shown on Push).
 
 ## Update check
 
 - Once per Live session the device asks GitHub for the newest duckScope release number (plain request; nothing about you or your set is sent).
-- Newer release: a dot appears on the **...** button and on the **i** icon; the icon then opens the releases page.
+- Newer release: a dot appears on the `...` button and on the `i` icon; the icon then opens the releases page.
 - Offline or no answer: nothing happens.
 
 ## Requirements
