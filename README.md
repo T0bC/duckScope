@@ -131,6 +131,10 @@ Release builds are frozen: everything is inside the `.amxd`.
 
 The `.amxd` is generated. Never edit it by hand: edit the sources and pack.
 
+### Build
+
+Run from the repository root:
+
 ```sh
 python3 tools/amxd.py unpack       # duckScope.amxd -> src/patch/ (only after saving the device in Max)
 # edit src/patch/sections/*.json, *.js, js/**/*.js, gen/*.genexpr
@@ -139,19 +143,49 @@ python3 tools/run_tests.py         # regression test, must report 0 diffs
 python3 tools/amxd.py check        # split + merge + pack of the device must be byte-identical
 ```
 
-- **Patch source** (start with `src/patch/README.md`):
-    + `src/patch/sections/NN_<name>.json`: boxes and patchlines, one per line. `sections.json`: which box belongs to which section. `order.json`: original box and line order. Details: header of `tools/amxd.py`.
-    + `python3 tools/patch.py show <id|varname>`, `find <text>`, `wires <id>`, `section [name]`, `next-id` query it without opening whole files.
-    + `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
-- **Tests:** `run_tests.py` needs macOS `jsc` (JavaScriptCore). It replays the scope's drawing commands against `test/golden/regression.json` and runs the sidechain menu test (mock Live API). `--update` only for intended visual changes.
-- **In Live:** after changing the patch or gen~ code, delete and re-add the device. After editing a file in `js/`, re-save `scope_view.js` or re-add the device.
-- **Console output:** set `DEBUG` to `true` near the top of `scope_view.js`, `sc_routing.js`, `xover_linear.js` or `update_check.js`.
-- **Readable diffs** (optional) of `.amxd` / `.maxpat`: `.gitattributes` is in the repo; add the `textconv` drivers from Ableton's [maxdiff](https://github.com/Ableton/maxdevtools/tree/main/maxdiff) README to your `.git/config`.
-- **Demo page** (`site/index.html`, opens from the file system, no server needed):
-    + Runs the device's own scope drawing code in the browser on precomputed data, with an HTML copy of the device controls.
-    + `python3 tools/build_site.py` copies the drawing code and Info texts into `site/device/` (rerun after changing `scope_view.js`, `js/` or the patch).
-    + `conda run -n m4l-dev python tools/demo_data.py` regenerates `site/data/` (`--perc <loop.wav>` / `--kick <kick.wav>`: optional samples of your own).
-    + `conda run -n m4l-dev python tools/record_demo.py` re-records the README animations in `site/media/` from the demo page (headless Chromium via Playwright; after creating the env run `python -m playwright install chromium` once).
+### Patch source
+
+Start with `src/patch/README.md`.
+
+- **Files:**
+    + `src/patch/sections/NN_<name>.json`: boxes and patchlines, one per line.
+    + `sections.json`: which box belongs to which section. `order.json`: original box and line order.
+    + Details: header of `tools/amxd.py`.
+- **Query it** without opening whole files: `python3 tools/patch.py show <id|varname>`, `find <text>`, `wires <id>`, `section [name]`, `next-id`.
+- **gen~ code:** `pack` pastes `gen/*.genexpr` into the gen~ codebox (`// @include`, including per-instance copies with `as side` / `as sc`).
+
+### Test
+
+- **Needs:** macOS `jsc` (JavaScriptCore).
+- **Checks:**
+    + `run_tests.py` replays the scope's drawing commands against `test/golden/regression.json`.
+    + It runs the sidechain menu test (mock Live API) and the unit tests for the shape model, clip overlay, `ui_dim` and linear crossover.
+- **Update:** `--update` rewrites the golden file, only for intended visual changes.
+
+### Try it in Live
+
+- **After changes:**
+    + Patch or gen~ code: delete and re-add the device.
+    + A file in `js/`: re-save `scope_view.js` or re-add the device.
+- **Console output:** set `DEBUG` to `true` near the top of `scope_view.js`, `sc_routing.js`, `ui_dim.js`, `xover_linear.js` or `update_check.js`.
+
+### Optional extras
+
+#### Readable diffs
+
+- Applies to `.amxd` / `.maxpat`. `.gitattributes` is in the repo.
+- Add the `textconv` drivers from Ableton's [maxdiff](https://github.com/Ableton/maxdevtools/tree/main/maxdiff) README to your `.git/config`.
+
+#### Demo page
+
+`site/index.html` opens from the file system, no server needed. It runs the device's own scope drawing code in the browser on precomputed data, with an HTML copy of the device controls.
+
+- **Setup (once):**
+    + `conda env create -f environment.yml`
+    + `conda run -n m4l-dev python -m playwright install chromium` (only needed for `record_demo.py`)
+- **Rebuild:** `python3 tools/build_site.py` copies the drawing code and Info texts into `site/device/` (rerun after changing `scope_view.js`, `js/` or the patch).
+- **Data:** `conda run -n m4l-dev python tools/demo_data.py` regenerates `site/data/` (`--perc <loop.wav>` / `--kick <kick.wav>`: optional samples of your own).
+- **Animations:** `conda run -n m4l-dev python tools/record_demo.py` re-records the README animations in `site/media/` from the demo page (headless Chromium via Playwright).
 
 ## Project layout
 
