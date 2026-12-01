@@ -8,7 +8,10 @@
         at the current gain. pinLevelAt: dBFS of a click position (what gets pinned).
  WHY    The view state (mouse position, pinned level) lives in scope_view.js (message handlers);
         this file only draws it and converts units.
- API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols[, laneTop]),
+ ZOOM   drawHover takes an optional zoom view {x0, zx} (visible part of the window, canvas-relative): peak columns and
+        the time readout come from the unmapped mouse x; the caller passes the zoomed lane mid / amp.
+        drawHover returns the tooltip rectangle {x, y, w, h} (the corner zoom label avoids it).
+ API    create(prims) -> { drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols[, laneTop[, zv]]),
                            drawPin(g, w, mid, amp, pinDb[, laneHalf, avoidRect]), pinLevelAt(y, h, gainLin) }
         hover = {x, y}, mins / maxs = buffer channels 1 / 2 (cols = frames per buffer, 2048).
 */
@@ -21,8 +24,9 @@ function create(prims) {
 
     // drawHover(...): crosshair, peak tick, tooltip (Peak / Cursor / Time). mid / amp / mins / maxs belong
     // to the lane under the mouse; laneTop (optional, default 0) = y of that lane's upper edge:
-    // the peak tick is only drawn inside the lane. The crosshair spans the whole view.
-    function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols, laneTop) {
+    // the peak tick is only drawn inside the lane. The crosshair spans the whole view. zv (optional) = {x0, zx}
+    // zoom view: column / time at a screen x come from x0 + x / (w * zx) of the window. Returns the tooltip rect.
+    function drawHover(g, w, h, mid, amp, mins, maxs, win, tempo, hover, xUnitsMs, cols, laneTop, zv) {
         laneTop = laneTop || 0;
         var hx = Math.max(0, Math.min(w - 1, hover.x));
         var hy = Math.max(0, Math.min(h, hover.y));
@@ -36,8 +40,14 @@ function create(prims) {
         g.stroke();
 
         // peak under x +/- 2 px (sample peak of the buffer columns, real signal, no display gain)
-        var c0 = Math.max(0, Math.floor((hx - 2) * cols / w));
-        var c1 = Math.min(cols, Math.ceil((hx + 3) * cols / w));
+        var c0, c1;
+        if (zv) {
+            c0 = Math.max(0, Math.floor((zv.x0 + (hx - 2) / (w * zv.zx)) * cols));
+            c1 = Math.min(cols, Math.ceil((zv.x0 + (hx + 3) / (w * zv.zx)) * cols));
+        } else {
+            c0 = Math.max(0, Math.floor((hx - 2) * cols / w));
+            c1 = Math.min(cols, Math.ceil((hx + 3) * cols / w));
+        }
         var pk = 0;
         for (var c = c0; c < c1; c++) pk = Math.max(pk, Math.abs(mins[c]), Math.abs(maxs[c]));
         var pkDb = pk > 1e-6 ? 20 * Math.log(pk) / Math.LN10 : null;
@@ -52,7 +62,7 @@ function create(prims) {
         }
 
         // time at the cursor
-        var beats = hx / w * win;
+        var beats = zv ? (zv.x0 + hx / (w * zv.zx)) * win : hx / w * win;
         var timeStr = xUnitsMs ? (beats * 60000 / tempo).toFixed(1) + " ms" : "beat " + (1 + beats).toFixed(2);
         var lines = ["Peak   " + fmtDb(pkDb), "Cursor " + fmtDb(pxToDb(hy - mid, amp)), "Time   " + timeStr];
 
@@ -76,6 +86,7 @@ function create(prims) {
             g.move_to(bx + 4, by + 12 + i * 12 - 1);
             g.show_text(lines[i]);
         }
+        return { x: bx, y: by, w: bw, h: bh };
     }
 
     // drawPin(g, w, mid, amp, pinDb, laneHalf): the pinned reference line (both halves) with its dB value.
