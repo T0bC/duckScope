@@ -10,7 +10,9 @@
                          of a mouse y to a threshold in dB (-30..0, 0.1 steps; at or above the centre line = -30).
         o = { w, lane, ... }  lane = {y, h, mid, amp} of the main lane (amp = pixels for amplitude 1.0 incl.
         display gain, so the lines sit where the matching dB grid line would be).
-        cutOff also needs o.cols, o.mins / o.maxs (output) and o.pMins / o.pMaxs (pre-clip).
+        cutOff also needs o.cols, o.mins / o.maxs (output) and o.pMins / o.pMaxs (pre-clip); optional o.c0 / o.span =
+        the visible columns while zoomed (default 0, cols). A zoomed view passes the zoomed lane (y / h / mid / amp in
+        screen px), so the lines, the tab and the cut-off follow the zoom.
         threshold also needs o.thrDb, o.hot.
  WHY    the user sees what the clipper removes and moves the threshold right on the scope. Drawn every frame
         after the waveform (never cached in tiles); one path per kind keeps the paint cost small.
@@ -61,11 +63,12 @@ function create() {
         for (i = 0; i < cols; i++) if (pMn[i] !== 0 || pMx[i] !== 0) { any = true; break; }
         if (!any) return;
         var top = lane.y, bot = lane.y + lane.h, mid = lane.mid, amp = lane.amp, mn = o.mins, mx = o.maxs;
+        var cOff = o.c0 || 0, cSpan = o.span || cols;
         g.set_source_rgba(1, 0.157, 0.157, 0.95);
         g.set_line_width(1);
         var drew = false;
         for (var x = 0; x < w; x++) {
-            var c0 = Math.floor(x * cols / w), c1 = Math.max(c0 + 1, Math.floor((x + 1) * cols / w));
+            var c0 = Math.min(cols - 1, Math.floor(cOff + x * cSpan / w)), c1 = Math.max(c0 + 1, Math.floor(cOff + (x + 1) * cSpan / w));
             var pmin = 0, pmax = 0, omin = 0, omax = 0, k;
             if (c1 > cols) c1 = cols;
             for (k = c0; k < c1; k++) {
