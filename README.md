@@ -48,19 +48,20 @@ What duckScope adds is the combination in one Max for Live device:
 ### Sidechain
 
 - **Trigger menu:** `Beat` / `Audio` / `MIDI`.
-- `From` picks the track for Audio and MIDI (tracks, return tracks and Main; hardware inputs and the device's own track are hidden).
+- `From` picks the track for Audio and MIDI.
 - `Tap`: where on that track the signal is taken (`Pre FX` / `Post FX` / `Post Mixer`).
 - **Audio** sidechain is drawn in the scope:
-    + On top of the track (default, with a thin dark outline) or in its own lane above it (`SC View`).
+    + On top of the track or in its own lane above it (`SC View`).
     + Own colour ramp (`SC Ramp`), so you can see how kick and bass interact.
 - **MIDI** sidechain is not drawn; its notes trigger the ducker.
 
 ### Ducker
 
-- `Duck` switches the ducker. The yellow line on the scope is the duck shape: top (red 0 dB line) = full level, bottom = silence, length = one `Window`.
+- The yellow line on the scope is the duck shape: top (red 0 dB line) = full level, bottom = silence, length = one `Window`.
 - **Edit the shape on the scope:**
     + Click to add a point, drag to move it, double-click to delete it.
     + Drag the middle handle of a segment to bend it (gentle to near-vertical snap), double-click it to straighten the segment.
+    + Smoothing is automatic, to avoid clicks.
     + Points snap to 1/16 of the `Window`; hold Shift for free placement.
 - **Trigger:**
     + `Beat` plays the shape in sync with the scope (what you see is what you hear).
@@ -69,7 +70,7 @@ What duckScope adds is the combination in one Max for Live device:
 - **Amount:**
     + `Depth`: master amount.
     + `Lo` / `Hi`: how far the lows / highs below / above `X-Over` (40 to 500 Hz, default 160 Hz) are ducked.
-    + `Lo` = `Hi`: nothing is split (no filter, no phase shift), `X-Over` is greyed out. `Lo` ≠ `Hi`: Linkwitz-Riley crossover, with a 20 ms crossfade so moving a dial never clicks.
+    + `Lo` = `Hi`: nothing is split (no filter, no phase shift), `X-Over` is greyed out. `Lo` ≠ `Hi`: Linkwitz-Riley crossover.
 - **Settings group Duck:**
     + `Threshold` (Audio trigger), `Scope shows` (before / after ducking), `Ducks` (`Mid+Side` / `Mid` / `Side`: which part of the stereo sound is ducked).
     + `Slope`: `12`, `24` (default) or `48` dB per octave.
@@ -83,12 +84,12 @@ What duckScope adds is the combination in one Max for Live device:
 
 ### Clipper
 
-- `Clip` (always after the ducker) cuts short peaks (hats, clicks, kick transients) above `Threshold` (−30 to 0 dB, default −6). Off = the audio passes unchanged, with the same latency.
+- `Clip` (always after the ducker) cuts audio above `Threshold` (−30 to 0 dB, default −6). Off = the audio passes unchanged, with the same latency.
 - **On the scope:**
     + Dashed orange lines at ± `Threshold`, the cut-off part of the waveform in red.
-    + Drag the value tab (upper line, left edge) to set `Threshold`; it applies on mouse release (one undo step). Works with `Duck` on or off and in the Big View.
+    + Drag the value tab (upper line, left edge) to set `Threshold`.
 - **Settings group Clip:**
-    + `Curve`: `Hard` (flat top, cleanest for short transients), `Soft Knee`, `Cubic`, `Quintic`, `Tanh` (round the edge, bend a little below the threshold).
+    + `Curve`: `Hard` (flat top, cleanest for short transients), `Soft Knee`, `Cubic`, `Quintic`, `Tanh`.
     + `OS` (oversampling): `Off`, `2x`, `4x` (default), `8x`. Higher = less aliasing, more CPU; the latency stays the same.
     + `Delta` plays only what the clipper removes.
     + `Link` (only with `Ducks` = `Mid+Side`): one gain for left and right, keeps the stereo image. With `Ducks` = `Mid` or `Side` only that part is clipped.
@@ -113,11 +114,13 @@ What duckScope adds is the combination in one Max for Live device:
 
 ## Install
 
-1. Download `duckScope.amxd` from a release, or clone the repository and use the folder as is.
+1. Get the device, either:
+    + Download `duckScope.amxd` from a release and put it into your user library.
+    + Or clone the repository and use the folder as is.
 2. Drag it onto an audio track in Live.
 
 - Keep the folder together: the device loads its JavaScript files (`*.js`, `js/`) from next to `duckScope.amxd`.
-- Release builds may ship as a frozen device instead.
+- Release builds ship as a frozen device instead.
 
 ## Building from source
 
@@ -187,7 +190,7 @@ Issues and pull requests are welcome. Please:
 
 ## Credits
 
-- The *Band Mix* colour model is inspired by the "spectral energy" mode of the [Signalizer](https://github.com/jthorborg/signalizer) oscilloscope (GPL-3, Janus Thorborg). It is a re-implementation, no code was copied.
+- The *Band Mix* colour model is inspired by the "spectral energy" mode of the [Signalizer](https://github.com/jthorborg/signalizer) oscilloscope (GPL-3, Janus Thorborg).
 - Colour ramps are based on [ColorBrewer](https://colorbrewer2.org) (Cynthia Brewer), matplotlib's viridis / magma / inferno, and Google's Turbo.
 
 ## License
