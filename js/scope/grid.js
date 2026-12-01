@@ -9,7 +9,8 @@
         minors = step / 5 if >= 8 px apart.
  WHY    Pure drawing of the background layer, independent of the waveform. Beats / ms are only a
         labelling of the same fixed x axis (window = x range).
- API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs) }
+ API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs),
+                           lineXs(w, win, tempo, xUnitsMs) }  (lineXs = x of every time-grid line, for snapping)
         (laneHalf = lane half height; one call per lane, the time grid is drawn once over the full height)
         prims = js/scope/prims.js, g = drawing context (the main mgraphics).
 */
@@ -119,7 +120,33 @@ function create(prims) {
         }
     }
 
-    return { drawDbGrid: drawDbGrid, drawTimeGrid: drawTimeGrid };
+    // lineXs(w, win, tempo, xUnitsMs): x positions (px, ascending) of every vertical line drawTimeGrid draws for
+    // this window (majors and minors; the same spacing rules, drawn or not), plus the window end at w (= the first
+    // line of the next sweep). Used to snap a transient to the nearest grid line.
+    function lineXs(w, win, tempo, xUnitsMs) {
+        var xs = [], t;
+        if (!xUnitsMs) {
+            var pxBeat = w / win;
+            var minorStep = 0.25;
+            if (pxBeat * 0.125 >= 12) minorStep = 0.125;
+            if (pxBeat * minorStep >= 4) {
+                for (t = 0; t < win - 1e-6; t += minorStep) xs.push(t * pxBeat);
+            } else {
+                for (t = 0; t < win - 1e-6; t += 1) xs.push(t * pxBeat);
+            }
+        } else {
+            var totalMs = win * 60000 / tempo;
+            var pxMs = w / totalMs;
+            var step = niceStep(50 / pxMs);
+            var minor = step / 5;
+            var st = (minor * pxMs >= 8) ? minor : step;
+            for (t = 0; t < totalMs - 1e-6; t += st) xs.push(t * pxMs);
+        }
+        xs.push(w);
+        return xs;
+    }
+
+    return { drawDbGrid: drawDbGrid, drawTimeGrid: drawTimeGrid, lineXs: lineXs };
 }
 
 if (typeof module !== "undefined") {
