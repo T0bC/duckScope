@@ -512,8 +512,8 @@ function sv() {
     [0, 1, 100, 300, 512, 614, 800, 1023].forEach(function (i) { o.push(Math.round(d[i] * 1e4) / 1e4); });
     (cur.shapeVals = cur.shapeVals || []).push(o);
 }
-// mouse helpers: down / drag / up (but = 0) / double click, with Shift / Option flags
-function mdown(x, y, sh, op) { onclick(x, y, 1, 0, sh ? 1 : 0, 0, op ? 1 : 0, 0); }
+// mouse helpers: down / drag / up (but = 0) / double click, with Shift / Cmd flags
+function mdown(x, y, sh, cmd) { onclick(x, y, 1, cmd ? 1 : 0, sh ? 1 : 0, 0, 0, 0); }
 function mdrag(x, y, sh) { ondrag(x, y, 1, 0, sh ? 1 : 0, 0, 0, 0); }
 function mup(x, y) { ondrag(x, y, 0, 0, 0, 0, 0, 0); }
 function duckBegin(stereoMode, scMode, scv) {
@@ -561,14 +561,13 @@ run("meter_big", function () {
 // pixel coordinates stay valid whatever the factory default is
 function gestureShape() { shape(0, 0, -0.48, 0.6, 1, 0, 1, 1, 0); }
 
-// gestures: add (snapped) / add with Shift (free) / move / curve (Option) / delete (dblclick); emitted on mouse-up only
+// gestures: add (snapped) / add with Shift (free) / move / delete (dblclick); emitted on mouse-up only
 run("duck_gestures", function () {
     duckBegin(0, 0, 0); gestureShape(); duck(1);
     mdown(210, 50); mdrag(230, 60); frame(); mdrag(250, 40); mup(250, 40); frame();      // add + drag, snapped x
     mdown(100, 20, true); mdrag(104, 22, true); mup(104, 22); frame();                    // Shift: free x
-    mdown(300, 100, false, true); frame();                                                // Option on empty space: adds a point
+    mdown(300, 100); frame();                                                             // empty space: adds a point
     mup(300, 100);
-    mdown(420 * 0.3, 169 * 0.5, false, true); mdrag(126, 100); frame(); mdrag(126, 140); mup(126, 140); frame();   // curve drag
     onclick(5, 150, 1, 0, 0, 0, 0, 0); mup(5, 150);                                       // first point: y only
     mdown(0, 0); mdrag(200, 30); mup(200, 30);                                            // dragging the first point keeps x = 0
     ondblclick(250, 40); frame();                                                         // delete
@@ -669,7 +668,7 @@ run("duck_menu_user", function () {
 run("duck_menu_label", function () {
     menuBegin(); FX.advance(900); frame({ win: 1 }); marker("fresh device (Step)");
     shapemenu(2); marker("choose Pump");
-    duck(1); frame(); mdown(300, 100, false, true); mdrag(310, 80); frame(); mup(310, 80); marker("edit gesture");
+    duck(1); frame(); mdown(300, 100); mdrag(310, 80); frame(); mup(310, 80); marker("edit gesture");
     shape(0, 0, 0.673, 0.25, 0.774, -0.603, 0.5, 1, 0, 1, 1, 0); marker("external Kick Tight");
     shapemenu(15); marker("save to User 1");
     preset(1); marker("preset Pump");
@@ -744,6 +743,98 @@ run("clip_tab_drag", function () {
     clipthr(-6); duck(1); mdown(10, yl); mdrag(10, 40); mup(10, 40); frame();   // Duck on: the tab still wins (one clipthrset, no shape edit)
     TEST.out.push("--- Duck on, press away from the tab edits the shape");
     mdown(200, 80); mup(200, 80); frame();
+});
+
+// Cmd-click align: the attack near the click is moved onto the nearest grid line by changing Offset (samples).
+// 420 px, Window 1 beat, 120 BPM, 48 kHz: grid lines every 52.5 px = 256 columns; one column = 1/2048 beat = 11.72 samples;
+// x px = 4.876 columns. expectOut(msg): the last outlet message must be "0 " + msg (an exception shows up as a diff)
+function expectOut(msg) {
+    var last = TEST.out.length ? TEST.out[TEST.out.length - 1] : "(none)";
+    if (last !== "0 " + msg) throw new Error("outlet: expected '" + msg + "', got '" + last + "'");
+}
+// burst(c, n, peak): synthetic transient: a rising ramp (0.3 .. 1 x peak) from column c over n columns, then a decay
+function burst(c, n, peak) {
+    for (var i = 0; i < 400; i++) {
+        var a = i < n ? peak * (0.3 + 0.7 * i / n) : peak * Math.exp(-(i - n) / 60);
+        if (c + i < 2048) { TEST.store.s.d[0][c + i] = -a; TEST.store.s.d[1][c + i] = a; }
+    }
+}
+// clearCols(): silence the whole scope buffer
+function clearCols() {
+    for (var i = 0; i < 2048; i++) { TEST.store.s.d[0][i] = 0; TEST.store.s.d[1][i] = 0; }
+}
+// alignBegin(meta): kick-free device (silence kind) with the given meta (Window 1 beat, 120 BPM, 48 kHz by default)
+function alignBegin(meta) {
+    begin("silence"); bind(); FX.advance(300);
+    frame(meta || { win: 1, tempo: 120, sr: 48000 });
+}
+run("align_click", function () {
+    alignBegin();
+    burst(266, 10, 0.8);                                 // onset column 266 = 10 columns after the line at column 256
+    mdown(60, 80, false, true); frame();                 // 10 columns = 117.19 samples -> 117
+    expectOut("offsetset 117");
+    offset(100); mdown(60, 80, false, true); expectOut("offsetset 217");        // adds to the current offset
+    offset(0); clearCols(); burst(256, 10, 0.8); TEST.out.push("--- attack on the line: no message");
+    mdown(60, 80, false, true);
+    if (TEST.out[TEST.out.length - 1] !== "--- attack on the line: no message") throw new Error("message for an attack on the line");
+    clearCols(); burst(266, 10, 0.8);
+    offset(131000); mdown(60, 80, false, true); expectOut("offsetset 131072");  // clamped to the range maximum
+    offset(0); clearCols(); burst(250, 6, 0.8);          // onset 6 columns before the line at 256 = -70.3 samples
+    mdown(40, 80, false, true); expectOut("offsetset -70");
+    offset(-4090); mdown(40, 80, false, true); expectOut("offsetset -4096");    // clamped to the range minimum
+    offset(0); duck(1); mdown(40, 80, false, true); expectOut("offsetset -70"); // Duck on: aligns, no shape edit
+    mup(40, 80); frame();
+});
+run("align_click_none", function () {
+    begin("silence"); bind(); FX.advance(300); frame({ win: 1, tempo: 120 });   // sample rate unknown (meta frame 10 = 0)
+    burst(266, 10, 0.8);
+    mdown(60, 80, false, true);
+    if (TEST.out.length) throw new Error("message without a sample rate");
+    frame({ win: 1, tempo: 120, sr: 48000 });
+    clearCols(); mdown(60, 80, false, true);
+    if (TEST.out.length) throw new Error("message on silence");
+    burst(800, 10, 0.8); mdown(60, 80, false, true);     // attack far outside +/- 24 px
+    if (TEST.out.length) throw new Error("message for an attack out of range");
+    frame();
+});
+run("align_click_ms", function () {                       // X Units ms: lines every 20 ms = 78.1 columns, nearest to 266 is 245.8
+    alignBegin(); xunits(1); frame();
+    burst(266, 10, 0.8); mdown(60, 80, false, true); expectOut("offsetset 237");
+});
+run("align_click_window2", function () {                  // Window 2 beats, 90 BPM, 44.1 kHz: lines every 128 columns
+    alignBegin({ win: 2, tempo: 90, sr: 44100 });
+    burst(520, 8, 0.6); mdown(110, 80, false, true); expectOut("offsetset 230");   // 8 columns
+});
+
+// lobe(c, n, amp, base): one synthetic kick lobe: a rising ramp (0.3 .. 1 x amp) over n columns, then a decay, ON TOP of
+// the level already in the columns (base = 1: add to it, so a bass underneath stays)
+function lobe(c, n, amp, len) {
+    for (var i = 0; i < len; i++) {
+        var a = i < n ? amp * (0.3 + 0.7 * i / n) : amp * Math.exp(-(i - n) / 25);
+        if (c + i < 2048) { TEST.store.s.d[0][c + i] -= a; TEST.store.s.d[1][c + i] += a; }
+    }
+}
+// bass(level): steady bass under everything (every column spans +/- level)
+function bass(level) {
+    for (var i = 0; i < 2048; i++) { TEST.store.s.d[0][i] = -level; TEST.store.s.d[1][i] = level; }
+}
+// kick on a steady bass at ~50 % of the kick level: the envelope onset is the kick, not the far edge of the bass
+run("align_click_bass", function () {
+    alignBegin(); bass(0.28); lobe(266, 10, 0.6, 300);
+    mdown(60, 80, false, true); expectOut("offsetset 117");
+});
+// the kick's 2nd lobe is the largest: the onset is still the first lobe (no half-cycle error)
+run("align_click_lobe2", function () {
+    alignBegin(); clearCols(); lobe(266, 6, 0.5, 20); lobe(293, 4, 1.0, 120);
+    mdown(60, 80, false, true);
+    var v = Number(TEST.out[TEST.out.length - 1].split(" ")[2]);      // onset column 266 = 117 samples, tolerance 1 column (11.7)
+    if (!(v >= 117 && v <= 117 + 12)) throw new Error("onset off by more than a column: offset " + v);
+});
+// no clear attack (steady level only): nothing happens
+run("align_click_steady", function () {
+    alignBegin(); bass(0.5);
+    mdown(60, 80, false, true);
+    if (TEST.out.length) throw new Error("message without an attack");
 });
 
 // device off (power button): active 0 veils the frame, active 1 restores it
