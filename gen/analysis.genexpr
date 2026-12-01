@@ -42,7 +42,8 @@
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
 //                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
-//   offsetBeats  shifts the sweep start (fine alignment, -0.125..0.125 beats)
+//   offsetSmp    delay compensation in samples (-4096..131072): N = the audio arrives N samples later than Live's beat clock
+//                (latent devices before this one); scope and Beat ducker move back by N samples
 //   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
 //                so the last picture stays on screen (0 = sweep keeps free-running)
 //   colSmoothMs  time constant (ms) of the band power envelope, default 10
@@ -78,6 +79,7 @@
 //                [7] LUFS short-term (level meter, gen/meter.genexpr)
 //                [8] held gain reduction of the clipper + limiter in dB (>= 0), [9] held true peak of the output in dBTP
 //                (gen/clipper.genexpr)
+//                [10] sample rate in Hz (for the scope's Cmd-click align)
 //   duckOn, srcMode, depth, threshDb, scopePost, midiTrig   ducker, see gen/ducker.genexpr
 //   clipOn, clipThrDb, clipCurve, clipOs, clipDelta, clipLink, clipTp   clipper, see gen/clipper.genexpr
 //   duckShape  buffer, 1024 x 1 ch duck shape (bound by the message "duckShape ---duckShape")
@@ -92,7 +94,7 @@
 // @include gen/clip_funcs.genexpr
 
 Param windowIdx(1);
-Param offsetBeats(0);
+Param offsetSmp(0);
 Param colSmoothMs(10);
 Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)
 Param freezeOnStop(0);
@@ -195,7 +197,7 @@ History accPreMax(0);
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
-History pos(0);        // position in beats, including offset
+History pos(0);        // position in beats, including the delay compensation (offsetSmp)
 History dkEnv(0);      // Audio detector: fast envelope (instant attack, 100 ms release) of the sidechain mono sum
 History dkSlow(0);     // slow envelope (10 ms attack, 100 ms release) for the onset test
 History dkArmed(1);    // 1 = detector may trigger
@@ -354,10 +356,10 @@ if (change(beatPos) != 0) {
 
 // --- 2. position in beats -------------------------------------------------
 if (playing > 0.5) {
-    pos = beatInt + ramp + offsetBeats;
+    pos = beatInt + ramp - offsetSmp * tempo / (60 * samplerate);
 } else {
     // Transport stopped: keep sweeping at the current tempo so the scope still
-    // moves while auditioning.
+    // moves while auditioning (continues from the last playing position, offset included).
     pos = pos + tempo / (60 * samplerate);
 }
 
@@ -384,6 +386,12 @@ if (change(frozen) != 0) {
 // beats into milliseconds for the grid and the hover readout.
 if (change(tempo) != 0) {
     poke(metaBuf, tempo, 4, 0);
+}
+
+// --- 3d. sample rate -> meta[10] ------------------------------------------
+// Published whenever it changes so scope_view.js can turn columns into samples (Cmd-click align).
+if (change(samplerate) != 0) {
+    poke(metaBuf, samplerate, 10, 0);
 }
 
 // ducker (reads phase / win / tempo, produces dkL / dkR / dkInL / dkInR / dkK / dkScDel / dkTrig)
