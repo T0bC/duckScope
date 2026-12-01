@@ -193,17 +193,18 @@ Start with `src/patch/README.md`.
 |---|---|
 | `duckScope.amxd` | the device (built by `tools/amxd.py pack`) |
 | `src/patch/` | editable patch source, split into sections (`sections/`, `sections.json`, `order.json`, `patcher.json`, `parameters.json`) |
-| `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer (entry + modules) |
+| `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer: entry + modules (columns, tiles, grid, hover, lanes, overlays, meter, rectangle zoom, colour) |
 | `js/shape/` | duck shape model (points, curves, factory shapes, snap) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API |
 | `ui_dim.js` | greys out controls that currently have no effect |
 | `xover_linear.js`, `duck_split~.maxpat` | Linear split (FFT mask, latency) |
 | `info_icon.js`, `update_dot.js`, `update_check.js` | i icon, update dot, once-per-session release check |
-| `gen/` | gen~ code: analysis (beat clock, band split, columns), ducker, oversampled clipper + true-peak limiter, level meter |
-| `tools/` | `amxd.py` (unpack / pack / lint / check), `patch.py` (patch query), `run_tests.py`, `build_site.py` + `demo_data.py` + `record_demo.py` (demo page, README animations), `ramps.py`, `meter_model.py`, `clip_model.py` (clipper filters and curves, `--emit` writes the gen~ coefficients) |
+| `gen/` | gen~ code: analysis (beat clock with sample-based Offset, band split, columns), ducker, oversampled clipper + true-peak limiter, level meter |
+| `tools/` | `amxd.py` (unpack / pack / lint / check), `patch.py` (patch query), `run_tests.py`, `build_site.py` + `demo_data.py` + `record_demo.py` (demo page, README animations), `ramps.py`, `meter_model.py`, `clip_model.py` (clipper filters and curves, `--emit` writes the gen~ coefficients), `xover_model.py` + `linear_model.py` (offline crossover models), `flatten_js.py` (flat-module fallback) |
 | `site/` | browser demo page: `index.html`, `shim.js` (Max drawing API on an HTML canvas), `demo.js` (beat clock, ducker / clipper approximation), `ui.js` + `style.css` (device controls), generated `device/` and `data/`, README animations in `media/` |
-| `test/` | mocks, fixtures, regression scenarios, golden file |
+| `test/` | mocks, fixtures, regression scenarios, golden file, unit tests, offline checks (`clip_stream_check.py`, `phase/` notebook) |
 | `templates/` | default Max box JSON used when adding objects |
+| `environment.yml` | conda env `m4l-dev` for the Python tools |
 
 ## Contributing
 
