@@ -33,7 +33,8 @@ What duckScope adds is the combination in one Max for Live device:
 - **Views:**
     + Draw: Line, Fill, Outline.
     + Stereo: Mid, Side, M+S Overlay, M/S Stacked.
-    + dB grid, beat / ms grid, Ghost (previous sweep), Freeze, Offset.
+    + dB grid, beat / ms grid, Ghost (previous sweep), Freeze.
+    + Offset (samples): compensates the latency of devices before duckScope, which Live does not apply to the beat clock. Cmd-click a transient to snap it to the grid.
     + Hover readout with a pinnable level line.
 - **Level meter** (lower right of the scope), measured on what the scope shows:
     + Peak (held 2 s, red above 0 dBFS), RMS (300 ms), short-term LUFS (3 s, ITU-R BS.1770).
@@ -94,7 +95,7 @@ What duckScope adds is the combination in one Max for Live device:
 
 ### Live integration
 
-- Gain, Offset, Depth, Threshold, Lo, Hi, X-Over and Clip Thresh can be modulated in clip envelopes (bipolar).
+- Gain, Depth, Threshold, Lo, Hi, X-Over and Clip Thresh can be modulated in clip envelopes (bipolar).
 - Push: three banks, *Duck*, *Options* and *Clip* (the scope is not shown on Push).
 
 ## Update check
