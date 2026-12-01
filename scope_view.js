@@ -23,6 +23,7 @@
           js/scope/lanes.js        lane geometry + layer plan of the Stereo modes
           js/scope/duck_overlay.js shape line, applied gain, gain readout
           js/scope/clip_overlay.js clipper cut-off part, threshold lines + tab
+          js/scope/zoom.js         zoom view stack (Option-drag rectangle zoom), screen <-> full-view mapping
           js/shape/shape_model.js  pure duck-shape model (points, eval, render, edit helpers, presets)
  INCREMENTAL DRAWING: per frame only the tiles touched by newly written columns are redrawn offscreen,
         then all tiles are composited between the cheap grid layer and the cheap playhead / pin / hover layer.
@@ -87,6 +88,12 @@
  Mouse (v8ui/jsui event handlers; args x, y, but, cmd, shift, capslock, option, ctrl): onidle/onidleout = hover
  readout, onclick = pin / unpin reference line, ondrag = readout keeps following while the button is held
  (this also gives a working readout if onidle should not fire in v8ui).
+ ZOOM: Option / Alt + drag draws a zoom rectangle, on release the rectangle becomes the view in both axes (nested
+ zooms). Option-click without dragging (rectangle under 4 px in both axes) = one level back, Option-double-click =
+ reset. The zoom is applied in DATA space: the columns, lane geometry, grid + labels, hover readout, playhead, pin, duck
+ shape, clip overlay and every hit test use the zoomed mapping (js/scope/zoom.js), text and line widths stay unscaled.
+ The view is stored relative to the canvas and is view-only (not saved); the device scope and the Big View each have
+ their own. A corner label shows the factors while zoomed. zoomMod() decides which modifier starts a zoom.
  Cmd-click (Ctrl-click on Windows; Duck On or Off): align. Finds the attack near the click (envelope onset of the
  largest peak within +/- 24 px, see columns.js findOnset), measures its distance to the nearest time-grid line and adds
  that many samples to the Offset parameter (`offsetset`), so the transient lands on the line.
@@ -171,8 +178,9 @@ var mLanes = loadModule("js/scope", "lanes.js");
 var mDuckOverlay = loadModule("js/scope", "duck_overlay.js");
 var mMeter = loadModule("js/scope", "meter.js");
 var mClipOverlay = loadModule("js/scope", "clip_overlay.js");
+var mZoom = loadModule("js/scope", "zoom.js");
 var mShape = loadModule("js/shape", "shape_model.js");
-var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mMeter && mClipOverlay && mShape);
+var modulesOk = !!(mRamps && mBandMix && mPixelColor && mColumns && mDrawWave && mTiles && mPrims && mGrid && mHover && mLanes && mDuckOverlay && mMeter && mClipOverlay && mZoom && mShape);
 if (DEBUG && loadedVia.length > 0) post(tag + ": modules loaded via " + loadedVia.join(", ") + "\n");
 
 // per-view objects made by the modules (null if a module is missing -> paint shows a hint)
@@ -188,6 +196,7 @@ var hoverDraw = modulesOk ? mHover.create(mPrims) : null;
 var duckDraw = modulesOk ? mDuckOverlay.create(mPrims, mShape) : null;
 var meterDraw = modulesOk ? mMeter.create() : null;
 var clipDraw = modulesOk ? mClipOverlay.create() : null;
+var zoomV = modulesOk ? mZoom.create() : null;                             // zoom view stack of THIS view (not saved)
 var COLS = modulesOk ? mColumns.COLS : 2048;   // frames per scope buffer
 
 outlets = 1;                    // outlet 0: shapeedit messages
@@ -240,6 +249,8 @@ var drag = null;            // active shape drag: {mode: "point"|"bend", idx, y0
 var clipPrev = null;        // threshold tab drag: preview threshold in dB (null = no drag)
 var clipGrab = 0;           // threshold tab drag: mouse y minus the upper threshold line y at the press
 var duckEdited = false;     // the current drag changed something (commit emits only then)
+var zoomRect = null;        // zoom rectangle being dragged {x0, y0, x1, y1} in screen px (null = none)
+var ZOOM_CLICK_PX = 4;      // a zoom rectangle smaller than this in both axes is a click (= one level back)
 
 // toArray(v): convert whatever peek() returns (number or array) into an array.
 function toArray(v) {
@@ -649,17 +660,49 @@ function emitShape() {
     outlet.apply(null, [0, "shapeedit"].concat(mShape.serialize(duckPts)));
 }
 
-// trackArea(h): the shape area {top, h}: union of all lanes whose source is not the sidechain, inset by 2 px
-// at top and bottom (gain 1 = upper 0 dB line, gain 0 = lower one).
+// fullGeo(h): lane geometry (lanes.js layout) of the FULL view for the current Stereo / SC plan.
+function fullGeo(h) {
+    return mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
+}
+
+// laneGeo(h): lane geometry in screen px: the full view, or mapped through the zoom view. Waveform scale, dB grid,
+// pin, hover, clip overlay and the shape area all use this one.
+function laneGeo(h) {
+    return zoomV.mapGeo(fullGeo(h), h);
+}
+
+// trackArea(h): the shape area {top, h} in screen px: union of all lanes whose source is not the sidechain, inset by
+// 2 px at top and bottom (gain 1 = upper 0 dB line, gain 0 = lower one); zoomed = the same area mapped through the view.
 function trackArea(h) {
-    var geo = mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
+    var geo = fullGeo(h);
     var top = h, bot = 0;
     for (var i = 0; i < geo.length; i++) {
         if (geo[i].src === mLanes.SRC_SC) continue;
         top = Math.min(top, geo[i].y); bot = Math.max(bot, geo[i].y + geo[i].h);
     }
     if (bot <= top) { top = 0; bot = h; }
-    return { top: top + 2, h: Math.max(1, bot - top - 4) };
+    var a = { top: top + 2, h: Math.max(1, bot - top - 4) };
+    if (zoomV.active()) return { top: zoomV.mapY(a.top, h), h: a.h * zoomV.zy() };
+    return a;
+}
+
+// xRel(x, w): position 0..1 in the Window of a screen x (zoom-aware; x / w at the full view)
+function xRel(x, w) {
+    return zoomV.active() ? zoomV.view().x0 + x / (w * zoomV.zx()) : x / w;
+}
+
+// hitPointAt(x, y, w, a): index of the shape point under the mouse (radius 8 px), else -1; a = trackArea(h)
+function hitPointAt(x, y, w, a) {
+    if (!zoomV.active()) return mShape.hitPoint(duckPts, x, y - a.top, w, a.h, 8);
+    var zx = zoomV.zx();
+    return mShape.hitPoint(duckPts, x + zoomV.view().x0 * w * zx, y - a.top, w * zx, a.h, 8);
+}
+
+// hitHandleAt(x, y, w, a): index of the segment whose bend handle is under the mouse (radius 7 px), else -1
+function hitHandleAt(x, y, w, a) {
+    if (!zoomV.active()) return mShape.hitHandle(duckPts, x, y - a.top, w, a.h, 7);
+    var zx = zoomV.zx();
+    return mShape.hitHandle(duckPts, x + zoomV.view().x0 * w * zx, y - a.top, w * zx, a.h, 7);
 }
 
 // duckGainAt(y, a): gain 0..1 for a mouse y in the area a
@@ -674,7 +717,7 @@ function duckDrag(x, y, shift) {
         var q0 = duckPts[drag.idx], q1 = duckPts[drag.idx + 1];
         if (Math.abs(q1[1] - q0[1]) >= 0.01) mShape.setCurve(duckPts, drag.idx, mShape.solveCurve((duckGainAt(y, a) - q0[1]) / (q1[1] - q0[1])));
     } else {
-        var nx = Math.max(0, Math.min(1, x / w));
+        var nx = Math.max(0, Math.min(1, xRel(x, w)));
         mShape.movePoint(duckPts, drag.idx, (shift || drag.shift) ? nx : mShape.snapX(nx), duckGainAt(y, a));
     }
     duckEdited = true;
@@ -683,13 +726,13 @@ function duckDrag(x, y, shift) {
 
 // duckDown(x, y, shift): mouse down with Duck On: start a point drag or a bend drag, or add a point.
 function duckDown(x, y, shift) {
-    var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]), ay = y - a.top;
+    var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]);
     duckEdited = false;
-    var hi = mShape.hitPoint(duckPts, x, ay, w, a.h, 8);
+    var hi = hitPointAt(x, y, w, a);
     if (hi >= 0) { drag = { mode: "point", idx: hi, y0: y, c0: 0, shift: !!shift }; return; }
-    var bi = mShape.hitHandle(duckPts, x, ay, w, a.h, 7);
+    var bi = hitHandleAt(x, y, w, a);
     if (bi >= 0) { drag = { mode: "bend", idx: bi, y0: y, c0: duckPts[bi][2], shift: false }; return; }
-    var nx = Math.max(0, Math.min(1, x / w));
+    var nx = Math.max(0, Math.min(1, xRel(x, w)));
     var ni = mShape.addPoint(duckPts, shift ? nx : mShape.snapX(nx), duckGainAt(y, a));
     if (ni < 0) return;
     drag = { mode: "point", idx: ni, y0: y, c0: 0, shift: !!shift };
@@ -697,21 +740,47 @@ function duckDown(x, y, shift) {
     renderShape();
 }
 
-// ondblclick(x, y): Duck On: delete the point under the mouse (not the first / last) and emit.
-function ondblclick(x, y) {
+// zoomMod(cmd, shift, option, ctrl): true when the modifier that means "zoom" is held (the mouse handlers pass their
+// modifier arguments; Option on Mac / Alt on Windows). The one place to change the zoom key.
+function zoomMod(cmd, shift, option, ctrl) {
+    return !!option;
+}
+
+// zoomFinish(): the zoom rectangle was released: a click (< ZOOM_CLICK_PX in both axes) = one level back; a rectangle
+// that is thin in one axis only is ignored; else it becomes the new view (clamped to the canvas, limits in zoom.js).
+// The tiles are redrawn because the picture changes as a whole.
+function zoomFinish() {
+    var r = zoomRect, w = mgraphics.size[0], h = mgraphics.size[1];
+    zoomRect = null;
+    if (!r) return;
+    var dw = Math.abs(r.x1 - r.x0), dh = Math.abs(r.y1 - r.y0), changed = false;
+    if (dw < ZOOM_CLICK_PX && dh < ZOOM_CLICK_PX) changed = zoomV.pop();
+    else if (dw >= ZOOM_CLICK_PX && dh >= ZOOM_CLICK_PX) changed = zoomV.push(r.x0, r.y0, r.x1, r.y1, w, h);
+    if (changed) invalidate();
+}
+
+// ondblclick(x, y, but, cmd, shift, caps, option, ctrl): Zoom modifier = reset to the full view; else Duck On: delete
+// the point under the mouse (not the first / last) and emit.
+function ondblclick(x, y, but, cmd, shift, caps, option, ctrl) {
+    if (modulesOk && zoomMod(cmd, shift, option, ctrl)) {
+        zoomRect = null;
+        if (zoomV.reset()) invalidate();
+        mgraphics.redraw();
+        return;
+    }
     if (!duckOn || !modulesOk) return;
     var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]);
-    var hi = mShape.hitPoint(duckPts, x, y - a.top, w, a.h, 8);
-    var bi = hi >= 0 ? -1 : mShape.hitHandle(duckPts, x, y - a.top, w, a.h, 7);
+    var hi = hitPointAt(x, y, w, a);
+    var bi = hi >= 0 ? -1 : hitHandleAt(x, y, w, a);
     drag = null; duckEdited = false;
     if (hi >= 0 && mShape.deletePoint(duckPts, hi)) { renderShape(); emitShape(); updateMenuLabel(); }
     else if (bi >= 0) { mShape.setCurve(duckPts, bi, 0); renderShape(); emitShape(); updateMenuLabel(); }   // double-click a handle = straighten
     mgraphics.redraw();
 }
 
-// clipLaneGeo(h): geometry of the main lane (first lane that is not the sidechain) the clipper overlay is drawn in
+// clipLaneGeo(h): geometry (screen px, zoomed) of the main lane (first lane that is not the sidechain) the clipper overlay is drawn in
 function clipLaneGeo(h) {
-    var geo = mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, h, gainLin);
+    var geo = laneGeo(h);
     for (var i = 0; i < geo.length; i++) if (geo[i].src !== mLanes.SRC_SC) return geo[i];
     return geo[0];
 }
@@ -744,14 +813,21 @@ function onidleout() {
     mgraphics.redraw();
 }
 
-// ondrag(x, y): mouse moves with a button held -> readout follows (fallback path).
-function ondrag(x, y, but, cmd, shift) {
+// ondrag(x, y, but, cmd, shift, caps, option, ctrl): mouse moves with a button held -> readout follows (fallback path);
+// a zoom rectangle follows the mouse and is applied on the release (but = 0).
+function ondrag(x, y, but, cmd, shift, caps, option, ctrl) {
     hover = { x: x, y: y };
     if (clipPrev !== null) {   // threshold tab drag (before the shape handling)
         if (but === 0) {       // mouse-up: commit once, the parameter's echo sets the final value
             clipThrDb = clipPrev; clipPrev = null;
             outlet(0, "clipthrset", clipThrDb);
         } else clipTabDrag(y);
+        mgraphics.redraw();
+        return;
+    }
+    if (zoomRect) {            // zoom rectangle (after the threshold tab, before the shape)
+        zoomRect.x1 = x; zoomRect.y1 = y;
+        if (but === 0) zoomFinish();
         mgraphics.redraw();
         return;
     }
@@ -766,7 +842,8 @@ function ondrag(x, y, but, cmd, shift) {
     mgraphics.redraw();
 }
 
-// alignToGrid(x): Cmd-click align. Reads the main scope columns, finds the attack near x, takes the nearest time-grid
+// alignToGrid(x): Cmd-click align (x = screen x, unmapped when zoomed; the search radius stays 24 screen px, the grid
+// lines are those of the full view). Reads the main scope columns, finds the attack near x, takes the nearest time-grid
 // line and sends the Offset that moves the attack onto it (`offsetset <samples>`, a real parameter change). Does
 // nothing without data, without an attack in range, without the sample rate in the meta buffer, or when the
 // offset would not change.
@@ -780,7 +857,8 @@ function alignToGrid(x) {
     if (!win || !tempo || !sr) return;
     var mins = toArray(bufScope.peek(1, 0, COLS)), maxs = toArray(bufScope.peek(2, 0, COLS));
     if (mins.length < COLS || maxs.length < COLS) return;
-    var onset = mColumns.findOnset(mins, maxs, (x - ALIGN_RADIUS) * COLS / w, (x + ALIGN_RADIUS) * COLS / w + 1, win * 60000 / tempo / COLS);
+    var xf = zoomV.active() ? zoomV.unmapX(x, w) : x, rad = ALIGN_RADIUS / zoomV.zx();   // click in full-view px, search radius = 24 screen px
+    var onset = mColumns.findOnset(mins, maxs, (xf - rad) * COLS / w, (xf + rad) * COLS / w + 1, win * 60000 / tempo / COLS);
     if (onset < 0) return;
     var xs = gridDraw.lineXs(w, win, tempo, xUnitsMs), target = 0, bestD = Infinity;
     for (var i = 0; i < xs.length; i++) {
@@ -794,9 +872,10 @@ function alignToGrid(x) {
     outlet(0, "offsetset", next);
 }
 
-// onclick(x, y, but, cmd, shift): Clip threshold tab = drag, Cmd = align the attack at x to the
-// grid, Duck On = edit the shape, else pin a reference line at the clicked level (clicking again clears it).
-function onclick(x, y, but, cmd, shift) {
+// onclick(x, y, but, cmd, shift, caps, option, ctrl): Clip threshold tab = drag, zoom modifier = start a zoom
+// rectangle, Cmd = align the attack at x to the grid, Duck On = edit the shape, else pin a reference line at the
+// clicked level (clicking again clears it).
+function onclick(x, y, but, cmd, shift, caps, option, ctrl) {
     hover = { x: x, y: y };
     if (clipChipHit(x, y)) {   // threshold tab first, with Duck on or off
         var cl = clipLaneGeo(mgraphics.size[1]);
@@ -807,14 +886,20 @@ function onclick(x, y, but, cmd, shift) {
         mgraphics.redraw();
         return;
     }
+    if (modulesOk && zoomMod(cmd, shift, option, ctrl)) {   // zoom rectangle: applied (or one level back) on the release
+        zoomRect = { x0: x, y0: y, x1: x, y1: y };
+        drag = null; duckEdited = false;
+        mgraphics.redraw();
+        return;
+    }
     if (cmd) { alignToGrid(x); mgraphics.redraw(); return; }   // Cmd-click: align to the grid, with Duck on or off
     if (duckOn && modulesOk) { duckDown(x, y, shift); mgraphics.redraw(); return; }   // Duck On: edit, no pin
     if (pinDb !== null) {
         pinDb = null;
     } else if (hoverDraw && mLanes) {
         // level of the lane under the mouse (one lane = the whole view); null if exactly on its centre line
-        var ln = mLanes.laneAt(mLanes.layout(mLanes.plan(effStereo, effSc, scView).lanes, mgraphics.size[1], gainLin), y);
-        pinDb = hoverDraw.pinLevelAt(y - ln.y, ln.h, gainLin);
+        var ln = mLanes.laneAt(laneGeo(mgraphics.size[1]), y);
+        pinDb = zoomV.active() ? mPrims.pxToDb(y - ln.mid, ln.amp) : hoverDraw.pinLevelAt(y - ln.y, ln.h, gainLin);
     }
     mgraphics.redraw();
 }
@@ -895,15 +980,50 @@ function colorOf(layer) {
     return layer.src === mLanes.SRC_SC ? colorSC : color;
 }
 
-// drawDuck(w, h, applied): the shape overlay over the track area; applied = peeked channel 8 or null.
+// duckZoomArgs(o): adds the zoom view (visible window part, visible columns) to a duck overlay argument object.
+function duckZoomArgs(o) {
+    if (!zoomV.active()) return o;
+    var v = zoomV.view(), xr = zoomV.cols(COLS);
+    o.zoomed = true; o.vx0 = v.x0; o.zx = zoomV.zx(); o.c0 = xr.c0; o.span = xr.span;
+    return o;
+}
+
+// drawDuck(w, h, applied): the shape overlay over the track area; applied = peeked channel 8 or null. Returns nothing.
 function drawDuck(w, h, applied) {
     var a = trackArea(h), hot = -1, hotH = -1;
     if (drag) { if (drag.mode === "point") hot = drag.idx; else if (drag.mode === "bend") hotH = drag.idx; }
     else if (hover) {
-        hot = mShape.hitPoint(duckPts, hover.x, hover.y - a.top, w, a.h, 8);
-        if (hot < 0) hotH = mShape.hitHandle(duckPts, hover.x, hover.y - a.top, w, a.h, 7);
+        hot = hitPointAt(hover.x, hover.y, w, a);
+        if (hot < 0) hotH = hitHandleAt(hover.x, hover.y, w, a);
     }
-    duckDraw.draw(mgraphics, { w: w, vh: h, top: a.top, h: a.h, pts: duckPts, applied: applied, cols: applied ? COLS : 0, hot: hot, hotH: hotH });
+    duckDraw.draw(mgraphics, duckZoomArgs({ w: w, vh: h, top: a.top, h: a.h, pts: duckPts, applied: applied, cols: applied ? COLS : 0, hot: hot, hotH: hotH }));
+}
+
+// drawZoomRect(w, h): the zoom rectangle while it is dragged: thin outline + faint fill in the pin blue, clamped to the canvas.
+function drawZoomRect(w, h) {
+    var x0 = Math.max(0, Math.min(w, Math.min(zoomRect.x0, zoomRect.x1))), x1 = Math.max(0, Math.min(w, Math.max(zoomRect.x0, zoomRect.x1)));
+    var y0 = Math.max(0, Math.min(h, Math.min(zoomRect.y0, zoomRect.y1))), y1 = Math.max(0, Math.min(h, Math.max(zoomRect.y0, zoomRect.y1)));
+    mgraphics.set_source_rgba(0.4, 0.8, 1, 0.1);
+    mgraphics.rectangle(x0, y0, x1 - x0, y1 - y0);
+    mgraphics.fill();
+    mgraphics.set_source_rgba(0.4, 0.8, 1, 0.9);
+    mgraphics.set_line_width(1);
+    mgraphics.rectangle(Math.round(x0) + 0.5, Math.round(y0) + 0.5, Math.max(0, Math.round(x1) - Math.round(x0)), Math.max(0, Math.round(y1) - Math.round(y0)));
+    mgraphics.stroke();
+}
+
+// drawZoomLabel(w, avoid): corner text with the zoom factors, top right; skipped while it would touch the rectangle
+// avoid (the hover tooltip) so the two never overlap. The meter sits at the bottom right and is not touched.
+function drawZoomLabel(w, avoid) {
+    var txt = zoomV.label();
+    mgraphics.select_font_face("Ableton Sans Medium Regular");
+    mgraphics.set_font_size(9);
+    var tw = mgraphics.text_measure(txt)[0], bx = w - tw - 8, by = 2, bw = tw + 6, bh = 13;
+    if (avoid && bx < avoid.x + avoid.w && bx + bw > avoid.x && by < avoid.y + avoid.h && by + bh > avoid.y) return;
+    mgraphics.set_source_rgba(0, 0, 0, 0.7);
+    mgraphics.rectangle(bx, by, bw, bh);
+    mgraphics.fill();
+    mPrims.label(mgraphics, txt, bx + 3, by + 10, 0.4, 0.8, 1, 1);
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -921,14 +1041,14 @@ function silentFor(layers, w) {
     return silentAll;
 }
 
-// drawLaneGrid(w, h, geo, win, tempo): background grid: the dB grid of every lane (each with its own
+// drawLaneGrid(w, h, geo, win, tempo, zv): background grid: the dB grid of every lane (each with its own
 // centre / scale), the shared time grid over the full height, then the centre line of every lane and a
-// divider between stacked lanes.
-function drawLaneGrid(w, h, geo, win, tempo) {
+// divider between stacked lanes. geo = lane geometry in screen px, zv = zoom view {x0, zx} for the time grid or null.
+function drawLaneGrid(w, h, geo, win, tempo, zv) {
     var i, g;
     if (gridOn) {
         for (i = 0; i < geo.length; i++) gridDraw.drawDbGrid(mgraphics, w, geo[i].mid, geo[i].amp, geo[i].half);
-        gridDraw.drawTimeGrid(mgraphics, w, h, win, tempo, xUnitsMs);
+        gridDraw.drawTimeGrid(mgraphics, w, h, win, tempo, xUnitsMs, zv || undefined);
     }
     for (i = 0; i < geo.length; i++) {
         g = geo[i];
@@ -972,6 +1092,10 @@ function paintBody() {
     var frozen = meta.length > 3 && meta[3] > 0.5;
     var wp = Math.min(w - 1, Math.floor(col * w / COLS));    // pixel containing the write column
     var px = frozen ? w : Math.min(w, Math.floor((col + 0.5) * w / COLS) + 1);   // fresh | ghost split
+    var zoomed = zoomV.active();                                // zoom: visible columns + window part (null at the full view)
+    var xr = zoomed ? zoomV.cols(COLS) : null;
+    var zvw = zoomed ? { x0: zoomV.view().x0, zx: zoomV.zx() } : null;
+    if (zoomed) px = frozen ? w : Math.max(0, Math.min(w, Math.floor((col + 0.5 - xr.c0) * w / xr.span) + 1));
 
     // Side data: only for a non-Mid mode. Missing / unreadable side buffer -> draw Mid, one Console line.
     var sMins = null, sMaxs = null, sideOk = false;
@@ -1005,11 +1129,11 @@ function paintBody() {
     if (effSc !== lastEffSc) { lastEffSc = effSc; invalidate(); }
     var lp = mLanes.plan(effStereo, effSc, scView);
     var layers = lp.layers;
-    var geo = mLanes.layout(lp.lanes, h, gainLin);           // lane y / height / centre / scale
+    var geo = zoomV.mapGeo(mLanes.layout(lp.lanes, h, gainLin), h);   // lane y / height / centre / scale (screen px, zoomed)
     var srcMins = [mins, sMins, cMins], srcMaxs = [maxs, sMaxs, cMaxs], srcBuf = [bufScope, bufSide, bufSc];
 
     // 2) which tiles to redraw
-    T.plan(dataOk, w, h, win, col, wp, COLS);
+    T.plan(dataOk, w, h, win, col, wp, COLS, xr);
     var useIncr = T.useIncr, flags = T.flags, anyDirty = T.anyDirty;
 
     // per layer: min / max + remaining channels (only when something has to be (re)computed) + the lane's y scale
@@ -1020,6 +1144,7 @@ function paintBody() {
         S.begin(srcMins[layers[li].src], srcMaxs[layers[li].src]);
         if (dataOk && anyDirty) S.loadExtra(srcBuf[layers[li].src], drawMode, colorOf(layers[li]).needsBands(), colorOf(layers[li]).needsOverlap());
         S.setScale(gm.amp, gm.mid, gm.h, gm.y);
+        S.setXRange(zoomed ? xr.c0 : 0, zoomed ? xr.span : COLS);
         S.ensure(w);
     }
     var tB = Date.now();
@@ -1040,7 +1165,7 @@ function paintBody() {
     mgraphics.fill();
 
     // grid (under the waveform, per lane; the time grid needs window length + tempo from the meta buffer) + centre lines
-    drawLaneGrid(w, h, geo, win, tempo);
+    drawLaneGrid(w, h, geo, win, tempo, zvw);
 
     if (!dataOk) { if (duckOn) drawDuck(w, h, null, null); paintPeekSum += tB - tA; paintCompSum += tC - tB; paintDrawSum += Date.now() - tC; return; }   // not bound yet
 
@@ -1091,7 +1216,7 @@ function paintBody() {
             try {
                 var pMins = toArray(bufScope.peek(3, 0, COLS)), pMaxs = toArray(bufScope.peek(4, 0, COLS));
                 for (i = 0; i < geo.length; i++) if (geo[i].src === mLanes.SRC_MID) {
-                    clipDraw.cutOff(mgraphics, { w: w, lane: geo[i], cols: COLS, mins: mins, maxs: maxs, pMins: pMins, pMaxs: pMaxs });
+                    clipDraw.cutOff(mgraphics, { w: w, lane: geo[i], cols: COLS, mins: mins, maxs: maxs, pMins: pMins, pMaxs: pMaxs, c0: zoomed ? xr.c0 : 0, span: zoomed ? xr.span : COLS });
                 }
             } catch (eClip) { /* no pre-clip data: nothing to draw */ }
         }
@@ -1112,29 +1237,39 @@ function paintBody() {
 
     // playhead: white 1 px line at the column being written (only if enabled)
     if (showPlayhead && !frozen) {
-        var lx = Math.floor((col + 0.5) * w / COLS) + 0.5;
-        mgraphics.set_source_rgba(1, 1, 1, 1);
-        mgraphics.move_to(lx, 0);
-        mgraphics.line_to(lx, h);
-        mgraphics.stroke();
+        var lx = (zoomed ? Math.floor((col + 0.5 - xr.c0) * w / xr.span) : Math.floor((col + 0.5) * w / COLS)) + 0.5;
+        if (!zoomed || (lx > 0 && lx < w)) {
+            mgraphics.set_source_rgba(1, 1, 1, 1);
+            mgraphics.move_to(lx, 0);
+            mgraphics.line_to(lx, h);
+            mgraphics.stroke();
+        }
     }
 
     // level meter (above the playhead, below the hover readout)
     if (mRect) meterDraw.draw(mgraphics, w, h, meterMode, clipOn);
 
+    // zoom rectangle while it is dragged (no readout then)
+    if (zoomRect) drawZoomRect(w, h);
+
     // hover readout on top of everything: the lane under the mouse decides the level scale and the data
-    if (hover && chipHot) {
+    var hoverRect = null;
+    if (zoomRect) {
+        // dragging a zoom rectangle: no readout
+    } else if (hover && chipHot) {
         // over the threshold tab: no readout
     } else if (hover && duckOn) {
         // Duck On: gain readout instead of the dB tooltip
         var da = trackArea(h);
-        var bend = !drag && mShape.hitPoint(duckPts, hover.x, hover.y - da.top, w, da.h, 8) < 0 &&
-                   mShape.hitHandle(duckPts, hover.x, hover.y - da.top, w, da.h, 7) >= 0;
-        duckDraw.readout(mgraphics, { w: w, top: da.top, h: da.h, pts: duckPts, bend: bend || !!(drag && drag.mode === "bend") }, hover);
+        var bend = !drag && hitPointAt(hover.x, hover.y, w, da) < 0 && hitHandleAt(hover.x, hover.y, w, da) >= 0;
+        hoverRect = duckDraw.readout(mgraphics, duckZoomArgs({ w: w, top: da.top, h: da.h, pts: duckPts, bend: bend || !!(drag && drag.mode === "bend") }), hover);
     } else if (hover) {
         var ln = mLanes.laneAt(geo, hover.y);
-        hoverDraw.drawHover(mgraphics, w, h, ln.mid, ln.amp, srcMins[ln.src], srcMaxs[ln.src], win, tempo, hover, xUnitsMs, COLS, ln.y);
+        hoverRect = hoverDraw.drawHover(mgraphics, w, h, ln.mid, ln.amp, srcMins[ln.src], srcMaxs[ln.src], win, tempo, hover, xUnitsMs, COLS, ln.y, zvw);
     }
+
+    // zoom factors, top right corner (not drawn at the full view; hides while the hover box would overlap it)
+    if (zoomed) drawZoomLabel(w, hoverRect);
 
     // VERIFY (once): gen~ is bound to the buffers and writing to them
     if (!seenGenWrite && col > 0) {
