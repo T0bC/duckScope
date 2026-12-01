@@ -9,7 +9,10 @@
         minors = step / 5 if >= 8 px apart.
  WHY    Pure drawing of the background layer, independent of the waveform. Beats / ms are only a
         labelling of the same fixed x axis (window = x range).
- API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs),
+ ZOOM   drawTimeGrid takes an optional zoom view {x0, zx} (visible part of the window): the lines and labels follow the
+        visible range (finer steps for the visible span). drawDbGrid needs no change: the caller passes the zoomed
+        lane geometry (mid / amp / half in screen px).
+ API    create(prims) -> { drawDbGrid(g, w, mid, amp[, laneHalf]), drawTimeGrid(g, w, h, win, tempo, xUnitsMs[, zv]),
                            lineXs(w, win, tempo, xUnitsMs) }  (lineXs = x of every time-grid line, for snapping)
         (laneHalf = lane half height; one call per lane, the time grid is drawn once over the full height)
         prims = js/scope/prims.js, g = drawing context (the main mgraphics).
@@ -76,9 +79,62 @@ function create(prims) {
         }
     }
 
-    // drawTimeGrid(g, w, h, win, tempo, xUnitsMs): vertical grid (see header). win = window length in
-    // beats, tempo = BPM (only used for ms).
-    function drawTimeGrid(g, w, h, win, tempo, xUnitsMs) {
+    // beatLabel(t): "1.25" style label of a position t beats into the window (beat numbers start at 1)
+    function beatLabel(t) { return String(Math.round((t + 1) * 100) / 100); }
+
+    // drawTimeGridZoom(g, w, h, win, tempo, xUnitsMs, zv): the vertical grid of a zoomed view. zv = {x0, zx}: the view
+    // starts x0 (0..1) into the window and shows 1 / zx of it. Same look as drawTimeGrid, but for the visible range
+    // only: beats get finer minor lines (down to 1/128 beat while >= 12 px apart) and quarter-beat labels when they
+    // fit, ms picks the finer 1 / 2 / 5 x 10^n step for the visible span.
+    function drawTimeGridZoom(g, w, h, win, tempo, xUnitsMs, zv) {
+        var ty = h - 2, k, t, x;
+        if (!xUnitsMs) {
+            var b0 = zv.x0 * win, b1 = b0 + win / zv.zx, pxBeat = w / (b1 - b0);
+            var step = 0.25;
+            while (pxBeat * step / 2 >= 12 && step > 1 / 128) step /= 2;
+            if (pxBeat * step >= 4) {
+                for (k = Math.floor(b0 / step); k * step < b1 + 1e-9; k++) {
+                    t = k * step;
+                    if (t < 0 || t > win - 1e-6 || Math.abs(t - Math.round(t)) < 1e-6) continue;   // majors drawn below
+                    vline(g, (t - b0) * pxBeat, h, 0.12, 0.12, 0.12, 1);
+                }
+            }
+            var stride = Math.max(1, Math.ceil(18 / pxBeat));
+            for (k = Math.max(0, Math.ceil(b0 - 1e-9)); k <= b1 + 1e-9 && k < win - 1e-6; k++) {
+                x = (k - b0) * pxBeat;
+                vline(g, x, h, 0.18, 0.18, 0.18, 1);
+                if (k % stride === 0) label(g, String(k + 1), x + 3, ty, 0.44, 0.44, 0.44, 1);
+            }
+            if (pxBeat * 0.25 >= 36) {                // quarter-beat labels (between the beat numbers)
+                for (k = Math.floor(b0 * 4); k / 4 < b1 + 1e-9; k++) {
+                    t = k / 4;
+                    if (t < 0 || t > win - 1e-6 || k % 4 === 0) continue;
+                    label(g, beatLabel(t), (t - b0) * pxBeat + 3, ty, 0.44, 0.44, 0.44, 1);
+                }
+            }
+        } else {
+            var totalMs = win * 60000 / tempo, m0 = zv.x0 * totalMs, m1 = m0 + totalMs / zv.zx, pxMs = w / (m1 - m0);
+            var mStep = niceStep(50 / pxMs), minor = mStep / 5;
+            if (minor * pxMs >= 8) {
+                for (k = Math.floor(m0 / minor); k * minor < m1 + 1e-9; k++) {
+                    t = k * minor;
+                    if (t < 0 || t >= totalMs || Math.abs(t / mStep - Math.round(t / mStep)) < 1e-6) continue;
+                    vline(g, (t - m0) * pxMs, h, 0.12, 0.12, 0.12, 1);
+                }
+            }
+            for (k = Math.max(0, Math.ceil(m0 / mStep - 1e-9)); k * mStep < m1 + 1e-9 && k * mStep < totalMs; k++) {
+                t = k * mStep;
+                x = (t - m0) * pxMs;
+                vline(g, x, h, 0.18, 0.18, 0.18, 1);
+                label(g, Math.round(t * 10) / 10 + " ms", x + 3, ty, 0.44, 0.44, 0.44, 1);
+            }
+        }
+    }
+
+    // drawTimeGrid(g, w, h, win, tempo, xUnitsMs, zv): vertical grid (see header). win = window length in
+    // beats, tempo = BPM (only used for ms). zv (optional) = {x0, zx} zoom view: draws only the visible part.
+    function drawTimeGrid(g, w, h, win, tempo, xUnitsMs, zv) {
+        if (zv) { drawTimeGridZoom(g, w, h, win, tempo, xUnitsMs, zv); return; }
         var ty = h - 2;                              // label baseline
         var t, x;
         if (!xUnitsMs) {
