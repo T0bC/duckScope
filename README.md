@@ -114,13 +114,18 @@ What duckScope adds is the combination in one Max for Live device:
 
 ## Install
 
-1. Get the device, either:
-    + Download `duckScope.amxd` from a release and put it into your user library.
-    + Or clone the repository and use the folder as is.
+### Frozen release
+
+Release builds are frozen: everything is inside the `.amxd`.
+
+1. Download `duckScope.amxd` from a release and put it into your user library.
 2. Drag it onto an audio track in Live.
 
-- Keep the folder together: the device loads its JavaScript files (`*.js`, `js/`) from next to `duckScope.amxd`.
-- Release builds ship as a frozen device instead.
+### From source
+
+1. Clone the repository and use the folder as is.
+    + Keep the folder together: the device loads its JavaScript files (`*.js`, `js/`) from next to `duckScope.amxd`.
+2. Drag `duckScope.amxd` onto an audio track in Live.
 
 ## Building from source
 
