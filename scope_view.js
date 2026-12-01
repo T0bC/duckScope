@@ -59,6 +59,7 @@
    meter <0|1|2>                    level readout bottom-right (PK / RMS / LUFS): 0 = none, 1 = meter (default), 2 = meter + shade
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
    gain <dB>                        display gain 0..24 dB (waveform + 0 dBFS lines)
+   offset <samples>                 echo of the Offset parameter (delay compensation), the base of the Cmd-click align
    ghost <0|1>                      1 = also show the previous sweep right of the playhead (default), 0 = hide it
    grid <0|1>                       1 = draw dB + time grid (default), 0 = hide it
    xunits <0|1>                     time axis / readout unit: 0 = beats (default), 1 = ms
@@ -79,16 +80,19 @@
                                     ONE global JSON file duckScope-shapes.json (see "PRESET MENU" below).
    shapebuf <name>                  bind the shape buffer (1024 x 1, gen~ reads it); device view renders its points at once
  Outlet 0 (outlets = 1): `shapeedit x0 y0 c0 ...` on mouse-up after an edit (add / move / curve / delete) and after a
-        preset. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
+        preset; `clipthrset <dB>` on the release of a Clip threshold tab drag; `offsetset <samples>` after a Cmd-click align. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
         During a drag the device view re-renders the buffer live, the Big view redraws locally until mouse-up.
  Buffer channels used by the overlay (1-based peek): 8 = minimum applied duck gain per column (0..1).
 
  Mouse (v8ui/jsui event handlers; args x, y, but, cmd, shift, capslock, option, ctrl): onidle/onidleout = hover
  readout, onclick = pin / unpin reference line, ondrag = readout keeps following while the button is held
  (this also gives a working readout if onidle should not fire in v8ui).
+ Cmd-click (Ctrl-click on Windows; Duck On or Off): align. Finds the attack near the click (envelope onset of the
+ largest peak within +/- 24 px, see columns.js findOnset), measures its distance to the nearest time-grid line and adds
+ that many samples to the Offset parameter (`offsetset`), so the transient lands on the line.
  With Duck On: onclick on a mid-handle (circle on every non-flat segment) = bend drag (curve midpoint
-follows the mouse y), dblclick on it = straighten; label "drag = bend" while over it. Priority point > handle > Option > add.
-Also: onclick on a point = drag it; Alt/Option on a segment = curve drag (vertical); else add a point (x snapped
+follows the mouse y), dblclick on it = straighten; label "drag = bend" while over it. Priority point > handle > add.
+Also: onclick on a point = drag it; else add a point (x snapped
  to 1/16 unless Shift) and drag it; ondrag moves, ondrag with but = 0 = mouse-up -> commit + shapeedit; ondblclick on a
  point deletes it. Readout "gain NN %". No pinning. Duck Off: behaviour as before.
 
@@ -96,7 +100,7 @@ Also: onclick on a point = drag it; Alt/Option on a segment = curve drag (vertic
    scope: 2048 frames; channel 1 = column min, 2 = column max, 5/6/7 = low/mid/high band RMS (smoothed),
           9 = first sample, 10 = last sample, 11 = order flag (1 = min before max), 12 = break flag  (1-based)
    meta : frame 0 = current column, 1 = window beats, 2 = playing, 3 = frozen, 4 = tempo BPM,
-          5 = held peak dBFS, 6 = RMS 300 ms dB, 7 = LUFS short-term; <= -119 = silence
+          5 = held peak dBFS, 6 = RMS 300 ms dB, 7 = LUFS short-term; <= -119 = silence, 10 = sample rate Hz
 
  BIG VIEW: the same file also runs in a second v8ui (varname "bigScopeView") inside the patcher
         "p BigView" (its own window). Both copies get every message through send / receive ---view. The big copy
@@ -223,13 +227,16 @@ var meterMode = 1;          // `meter` message: 0 = none, 1 = meter, 2 = meter +
 var duckOn = 0;             // `duck` message: 1 = shape overlay + editing
 var clipOn = 0;             // `clip` message: 1 = clipper on
 var clipThrDb = -6;         // `clipthr` message: clip threshold in dB (-30..0)
+var offsetSmp = 0;          // `offset` message: Offset parameter = delay compensation in samples
+var OFFSET_MIN = -4096, OFFSET_MAX = 131072;   // range of the Offset parameter (samples)
+var ALIGN_RADIUS = 24;      // Cmd-click align: search +/- this many px around the click for the attack (js/scope/columns.js findOnset)
 var clipDelta = 0;          // `clipdelta` message: 1 = clipper delta (removed part) monitored
 var duckCh = 0;             // `duckch` message: 0 Mid+Side, 1 Mid, 2 Side
 var srcMode = 0;            // `srcmode` message: 0 Beat, 1 Audio trigger, 2 MIDI trigger (display only)
 var duckPts = modulesOk ? mShape.presets(0) : null;   // shape points [x, y, curve]; default = Step
 var bufShape = null;        // Buffer object of the shape buffer (device view only), null = not bound
 var SHAPE_N = 1024;         // frames of the shape buffer
-var drag = null;            // active shape drag: {mode: "point"|"curve"|"bend", idx, y0, c0, shift} or null
+var drag = null;            // active shape drag: {mode: "point"|"bend", idx, y0, c0, shift} or null
 var clipPrev = null;        // threshold tab drag: preview threshold in dB (null = no drag)
 var clipGrab = 0;           // threshold tab drag: mouse y minus the upper threshold line y at the press
 var duckEdited = false;     // the current drag changed something (commit emits only then)
@@ -390,6 +397,11 @@ function clipthr(db) {
     if (clipPrev !== null) return;   // a tab drag is active: the preview stays until the release
     clipThrDb = Math.max(-30, Math.min(0, Number(db) || 0));
     mgraphics.redraw();
+}
+
+// offset(n): echo of the Offset parameter (samples); the Cmd-click align adds its correction to this value.
+function offset(n) {
+    offsetSmp = Math.round(Number(n) || 0);
 }
 
 // clipdelta(on): Clip Delta switch, 1 = only the removed part is played.
@@ -661,10 +673,6 @@ function duckDrag(x, y, shift) {
     if (drag.mode === "bend") {
         var q0 = duckPts[drag.idx], q1 = duckPts[drag.idx + 1];
         if (Math.abs(q1[1] - q0[1]) >= 0.01) mShape.setCurve(duckPts, drag.idx, mShape.solveCurve((duckGainAt(y, a) - q0[1]) / (q1[1] - q0[1])));
-    } else if (drag.mode === "curve") {
-        var up = (drag.y0 - y) / Math.max(20, a.h * 0.5);
-        var p0 = duckPts[drag.idx], p1 = duckPts[drag.idx + 1];
-        mShape.setCurve(duckPts, drag.idx, drag.c0 + (p1[1] >= p0[1] ? -up : up));
     } else {
         var nx = Math.max(0, Math.min(1, x / w));
         mShape.movePoint(duckPts, drag.idx, (shift || drag.shift) ? nx : mShape.snapX(nx), duckGainAt(y, a));
@@ -673,18 +681,14 @@ function duckDrag(x, y, shift) {
     renderShape();
 }
 
-// duckDown(x, y, shift, option): mouse down with Duck On: start a point drag, a curve drag or add a point.
-function duckDown(x, y, shift, option) {
+// duckDown(x, y, shift): mouse down with Duck On: start a point drag or a bend drag, or add a point.
+function duckDown(x, y, shift) {
     var w = mgraphics.size[0], a = trackArea(mgraphics.size[1]), ay = y - a.top;
     duckEdited = false;
     var hi = mShape.hitPoint(duckPts, x, ay, w, a.h, 8);
     if (hi >= 0) { drag = { mode: "point", idx: hi, y0: y, c0: 0, shift: !!shift }; return; }
     var bi = mShape.hitHandle(duckPts, x, ay, w, a.h, 7);
     if (bi >= 0) { drag = { mode: "bend", idx: bi, y0: y, c0: duckPts[bi][2], shift: false }; return; }
-    if (option) {
-        var si = mShape.hitSegment(duckPts, x, ay, w, a.h, 8);
-        if (si >= 0) { drag = { mode: "curve", idx: si, y0: y, c0: duckPts[si][2], shift: !!shift }; return; }
-    }
     var nx = Math.max(0, Math.min(1, x / w));
     var ni = mShape.addPoint(duckPts, shift ? nx : mShape.snapX(nx), duckGainAt(y, a));
     if (ni < 0) return;
@@ -762,8 +766,37 @@ function ondrag(x, y, but, cmd, shift) {
     mgraphics.redraw();
 }
 
-// onclick(x, y): pin a reference line at the clicked level; clicking again clears it.
-function onclick(x, y, but, cmd, shift, capslock, option) {
+// alignToGrid(x): Cmd-click align. Reads the main scope columns, finds the attack near x, takes the nearest time-grid
+// line and sends the Offset that moves the attack onto it (`offsetset <samples>`, a real parameter change). Does
+// nothing without data, without an attack in range, without the sample rate in the meta buffer, or when the
+// offset would not change.
+function alignToGrid(x) {
+    if (!modulesOk || !bufScope || !bufMeta) return;
+    var w = mgraphics.size[0];
+    var meta = toArray(bufMeta.peek(1, 0, 11));
+    var win = (meta.length > 1 && meta[1] > 0) ? meta[1] : 0;
+    var tempo = (meta.length > 4 && meta[4] > 0) ? meta[4] : 0;
+    var sr = (meta.length > 10 && meta[10] > 0) ? meta[10] : 0;
+    if (!win || !tempo || !sr) return;
+    var mins = toArray(bufScope.peek(1, 0, COLS)), maxs = toArray(bufScope.peek(2, 0, COLS));
+    if (mins.length < COLS || maxs.length < COLS) return;
+    var onset = mColumns.findOnset(mins, maxs, (x - ALIGN_RADIUS) * COLS / w, (x + ALIGN_RADIUS) * COLS / w + 1, win * 60000 / tempo / COLS);
+    if (onset < 0) return;
+    var xs = gridDraw.lineXs(w, win, tempo, xUnitsMs), target = 0, bestD = Infinity;
+    for (var i = 0; i < xs.length; i++) {
+        var d = Math.abs(xs[i] * COLS / w - onset);
+        if (d < bestD) { bestD = d; target = xs[i] * COLS / w; }
+    }
+    var deltaSmp = (onset - target) / COLS * win * 60 / tempo * sr;   // attack later than the line -> positive
+    var next = Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, Math.round(offsetSmp + deltaSmp)));
+    if (next === offsetSmp) return;
+    offsetSmp = next;
+    outlet(0, "offsetset", next);
+}
+
+// onclick(x, y, but, cmd, shift): Clip threshold tab = drag, Cmd = align the attack at x to the
+// grid, Duck On = edit the shape, else pin a reference line at the clicked level (clicking again clears it).
+function onclick(x, y, but, cmd, shift) {
     hover = { x: x, y: y };
     if (clipChipHit(x, y)) {   // threshold tab first, with Duck on or off
         var cl = clipLaneGeo(mgraphics.size[1]);
@@ -774,7 +807,8 @@ function onclick(x, y, but, cmd, shift, capslock, option) {
         mgraphics.redraw();
         return;
     }
-    if (duckOn && modulesOk) { duckDown(x, y, shift, option); mgraphics.redraw(); return; }   // Duck On: edit, no pin
+    if (cmd) { alignToGrid(x); mgraphics.redraw(); return; }   // Cmd-click: align to the grid, with Duck on or off
+    if (duckOn && modulesOk) { duckDown(x, y, shift); mgraphics.redraw(); return; }   // Duck On: edit, no pin
     if (pinDb !== null) {
         pinDb = null;
     } else if (hoverDraw && mLanes) {
@@ -925,7 +959,7 @@ function paintBody() {
     // 1) peek. toArray() returns peek's array as is (no copy). Min/max + meta every frame
     // (hover, validity); the other channels only when pixels have to be recomputed.
     var bound = !!(bufScope && bufMeta);
-    var meta = bound ? toArray(bufMeta.peek(1, 0, 10)) : [];
+    var meta = bound ? toArray(bufMeta.peek(1, 0, 11)) : [];
     var mins = null, maxs = null;
     if (bound) {
         mins = toArray(bufScope.peek(1, 0, COLS));
