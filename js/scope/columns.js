@@ -18,7 +18,8 @@
           P.silent            1 = pixel below -80 dBFS (not drawn, breaks lines)
           P.keys              color key (-1 for silent), see js/color/pixel_color.js
           P.brk               1 = a buffer column merged into this pixel carries the break flag (transport jump)
-        Per frame: P.begin(mins, maxs) -> P.setScale(amp, mid, h, top) -> P.loadExtra(...) -> P.compute(...).
+        Per frame: P.begin(mins, maxs) -> P.setScale(amp, mid, h, top) -> P.setXRange(c0, span) -> P.loadExtra(...) -> P.compute(...).
+        setXRange: the visible columns (zoom): pixel x covers the columns c0 + x * span / w ...; default 0, COLS = the whole buffer.
  CHANNELS (1-based, as Buffer.peek wants them) 1 min, 2 max, 5 / 6 / 7 low / mid / high band RMS, 9 first
         sample, 10 last sample, 11 order flag (1 = min before max), 12 break flag.
  CHANNEL 13 (optional, 1-based) = total variation of the column (sum of |sample step|). Per pixel:
@@ -76,7 +77,8 @@ function create() {
         mins: null, maxs: null, bl: null, bm: null, bh: null, brkCh: null,
         firsts: null, lasts: null, ords: null, tvs: null,
         needBands: false, haveLine: false,
-        amp: 1, mid: 0, h: 0, top: 0                           // y scale for this frame (lane: top .. top + h)
+        amp: 1, mid: 0, h: 0, top: 0,                          // y scale for this frame (lane: top .. top + h)
+        c0: 0, span: COLS                                      // visible columns for this frame (zoom): first column + count
     };
 
     // ensure(w): (re)allocate the per-pixel work arrays when the width changes.
@@ -103,6 +105,12 @@ function create() {
     // upper edge; default 0 = the whole view, as before).
     P.setScale = function (amp, mid, h, top) {
         P.amp = amp; P.mid = mid; P.h = h; P.top = top || 0;
+    };
+
+    // setXRange(c0, span): the buffer columns the view shows: pixel x covers the columns c0 + x * span / w up to
+    // c0 + (x + 1) * span / w (default 0, COLS = all columns; a smaller span = zoomed in).
+    P.setXRange = function (c0, span) {
+        P.c0 = c0; P.span = span;
     };
 
     // loadExtra(buf, drawMode, wantBands): peek the channels pixel computation needs for this mode:
@@ -144,10 +152,10 @@ function create() {
         var mid = P.mid, amp = P.amp, h = P.h, top = P.top, bot = top + h;   // clamp range of the lane: top .. bot
         var dMins = P.mins, dMaxs = P.maxs, dBL = P.bl, dBM = P.bm, dBH = P.bh, dBrk = P.brkCh, dTv = P.tvs;
         var yTops = P.yTops, yBots = P.yBots, ys = P.ys, brk = P.brk, silent = P.silent, keys = P.keys;
-        var dNeedBands = P.needBands, dHaveLine = P.haveLine;
+        var dNeedBands = P.needBands, dHaveLine = P.haveLine, cOff = P.c0, cSpan = P.span;
         for (var x = xa; x < xb; x++) {
-            var c0 = Math.floor(x * COLS / w);
-            var c1 = Math.max(c0 + 1, Math.floor((x + 1) * COLS / w));
+            var c0 = Math.min(COLS - 1, Math.floor(cOff + x * cSpan / w));
+            var c1 = Math.max(c0 + 1, Math.floor(cOff + (x + 1) * cSpan / w));
             var lo = dMins[c0], hi = dMaxs[c0], bl = 0, bm = 0, bh = 0, cLo = c0, cHi = c0;
             for (var c = c0; c < c1 && c < COLS; c++) {
                 if (dMins[c] < lo) { lo = dMins[c]; cLo = c; }
