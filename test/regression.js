@@ -846,5 +846,223 @@ run("device_inactive", function () {
     active(1); frame();
 });
 
+// ---- rectangle zoom (Option + drag) --------------------------------------------------------------
+// Option flag = 8 in the mouse arguments (x, y, but, cmd, shift, caps, option, ctrl). zdown / zdrag / zup / zdbl: the zoom
+// gestures; zrect(x0, y0, x1, y1) = down, one drag step, up. texts() = text of every show_text of the last frame.
+function zdown(x, y) { onclick(x, y, 1, 0, 0, 0, 8, 0); }
+function zdrag(x, y) { ondrag(x, y, 1, 0, 0, 0, 0, 0); }
+function zup(x, y) { ondrag(x, y, 0, 0, 0, 0, 0, 0); }
+function zrect(x0, y0, x1, y1) { zdown(x0, y0); zdrag((x0 + x1) / 2, (y0 + y1) / 2); zdrag(x1, y1); zup(x1, y1); }
+function zclick(x, y) { zdown(x, y); zup(x, y); }
+function zdbl(x, y) { ondblclick(x, y, 1, 0, 0, 0, 8, 0); }
+function texts() {
+    var o = [];
+    cur.last.forEach(function (c) { if (c.indexOf("show_text ") === 0) o.push(c.substr(10)); });
+    return o;
+}
+// hasText(re): true when a text of the last frame matches re
+function hasText(re) { return texts().some(function (t) { return re.test(t); }); }
+function expectTrue(c, msg) { if (!c) throw new Error(msg); }
+// blits(): the image blit lines of the last frame (tile content hashes: equal = same picture)
+function blits() { return cur.last.filter(function (c) { return c.indexOf("image_surface_draw") === 0; }).join("\n"); }
+function zbegin(meta) { begin("kick"); bind4(); bindShape(); FX.advance(900); frame(meta || { win: 1 }); }
+
+// zoom in once / nested / back / reset / degenerate / limits: label text, view factors, no label at the full view
+[0, 1, 2].forEach(function (m) {
+    run("zoom_levels_m" + m, function () {
+        zbegin(); draw(m);
+        frame(); expectTrue(!hasText(/Opt\/Alt/), "label at the full view");
+        zrect(100, 20, 200, 100); frame();                         // 4.2x / 2.1x
+        expectTrue(hasText(/^4\.2x \/ 2\.1x - Opt\/Alt-click = back$/), "label level 1: " + texts().join("|"));
+        frames(3, 90);
+        zrect(50, 10, 250, 50); frame();                           // nested: 4.2 * 2.1 = 8.8, 2.1 * 4.2 = 8.9
+        expectTrue(hasText(/^8\.8x \/ 8\.9x/), "label level 2: " + texts().join("|"));
+        zclick(100, 80); frame();                                  // one level back
+        expectTrue(hasText(/^4\.2x \/ 2\.1x/), "label after back: " + texts().join("|"));
+        zrect(100, 20, 200, 22); frame();                          // thin in one axis: ignored
+        expectTrue(hasText(/^4\.2x \/ 2\.1x/), "thin rectangle changed the view");
+        zrect(100, 20, 103, 23); frame();                          // click-sized = one level back
+        expectTrue(!hasText(/Opt\/Alt/), "back from level 1 left a label");
+        zclick(100, 80); frame();                                  // back at the full view: nothing
+        zrect(10, 10, 410, 160); zrect(10, 10, 410, 160); zdbl(50, 50); frame();   // two levels, then reset
+        expectTrue(!hasText(/Opt\/Alt/), "reset left a label");
+        zrect(100, 20, 110, 30); frame();                          // 10 px wide: clamps to 16x horizontally
+        expectTrue(hasText(/^16\.0x \/ 16\.9x/), "limit 16x: " + texts().join("|"));
+        zrect(100, 20, 110, 24); frame();                          // 4 px tall, twice: vertical limit 64x
+        zrect(100, 20, 110, 24); frame();
+        expectTrue(hasText(/^16\.0x \/ 64\.0x/), "limit 64x: " + texts().join("|"));
+        zdbl(50, 50); frame();
+    });
+});
+
+// the zoom survives Window / view-mode / resize changes (relative view); stacked + SC lanes zoom as one picture
+run("zoom_relative", function () {
+    zbegin(); stereo(3); sc(1);
+    zrect(100, 20, 200, 100); frame();
+    var v0 = JSON.stringify(zoomV.view());
+    frame({ win: 2 }); frames(2, 80, { win: 4 }); frame({ win: 1 });
+    stereo(0); frame(); stereo(2); frame(); scview(1); frame(); draw(1); frame(); gain(6); frame(); gain(0);
+    mgraphics.size = [840, 338]; onresize(840, 338); frame();
+    expectTrue(JSON.stringify(zoomV.view()) === v0, "view changed");
+    expectTrue(hasText(/^4\.2x \/ 2\.1x/), "label after resize: " + texts().join("|"));
+    onidle(400, 100); frame(); onclick(400, 100); frame();     // hover + pin at the new size
+    zdbl(1, 1); frame();
+    mgraphics.size = [420, 169]; onresize(420, 169); frame();
+});
+
+// hover readout under zoom = the unzoomed readout at the same data position (Time and Cursor; Peak looks at other columns)
+run("zoom_hover", function () {
+    zbegin(); xunits(0);
+    onidle(200, 50); frame();
+    var t0 = texts().filter(function (t) { return /^(Cursor|Time)/.test(t); }).join("|");
+    zrect(105, 0, 210, 84.5); frame();                             // zx 4, zy 2
+    onidle((200 - 105) * 4, 50 * 2); frame();
+    var t1 = texts().filter(function (t) { return /^(Cursor|Time)/.test(t); }).join("|");
+    expectTrue(t0 === t1 && t0.length > 0, "readout differs: " + t0 + " vs " + t1);
+    xunits(1); onidle(200, 50); zdbl(1, 1); frame(); onidle(200, 50); frame();
+    var m0 = texts().filter(function (t) { return /^Time/.test(t); }).join("|");
+    zrect(105, 0, 210, 84.5); onidle(380, 100); frame();
+    var m1 = texts().filter(function (t) { return /^Time/.test(t); }).join("|");
+    expectTrue(m0 === m1 && m0.indexOf("ms") > 0, "ms readout differs: " + m0 + " vs " + m1);
+    onidleout(); frame();
+});
+
+// corner label vs hover box: the label hides while the tooltip would overlap it
+run("zoom_label_hover", function () {
+    zbegin();
+    zrect(100, 20, 200, 100); onidle(100, 100); frame();
+    expectTrue(hasText(/Opt\/Alt-click/), "label missing with a far hover box");
+    onidle(300, 0); frame();
+    expectTrue(!hasText(/Opt\/Alt-click/) && hasText(/^Cursor/), "label overlaps the hover box");
+    onidleout(); meter(1); frame({ win: 1, meter: [-6.2, -14.8, -12.4] });
+    expectTrue(hasText(/Opt\/Alt-click/) && hasText(/^PK/), "label or meter missing");
+});
+
+// grid under zoom: labels follow the visible range (ms: finer step, beats: quarter-beat labels), dB lines + labels follow the vertical zoom
+run("zoom_grid", function () {
+    zbegin(); xunits(1); frame();
+    expectTrue(hasText(/^100 ms$/) && hasText(/^400 ms$/), "unzoomed ms labels: " + texts().join("|"));
+    zrect(105, 0, 157.5, 169); frame();                            // 8x: ms 125 .. 187.5
+    expectTrue(hasText(/^130 ms$/) && hasText(/^180 ms$/) && !hasText(/^100 ms$/), "zoomed ms labels: " + texts().join("|"));
+    zdbl(1, 1); xunits(0); frame({ win: 4 });
+    zrect(105, 0, 210, 169); frame({ win: 4 });                    // 4x of a 4 beat window = one beat: 2 .. 3
+    expectTrue(hasText(/^2$/) && hasText(/^2\.25$/) && hasText(/^2\.5$/) && !hasText(/^4$/), "zoomed beat labels: " + texts().join("|"));
+    zdbl(1, 1); frame({ win: 1 });
+    var db0 = texts().filter(function (t) { return /^-\d+$/.test(t); });
+    zrect(0, 70, 420, 100); frame();                               // vertical zoom around the centre line: the quiet dB lines get room
+    var db1 = texts().filter(function (t) { return /^-\d+$/.test(t); });
+    expectTrue(db0.indexOf("-18") < 0 && db1.indexOf("-18") >= 0 && db1.indexOf("-36") >= 0, "zoomed dB labels: " + db0.join(",") + " vs " + db1.join(","));
+});
+
+// Cmd-click align under zoom gives the same offsetset as unzoomed for the same transient
+run("zoom_align", function () {
+    alignBegin(); burst(266, 10, 0.8);
+    mdown(60, 80, false, true); expectOut("offsetset 117");
+    offset(0); zrect(30, 0, 120, 169); frame();                    // zx 4.67, zy 1
+    mdown(zoomV.mapX(266 * 420 / 2048, 420), 80, false, true); expectOut("offsetset 117");
+    offset(0); zrect(60, 20, 120, 100); frame();                   // nested, vertical zoom too
+    mdown(zoomV.mapX(266 * 420 / 2048, 420), 40, false, true); expectOut("offsetset 117");
+    offset(0); zdbl(1, 1); xunits(1); frame();                     // ms grid: nearest line of the full view
+    mdown(60, 80, false, true); var a = TEST.out[TEST.out.length - 1];
+    zrect(30, 0, 120, 169); frame();
+    offset(0); mdown(zoomV.mapX(266 * 420 / 2048, 420), 80, false, true);
+    expectTrue(TEST.out[TEST.out.length - 1] === a, "ms align differs: " + a + " vs " + TEST.out[TEST.out.length - 1]);
+});
+
+// shape editing under zoom: point drag (snap 1/16 of the Window, Shift free), add, delete, bend, same result as unzoomed
+run("zoom_duck", function () {
+    function edits() { return TEST.out.filter(function (o) { return o.indexOf("0 shapeedit") === 0; }); }
+    function lastEdit() { var e = edits(); return e.length ? e[e.length - 1] : "(none)"; }
+    duckBegin(0, 0, 0); gestureShape(); duck(1);
+    var area = trackArea(169);
+    mdown(252, area.top); mdrag(272, 60); mup(272, 60); frame();       // unzoomed: point (0.6, 1) -> (0.625 snapped, gain 0.6485)
+    var ref = lastEdit();
+    expectTrue(ref.indexOf("shapeedit 0 0 -0.48 0.625 0.6485") > 0, "reference drag: " + ref);
+    gestureShape(); frame();
+    zrect(105, 0, 315, 169); frame();                                   // zx 2
+    var sx = zoomV.mapX(252, 420), a1 = trackArea(169);
+    mdown(sx, a1.top); mdrag(sx + 40, 60); mup(sx + 40, 60); frame();
+    expectTrue(lastEdit() === ref, "zoomed point drag: " + lastEdit() + " vs " + ref);
+    gestureShape(); zdbl(1, 1);
+    zrect(105, 0, 315, 84.5); frame();                                  // zx 2, zy 2: area top / height scale with y
+    var a2 = trackArea(169), sx2 = zoomV.mapX(252, 420);
+    mdown(sx2, a2.top); mdrag(sx2 + 40, a2.top + 58 * 2); mup(sx2 + 40, a2.top + 58 * 2); frame();
+    expectTrue(lastEdit() === ref, "zoomed point drag (2x vertical): " + lastEdit() + " vs " + ref);
+    mdown(zoomV.mapX(100, 420), a2.top + 40, true); mup(zoomV.mapX(100, 420) + 1, a2.top + 40); frame();   // Shift: free x, adds a point
+    var e0 = edits(), pts0 = e0[e0.length - 1].split(" ").length;
+    ondblclick(zoomV.mapX(100, 420) + 1, a2.top + 40); frame();                                              // delete it under the zoom
+    var e1 = edits();
+    expectTrue(e1.length === e0.length + 1 && e1[e1.length - 1].split(" ").length === pts0 - 3, "delete under zoom: " + e1.slice(-2).join(" || "));
+    preset(1); zdbl(1, 1); zrect(0, 0, 210, 169); frame();                // Pump: bend handle of segment 0 at window x 0.25
+    var a3 = trackArea(169), hx = zoomV.mapX(105, 420), hy = a3.top + (1 - 0.03998988) * a3.h;
+    onidle(hx, hy); frame();
+    expectTrue(hasText(/^drag = bend$/), "bend label under zoom: " + texts().join("|"));
+    mdown(hx, hy); mdrag(hx, a3.top + 0.3 * a3.h); mup(hx, a3.top + 0.3 * a3.h); frame();
+    ondblclick(hx, a3.top + 0.7 * a3.h); frame();                         // straighten
+    onidleout(); zdbl(1, 1); frame();
+});
+
+// pin + clip tab under zoom: same dB value at the same data position; the tab drag sends the same threshold
+run("zoom_pin_clip", function () {
+    clipBegin(-6, 0, false, 0);
+    duck(0);
+    onclick(200, 50); frame();                                            // pin, unzoomed
+    var p0 = texts().filter(function (t) { return / dB$/.test(t); }).join("|");
+    onclick(200, 50); frame();                                            // unpin
+    zrect(105, 0, 210, 84.5); frame();
+    onclick((200 - 105) * 4, 100); frame();
+    var p1 = texts().filter(function (t) { return / dB$/.test(t); }).join("|");
+    expectTrue(p0.length > 0 && p0 === p1, "pin differs: " + p0 + " vs " + p1);
+    onclick((200 - 105) * 4, 100); frame();
+    zdbl(1, 1); frame();
+    var l0 = clipLaneGeo(169), y0 = l0.mid - clipDraw.thrPx(l0, -6);
+    mdown(10, y0); mdrag(10, y0 - 13); mup(10, y0 - 13); frame();
+    var ref = TEST.out[TEST.out.length - 1];
+    clipthr(-6);
+    zrect(0, 0, 420, 84.5); frame();                                      // vertical 2x: the -6 dB line is at y 86.5
+    var l1 = clipLaneGeo(169), y1 = l1.mid - clipDraw.thrPx(l1, -6);
+    mdown(10, y1); mdrag(10, y1 - 26); mup(10, y1 - 26); frame();
+    expectTrue(ref.indexOf("clipthrset") >= 0 && TEST.out[TEST.out.length - 1] === ref, "tab drag under zoom: " + TEST.out[TEST.out.length - 1] + " vs " + ref);
+    onidle(10, y1 - 26); frame();
+});
+
+// incremental tiles while zoomed: after every frame the composited tiles equal a full redraw (writer moving inside / outside the view, wrapping)
+[0, 1, 2].forEach(function (m) {
+    run("zoom_tiles_m" + m, function () {
+        zbegin(); draw(m);
+        [[100, 0, 210, 169], [300, 40, 400, 120]].forEach(function (r) {
+            zdbl(1, 1); zrect(r[0], r[1], r[2], r[3]);
+            for (var i = 0; i < 22; i++) {
+                FX.advance(130); frame();
+                var b1 = blits(); invalidate(); frame();
+                expectTrue(b1 === blits(), "tiles stale at step " + i + " view " + r.join(","));
+            }
+        });
+        playhead(1); frames(3, 200); ghost(0); frames(3, 200);          // playhead + Ghost Off while zoomed
+        frame({ win: 1, frozen: true });
+    });
+});
+run("zoom_tiles_full", function () {
+    zbegin(); TEST.failMG = true; frames(2, 100);                         // forced full redraw while zoomed
+    zrect(100, 20, 200, 100); frames(4, 300); zdbl(1, 1); frames(2, 100);
+});
+run("zoom_overlays", function () {
+    clipBegin(-6, 0, false, 0); duck(1); gestureShape(); playhead(1);
+    zrect(100, 20, 200, 100); frames(3, 120, { win: 1, meter: [-0.5, -14.8, -12.4], clip: [3.2, -0.4] });
+    onidle(150, 60); frame(); onidleout();
+    zrect(120, 30, 160, 60); frame();
+    clip(0); duck(0); frame(); zdbl(1, 1); frame();
+});
+
+// no zoom effect after a reset: the picture after Option-double-click equals a never-zoomed one (same data, all tiles redrawn)
+run("zoom_none_identical", function () {
+    zbegin(); stereo(3); sc(1); duck(1); playhead(1);
+    invalidate(); frame();
+    var h0 = hashStr(cur.last.join("\n"));
+    zrect(100, 20, 200, 100); frame(); zrect(120, 30, 160, 60); frame(); zclick(10, 10); frame(); zdbl(1, 1);
+    onidleout(); invalidate(); frame();
+    expectTrue(hashStr(cur.last.join("\n")) === h0, "picture after the reset differs from the never-zoomed one");
+});
+
 // output: one JSON document between markers (jsc prints everything to stdout)
 print("@@RESULT@@" + JSON.stringify({ mode: TEST.reqMode, loader: Object.keys(LOADER), results: RESULTS }));
