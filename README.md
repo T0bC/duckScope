@@ -36,6 +36,7 @@ What duckScope adds is the combination in one Max for Live device:
     + dB grid, beat / ms grid, Ghost (previous sweep), Freeze.
     + Offset (samples): compensates the latency of devices before duckScope, which Live does not apply to the beat clock. Cmd-click a transient to snap it to the grid.
     + Hover readout with a pinnable level line.
+    + Zoom: Option+drag (Alt+drag on Windows) a rectangle; Option/Alt-click steps back, Option/Alt-double-click resets.
 - **Level meter** (lower right of the scope), measured on what the scope shows:
     + Peak (held 2 s, red above 0 dBFS), RMS (300 ms), short-term LUFS (3 s, ITU-R BS.1770).
     + *Meter* menu: No Meter, Meter (default), Meter + Shade (dark background behind the numbers).
