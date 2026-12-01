@@ -4,6 +4,7 @@
  WHAT   Reads the channels gen~ writes into the scope buffer and reduces the
         2048 buffer columns to one entry per screen pixel: y of the column min / max, the 4 y values of
         Line mode (first, a, b, last in signal order), a silent flag, the color key and the break flag.
+        findOnset: the attack column near a click (Cmd-click align).
  WHY    This is the only place that knows the buffer channel layout and how columns merge into
         pixels; draw_wave.js only reads the finished per-pixel arrays, so Stereo modes (Mid / Side /
         sidechain lanes) add more sources here without touching the stroke builders.
@@ -36,6 +37,35 @@ var SILENCE = 0.0001;        // -80 dBFS: columns quieter than this are not draw
 function toArray(v) {
     if (v === undefined || v === null) return [];
     return (typeof v === "number") ? [v] : v;
+}
+
+// findOnset(mins, maxs, c0, c1, colMs): attack column near a click. Level per column v = max(|min|, |max|), then a
+// peak-hold envelope (release ~5 ms, colMs = duration of one column in ms) started one search width before c0 so it
+// is settled. peak = highest envelope column in c0..c1-1 (clamped to the buffer); pre = the lowest envelope value
+// before it (at column cmin). The onset is the first column after cmin whose envelope reaches pre + 20 % of
+// (peak - pre): robust against a sustained bass under the kick and against a first lobe smaller than a later one.
+// Returns -1 when there is nothing to align: silence (peak below SILENCE) or no clear attack (peak below 1.4 x pre, i.e. a jump of less than ~3 dB).
+function findOnset(mins, maxs, c0, c1, colMs) {
+    var n = Math.min(mins.length, maxs.length);
+    c0 = Math.max(0, Math.floor(c0)); c1 = Math.min(n, Math.ceil(c1));
+    if (c1 <= c0) return -1;
+    var s = Math.max(0, c0 - (c1 - c0));
+    var rel = Math.exp(-Math.max(colMs, 0) / 5);
+    var env = new Float64Array(c1 - s), c, e = 0;
+    for (c = s; c < c1; c++) {
+        e = Math.max(Math.max(Math.abs(mins[c]), Math.abs(maxs[c])), e * rel);
+        env[c - s] = e;
+    }
+    var peak = c0;
+    for (c = c0; c < c1; c++) if (env[c - s] > env[peak - s]) peak = c;
+    var ePk = env[peak - s];
+    if (ePk < SILENCE) return -1;
+    var cmin = s, pre = env[0];
+    for (c = s + 1; c <= peak; c++) if (env[c - s] < pre) { pre = env[c - s]; cmin = c; }
+    if (ePk < 1.4 * pre) return -1;
+    var lim = pre + 0.2 * (ePk - pre);
+    for (c = cmin + 1; c <= peak; c++) if (env[c - s] >= lim) return c;
+    return peak;
 }
 
 // create(): new pixel store (see header)
@@ -162,5 +192,5 @@ function create() {
 }
 
 if (typeof module !== "undefined") {
-    module.exports = { create: create, toArray: toArray, COLS: COLS, SILENCE: SILENCE };
+    module.exports = { create: create, toArray: toArray, findOnset: findOnset, COLS: COLS, SILENCE: SILENCE };
 }
