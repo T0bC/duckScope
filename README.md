@@ -17,6 +17,8 @@ What duckScope adds is the combination in one Max for Live device:
 - **One beat clock** for scope and ducker: the duck shape is drawn on the waveform it ducks, and the sidechain sits in the same view.
 - **Free and open source** (GPL-3.0).
 
+**DISCLAIMER**: This device was build with the help of Claude Code.
+
 ## Overview
 
 <p align="center">
