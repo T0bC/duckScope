@@ -179,7 +179,7 @@ var FX = (function () {
                 SC.d[11][c] = 1; SC.d[11][(c + COLS - 1) % COLS] = 1;     // ... and the sidechain
             }
         },
-        // setMeta(o): publish meta {win, frozen, tempo, playing, meter:[pk, rms, lufs]}; column = current write position
+        // setMeta(o): publish meta {win, frozen, tempo, playing, meter:[pk, rms, lufs], clip:[gr, tp], sr}; column = current write position
         setMeta: function (o) {
             o = o || {};
             M[0] = colNow; M[1] = o.win === undefined ? 1 : o.win; M[2] = o.playing === undefined ? 1 : o.playing;
@@ -187,6 +187,10 @@ var FX = (function () {
             if (o.meter) {   // o.meter = [peak, rms, lufs] dB -> meta frames 5..7 (buffer grows to 16 frames)
                 if (M.length < 16) { var nm = new Float64Array(16); nm.set(M); TEST.store.m.d[0] = nm; TEST.store.m.frames = 16; M = nm; }
                 for (var i = 0; i < 3; i++) M[5 + i] = o.meter[i];
+            }
+            if (o.sr) {   // o.sr = sample rate in Hz -> meta frame 10
+                if (M.length < 16) { var nm3 = new Float64Array(16); nm3.set(M); TEST.store.m.d[0] = nm3; TEST.store.m.frames = 16; M = nm3; }
+                M[10] = o.sr;
             }
             if (o.clip) {   // o.clip = [gain reduction dB, true peak dBTP] -> meta frames 8, 9
                 if (M.length < 16) { var nm2 = new Float64Array(16); nm2.set(M); TEST.store.m.d[0] = nm2; TEST.store.m.frames = 16; M = nm2; }
