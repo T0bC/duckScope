@@ -20,8 +20,9 @@
         and Slope are not modelled (Depth alone). Scope shows Post multiplies min / max / first / last / total variation / band
         levels by g (Duck Ch Mid = mid stream only, Side = side only); Pre leaves them untouched. Clip (Hard curve for every Curve
         choice) writes the pre-clip min / max to ch 2 / 3 and clamps the stream to the threshold; Delta keeps only the removed
-        part (ch 2 / 3 = 0). Total variation and band levels are scaled by the clipped / pre-clip peak ratio. Offset shifts the
-        column clock: column a shows the data of beat position a - Offset.
+        part (ch 2 / 3 = 0). Total variation and band levels are scaled by the clipped / pre-clip peak ratio. Offset (samples,
+        the device's delay compensation) delays the column clock: pos = beat - Offset * tempo / (60 * sample rate), so column a
+        shows the data of beat position a + Offset in beats; the demo assumes 48 kHz.
  METER  Meta channels 5..9 are estimates from the processed base columns: 5 = peak of the last 2 s, 6 = RMS of the last 0.3 s,
         7 = LUFS-S approximated by the RMS of the last 3 s minus 0.7 dB (no K weighting), 8 = held (2 s) clip gain reduction in dB
         (0 while Clip is off), 9 = same as the peak; -120 while stopped or silent.
@@ -35,6 +36,7 @@
     var NCH = 13;               // channels per column buffer
     var VIEW_W = 420, VIEW_H = 169;   // the device view size in CSS pixels
     var FRAME_MS = 1000 / 30;   // paint rate of the device (a 30 fps metro)
+    var SAMPLE_RATE = 48000;    // sample rate assumed for converting the Offset (samples) to beats
     var WINDOWS = [0.5, 1, 2, 4, 8, 16];   // Window choices in beats (1/2 beat .. 4 bars)
 
     var decoded = {};           // id -> { bpm, loopBeats, cols, mid: [Float32Array x 13], side: [...] | null }
@@ -242,9 +244,9 @@
     }
 
     // writeAll(A, k, force): write absolute window column A to the main, side and sidechain buffers; the data comes from
-    // the column's own time (A minus the Offset shift). force = render although stopped (Freeze re-render).
+    // the column's own time (A plus the Offset shift). force = render although stopped (Freeze re-render).
     function writeAll(A, k, force) {
-        var col = mod(A, COLS), b = mod((A - D.offCols) * k, BASE), st = root.SHIM.store;
+        var col = mod(A, COLS), b = mod((A + D.offCols) * k, BASE), st = root.SHIM.store;
         var on = (D.playing || force) && D.sig;
         var g = on ? colGain(b, k) : 1;
         writeColumn(st["---scope0"], col, on ? D.sig.mid : null, b, k, 0, g);
@@ -329,11 +331,12 @@
     function step(now) {
         var bpm = D.sig ? D.sig.bpm : 123, W = D.win, k = W * 2;
         D.perBeat = D.sig ? BASE / D.sig.loopBeats : 4096;
-        D.offCols = Math.round(D.p.offset / W * COLS);
+        var offBeats = D.p.offset * bpm / (60 * SAMPLE_RATE);   // Offset in beats (device: pos = beat - offBeats)
+        D.offCols = Math.round(offBeats / W * COLS);
         if (shapeChanged() && D.p.duck) { D.backfill = true; D.meterAt = 0; if (!D.playing && D.freeze) D.rerender = true; }
         if (D.sinceDirty) buildOnsets();
         var p = (now - D.t0) / 1000 * bpm / 60;
-        var A = Math.floor((p + D.p.offset) / W * COLS);
+        var A = Math.floor((p - offBeats) / W * COLS);
         if (D.backfill || A - D.lastA > COLS + 1) { D.lastA = A - COLS - 1; D.backfill = false; }
         var hold = !D.playing && D.freeze;               // Freeze: keep the picture while stopped
         if (!hold) for (var a = D.lastA + 1; a < A; a++) writeAll(a, k, false);
