@@ -60,12 +60,13 @@
         e.style.width = c.rect[2] + "px"; e.style.height = c.rect[3] + "px";
     }
 
-    // fmt(c, v): display text of a float value by the box's unit style (1 float, 3 Hz, 4 dB, 5 percent).
+    // fmt(c, v): display text of a float value by the box's unit style (1 float, 3 Hz, 4 dB, 5 percent, 9 samples).
     function fmt(c, v) {
         if (c.unit === 4) return v.toFixed(1) + " dB";
         if (c.unit === 5) return Math.round(v) + " %";
         if (c.unit === 3) return Math.round(v) + " Hz";
         if (c.unit === 1) return v.toFixed(3);
+        if (c.unit === 9) return Math.round(v) + " smp";
         return v.toFixed(2);
     }
 
@@ -261,7 +262,8 @@
         e.addEventListener("pointerdown", function (ev) {
             var f = toFrac(c, V[c.id]);
             startDrag(ev, function (dy, shift) {
-                f = clamp(f + dy * (shift ? 0.0005 : 0.005), 0, 1);
+                // a sample-count box (unit 9) spans a huge range: drag 8x finer so single samples can be reached
+                f = clamp(f + dy * (shift ? 0.0005 : 0.005) / (c.unit === 9 ? 8 : 1), 0, 1);
                 var s = stepOf(c);
                 setValue(c.id, Math.round(fromFrac(c, f) / s) * s);
             });
