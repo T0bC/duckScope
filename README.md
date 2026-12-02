@@ -6,6 +6,8 @@ A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-colo
   <a href="https://t0bc.github.io/duckScope/"><img src="site/media/duckscope-hero.gif" width="548" alt="duckScope: a bass line ducked by the kick on the sidechain, the duck shape drawn on the scope"></a>
 </p>
 
+**[Try the demo in your browser](https://t0bc.github.io/duckScope/)**: the real scope drawing code on precomputed data, no Live needed. **[Download the latest release](https://github.com/T0bC/duckScope/releases/latest)**.
+
 ## Background
 
 duckScope is not a new kind of tool. Each of its parts already exists as an established plugin, and I used these side by side before duckScope:
