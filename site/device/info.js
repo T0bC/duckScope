@@ -86,14 +86,14 @@ window.DUCKUI_PATCH = [
   "texton": "",
   "fontsize": null,
   "enum": null,
-  "init": 0.0,
-  "min": -0.125,
-  "max": 0.125,
-  "unit": 1,
+  "init": 0,
+  "min": -4096,
+  "max": 131072,
+  "unit": 9,
   "exp": null,
   "short": "Offset",
   "title": "Offset",
-  "info": "Shifts the sweep start by up to 1/8 beat earlier or later. In Beat mode the duck shape moves with it."
+  "info": "Delay compensation in samples. Live does not delay the beat clock for latent devices before this one, so set this to their latency: hover over a device title in Live to read it; on the main track use the largest latency of any single track. Re-check after a sample-rate change. Cmd-click a transient in the scope (Ctrl-click on Windows) to snap it to the nearest grid line."
  },
  {
   "id": "Draw",
