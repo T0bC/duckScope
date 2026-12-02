@@ -1,5 +1,13 @@
 # duckScope
 
+[![Latest release](https://img.shields.io/github/v/release/T0bC/duckScope?label=release)](https://github.com/T0bC/duckScope/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/github/license/T0bC/duckScope)](LICENSE)
+[![Ableton Live 12](https://img.shields.io/badge/Ableton%20Live-12-black)](#requirements)
+[![Max for Live](https://img.shields.io/badge/Max%20for%20Live-device-blueviolet)](#requirements)
+[![Platform: macOS tested](https://img.shields.io/badge/platform-macOS%20tested-lightgrey)](#requirements)
+[![Demo](https://img.shields.io/badge/demo-in%20your%20browser-c76a00)](https://t0bc.github.io/duckScope/)
+[![Downloads](https://img.shields.io/github/downloads/T0bC/duckScope/total)](https://github.com/T0bC/duckScope/releases)
+
 A Max for Live audio effect for Ableton Live 12: a **beat-synced, frequency-coloured oscilloscope** with a **drawable beat / sidechain / MIDI ducker** and an **oversampled clipper** on top of it.
 
 <p align="center">
