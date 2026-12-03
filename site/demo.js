@@ -20,12 +20,13 @@
         and Slope are not modelled (Depth alone). Scope shows Post multiplies min / max / first / last / total variation / band
         levels by g (Duck Ch Mid = mid stream only, Side = side only); Pre leaves them untouched. Clip (Hard curve for every Curve
         choice) writes the pre-clip min / max to ch 2 / 3 and clamps the stream to the threshold; Delta keeps only the removed
-        part (ch 2 / 3 = 0). Total variation and band levels are scaled by the clipped / pre-clip peak ratio. Offset (samples,
-        the device's delay compensation) delays the column clock: pos = beat - Offset * tempo / (60 * sample rate), so column a
-        shows the data of beat position a + Offset in beats; the demo assumes 48 kHz.
+        part (ch 2 / 3 = 0). Total variation and band levels are scaled by the clipped / pre-clip peak ratio. Offset (the
+        trim in ms) delays the column clock: pos = beat - (pdc + trim * sample rate / 1000) * tempo / (60 * sample rate) with
+        pdc = 0 (the demo has no upstream devices, Auto Offset only changes the corner text), so column a shows the data of
+        beat position a + offset in beats; the demo assumes 48 kHz.
  METER  Meta channels 5..9 are estimates from the processed base columns: 5 = peak of the last 2 s, 6 = RMS of the last 0.3 s,
         7 = LUFS-S approximated by the RMS of the last 3 s minus 0.7 dB (no K weighting), 8 = held (2 s) clip gain reduction in dB
-        (0 while Clip is off), 9 = same as the peak; -120 while stopped or silent.
+        (0 while Clip is off), 9 = same as the peak; -120 while stopped or silent. Channel 10 = the assumed sample rate.
 */
 
 "use strict";
@@ -36,7 +37,8 @@
     var NCH = 13;               // channels per column buffer
     var VIEW_W = 420, VIEW_H = 169;   // the device view size in CSS pixels
     var FRAME_MS = 1000 / 30;   // paint rate of the device (a 30 fps metro)
-    var SAMPLE_RATE = 48000;    // sample rate assumed for converting the Offset (samples) to beats
+    var SAMPLE_RATE = 48000;    // sample rate assumed for converting the Offset trim (ms) to samples and beats
+    var PDC_SMP = 0;            // automatic offset of the upstream devices in samples: none in the demo
     var WINDOWS = [0.5, 1, 2, 4, 8, 16];   // Window choices in beats (1/2 beat .. 4 bars)
 
     var decoded = {};           // id -> { bpm, loopBeats, cols, mid: [Float32Array x 13], side: [...] | null }
@@ -331,7 +333,8 @@
     function step(now) {
         var bpm = D.sig ? D.sig.bpm : 123, W = D.win, k = W * 2;
         D.perBeat = D.sig ? BASE / D.sig.loopBeats : 4096;
-        var offBeats = D.p.offset * bpm / (60 * SAMPLE_RATE);   // Offset in beats (device: pos = beat - offBeats)
+        var offSmp = PDC_SMP + D.p.offset * SAMPLE_RATE / 1000;   // effective offset in samples (device: pdc + trim)
+        var offBeats = offSmp * bpm / (60 * SAMPLE_RATE);         // in beats (pos = beat - offBeats)
         D.offCols = Math.round(offBeats / W * COLS);
         if (shapeChanged() && D.p.duck) { D.backfill = true; D.meterAt = 0; if (!D.playing && D.freeze) D.rerender = true; }
         if (D.sinceDirty) buildOnsets();
@@ -351,7 +354,7 @@
         var m = root.SHIM.store["---meta"].d[0];
         if (!hold) m[0] = mod(A, COLS); m[1] = W; m[2] = D.playing ? 1 : 0; m[3] = 0; m[4] = bpm;
         m[5] = D.meter[0]; m[6] = D.meter[1]; m[7] = D.meter[2];
-        m[8] = D.p.clip ? D.heldGr : 0; m[9] = D.meter[0];
+        m[8] = D.p.clip ? D.heldGr : 0; m[9] = D.meter[0]; m[10] = SAMPLE_RATE;
     }
 
     // frame(ts): requestAnimationFrame callback; step the data, then paint at the device's frame rate.
@@ -422,7 +425,7 @@
         return [e.clientX - r.left, e.clientY - r.top];
     }
 
-    // bindMouse(canvas): hover readout, click-to-pin and drag, mapped to the device's mouse handlers.
+    // bindMouse(canvas): hover readout, click-to-pin, drag and Cmd / Ctrl-click (align to the grid), mapped to the device's mouse handlers.
     function bindMouse(canvas) {
         canvas.addEventListener("mousemove", function (e) {
             var m = mouseXY(e, canvas);
@@ -432,7 +435,7 @@
         canvas.addEventListener("mousedown", function (e) {
             var m = mouseXY(e, canvas);
             D.drag = true;
-            root.onclick(m[0], m[1], 1, 0, e.shiftKey ? 1 : 0, 0, e.altKey ? 1 : 0);
+            root.onclick(m[0], m[1], 1, (e.metaKey || e.ctrlKey) ? 1 : 0, e.shiftKey ? 1 : 0, 0, e.altKey ? 1 : 0);
         });
         root.addEventListener("mouseup", function (e) {
             if (!D.drag) return;
