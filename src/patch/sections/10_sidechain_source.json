@@ -43,6 +43,7 @@
     {"patchline": {"source": ["obj-320", 0], "destination": ["obj-485", 6]}},
     {"patchline": {"source": ["obj-320", 0], "destination": ["obj-493", 0]}},
     {"patchline": {"source": ["obj-320", 0], "destination": ["obj-486", 0]}},
-    {"patchline": {"source": ["obj-320", 0], "destination": ["obj-487", 0]}}
+    {"patchline": {"source": ["obj-320", 0], "destination": ["obj-487", 0]}},
+    {"patchline": {"source": ["obj-320", 0], "destination": ["obj-499", 0]}}
   ]
 }
