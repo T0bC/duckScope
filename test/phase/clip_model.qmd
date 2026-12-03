@@ -546,7 +546,7 @@ print("assuming ~1 Gmult/s of effective scalar gen~ throughput on one core: %.1f
 | Safety stage | **none by default** (base-rate clamp rejected: it puts the alias back at about -28 dB); an optional look-ahead true-peak limiter (16 samples extra latency) if a strict true-peak ceiling is wanted, always for M/S | band-limited clipping inherently overshoots by about 2 dB true peak (4/pi for a clipped sine) |
 | CPU | F = 4, Hard, ADAA2: **110 multiply-equivalents per sample per channel**, 10.6 Mmult/s stereo at 48 kHz (about 1 % of one core); F = 8: 166 (16 Mmult/s) | |
 
-Uncertain / to verify before building: the ADAA2 formula is my own derivation (it matches the identity-curve linear part to 1e-14 and a brute-force
+Caveats: the ADAA2 formula is my own derivation (it matches the identity-curve linear part to 1e-14 and a brute-force
 reference to 5e-5, limited by the reference); the true-peak meter is my own 48-tap design (reads 0.13 dB low for a fs/4 sine) and not
 the standard's coefficient table; the multiply counts use rough costs for the curves and ignore adds, delay lines and gen~ overhead; below-threshold
 numbers for Cubic / Quintic / Tanh depend on the curve definitions chosen here.
