@@ -10,9 +10,8 @@ Why:  The device loads modules from subfolders with require("js/scope/x.js") etc
       (or just reload scope_view.js), test again.
 Use:  python3 tools/flatten_js.py [project_root]     (default: the device folder this tool is in)
       The old js/ folders are removed if empty. Not reversible by the tool (use git to undo). Afterwards
-      tools/run_tests.py's modes "sub"/"dot" no longer apply to the flat layout; check it with
+      tools/run_tests.py's modes "sub"/"dot" do not apply to the flat layout; check it with
       `jsc test/mocks.js test/fixtures.js test/regression.js -- <root> bare` (0 diffs expected).
-Phases: 3d.
 """
 
 import re
