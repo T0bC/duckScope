@@ -22,11 +22,10 @@
    buffers message: matrix (3 modes x 2 ramps x 3 draw modes x incr / full), resize, hover + pin in both Stacked lanes and in
    the single-lane modes, switching incl. back to Mid and out-of-range values, missing side buffer (fallback to Mid, one
    Console line), paint Console lines, signal kinds, Ghost off, freeze, jumps.
- Sidechain (sc_*): sidechain layer via `sc` / `scview` / `scramp` and the 4-argument buffers message: sc off (= today),
+ Sidechain (sc_*): sidechain layer via `sc` / `scview` / `scramp` and the 4-argument buffers message: sc off (= no SC layer),
    SC View Lane above / On top x Stereo Mid / Side / Overlay / Stacked x incr / full x ramps / draw modes, SC Ramp change,
    missing sc buffer, hover + pin in the SC lane, resize, switching, Console lines, signal kinds.
  Usage: jsc mocks.js fixtures.js regression.js -- <deviceRoot> [requireMode]
- PHASES 4b-2 (sidechain scenarios), 4a (stereo scenarios), 3d.
 */
 
 var ENTRY = "scope_view.js";
@@ -70,7 +69,7 @@ function frames(n, step, meta) {
 
 // finish(name): store the scenario result with summary counters
 function finish(name) {
-    // the module-loader info line (added in Phase 3d, absent from the golden) is checked separately
+    // the module-loader info line (not part of the golden) is checked separately
     var posts = TEST.posts.filter(function (p) {
         if (p.indexOf(": modules loaded via") > 0) { if (p.indexOf("[big]") < 0) LOADER[p] = 1; return false; }
         return true;
@@ -213,8 +212,8 @@ run("unbound", function () {
     });
 });
 
-// ---------------------------------------------------------------- Stereo modes (Mid scenarios above are unchanged)
-// bind3(): the buffers message with the side buffer as third argument (as the patch sends it since 4a)
+// ---------------------------------------------------------------- Stereo modes
+// bind3(): the buffers message with the side buffer as third argument (as the patch sends it)
 function bind3() { buffers("s", "m", "side"); }
 
 // mkSide(): a fresh side buffer record (zeroed; filled by the next FX.advance) for the "buffer comes back" step
@@ -362,8 +361,8 @@ run("stereo_console_full", function () {
 });
 
 
-// ---------------------------------------------------------------- sidechain layer (all scenarios above unchanged)
-// bind4(): the buffers message with the side and sc buffers (as the patch sends it since 4b-2)
+// ---------------------------------------------------------------- sidechain layer
+// bind4(): the buffers message with the side and sc buffers (as the patch sends it)
 function bind4() { buffers("s", "m", "side", "sc"); }
 
 // mkSc(): a fresh sc buffer record for the "buffer comes back" step
