@@ -1,7 +1,8 @@
 {
   "obj-62": ["Window", "Window", 0],
   "obj-63": ["Gain", "Gain", 0],
-  "obj-64": ["Offset", "Offset", 0],
+  "obj-64": ["Offset Trim", "Offset", 0],
+  "obj-503": ["Auto Offset", "Auto", 0],
   "obj-65": ["Draw", "Draw", 0],
   "obj-66": ["Ghost", "Ghost", 0],
   "obj-67": ["Playhead", "Playhead", 0],
