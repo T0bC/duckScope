@@ -4,7 +4,7 @@
 # Two kinds of ramps:
 #   "banded"     diverging/rainbow ramps (Spectral, RdYlBu, PuOr, RdBu, Viridis, Heatmap):
 #                OKLab lightness clamped to LMIN..LMAX so hue (= frequency) does not fake
-#                loudness, chroma boosted by VIVID (user wanted brighter, Signalizer-like
+#                loudness, chroma boosted by VIVID (brighter, more saturated
 #                colors), then gamut-mapped into sRGB by reducing chroma only.
 #   "sequential" Magma, Inferno: keep their natural dark->bright lightness (bass darker,
 #                highs brighter), only the dark end is cut (t from SEQ_START) so the
