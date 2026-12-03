@@ -3,15 +3,15 @@
 
  WHAT   Builds the buffer contents gen~ would write: 2048 columns x 13
         channels (0-based: 0 min, 1 max, 4/5/6 low/mid/high band RMS, 8 first, 9 last,
-        10 order flag, 11 break flag, 12 total variation = sum of |sample steps|; 2026-11-17 screen-blend emulation) plus the meta buffer (current column, window beats,
+        10 order flag, 11 break flag, 12 total variation = sum of |sample steps|) plus the meta buffer (current column, window beats,
         playing, frozen, tempo). Signals are deterministic (own PRNG, no Math.random).
  WHY    The renderer is tested against fixed inputs so any change in its drawing output shows up.
         The signals contain kick-like sines, noise bursts, silence, hue changes across the width,
         and transport jumps with break flags.
  a second buffer TEST.store.side (Side signal, same layout) is written alongside Mid.
  a third buffer TEST.store.sc (sidechain audio, same layout): kick-like decaying sine bursts on every
- beat quarter (every 512 columns), silent in between; deterministic, no rnd() -> existing fixture data unchanged.
- PHASES 4b-2 (sc buffer), 4a (side buffer), 3d (colour/band shapes are chosen so every ramp and Band Mix produce many distinct colors).
+ beat quarter (every 512 columns), silent in between; deterministic, no rnd() (the other buffers do not depend on it).
+ The colour / band shapes are chosen so every ramp and Band Mix produce many distinct colors.
 
  Globals: FX = { reset, setKind, advance, jump, setMeta, ... } (needs TEST from mocks.js).
 */
