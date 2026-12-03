@@ -20,7 +20,7 @@ outlets = 2;
 
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output; errors never print
 
-var VERSION = "2026.1";   // this release (YYYY.N); bump with every release
+var VERSION = "2026.2";   // this release (YYYY.N); bump with every release
 var API_URL = "https://api.github.com/repos/T0bC/duckScope/releases/latest";
 var POLL_MAX = 30;        // polls (2 s apart) before giving up
 var STALE_MS = 90000;     // a request that never finished (device removed) is retried after this long
