@@ -129,7 +129,7 @@ function fileExists(path) {
 }
 
 // resolve(n): map a require() argument to a file path under the device folder, or null.
-// Modes imitate the loader patterns of scope_view.js (dot, bare; "sub" kept but no longer a loader pattern):
+// Modes imitate the loader patterns of scope_view.js (dot, bare; "sub" is only a test-mode variant):
 //   sub  : "js/scope/x.js"  (path relative to the device folder, no ./)  + root-level bare names
 //   dot  : "./js/scope/x.js" (leading ./) + root-level bare names
 //   bare : "x.js" only, found at the root or in js/* subfolders (Max search path incl. subfolders)
