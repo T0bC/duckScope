@@ -1,6 +1,6 @@
 // sc_routing_test.js - jsc test for sc_routing.js
 // What: runs sc_routing.js against a mock LiveAPI whose Device I/O data is the Live API probe
-//       result of 2026-11-17 (2 audio inputs, 1 audio output, 1 MIDI input) and checks the menus
+//       result (2 audio inputs, 1 audio output, 1 MIDI input) and checks the menus
 //       and the routing writes.
 // Why:  the routing code cannot run outside Live; this guards the safety rules (main input /
 //       output never touched), the menu protocol and the set-form fallback.
