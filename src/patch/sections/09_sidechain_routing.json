@@ -5,14 +5,22 @@
     {"box": {"id": "obj-231", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1700, 300, 70, 22], "text": "type $1"}},
     {"box": {"id": "obj-237", "maxclass": "live.menu", "numinlets": 1, "numoutlets": 3, "outlettype": ["", "", "float"], "parameter_enable": 1, "patching_rect": [2020, 260, 78, 15], "saved_attribute_attributes": {"valueof": {"parameter_longname": "SC Tap", "parameter_shortname": "SC Tap", "parameter_modmode": 0, "parameter_type": 2, "parameter_initial_enable": 0, "parameter_linknames": 1, "parameter_enum": ["-"], "parameter_mmax": 0, "parameter_invisible": 2, "parameter_annotation_name": "Sidechain Tap"}}, "varname": "scChannel", "presentation": 1, "presentation_rect": [424, 60, 120, 15], "annotation": "Where on the From track the sidechain is picked up: Pre FX, Post FX or Post Mixer.", "hint": "Where on the From track the sidechain is picked up: Pre FX, Post FX or Post Mixer.", "annotation_name": "Sidechain Tap"}},
     {"box": {"id": "obj-238", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [2020, 300, 70, 22], "text": "channel $1"}},
-    {"box": {"id": "obj-333", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "patching_rect": [1700, 330, 110, 22], "text": "js sc_routing.js"}}
+    {"box": {"id": "obj-333", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "patching_rect": [1700, 330, 110, 22], "text": "js sc_routing.js"}},
+    {"box": {"id": "obj-505", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["bang", ""], "patching_rect": [1830, 280, 50, 22], "text": "t b l"}},
+    {"box": {"id": "obj-506", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [1830, 320, 50, 22], "text": "rescan"}},
+    {"box": {"id": "obj-507", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["bang", ""], "patching_rect": [2110, 280, 50, 22], "text": "t b l"}}
   ],
   "lines": [
-    {"patchline": {"source": ["obj-230", 0], "destination": ["obj-231", 0]}},
-    {"patchline": {"source": ["obj-237", 0], "destination": ["obj-238", 0]}},
     {"patchline": {"destination": ["obj-333", 0], "source": ["obj-231", 0]}},
     {"patchline": {"destination": ["obj-333", 0], "source": ["obj-238", 0]}},
     {"patchline": {"destination": ["obj-230", 0], "source": ["obj-333", 0]}},
-    {"patchline": {"destination": ["obj-237", 0], "source": ["obj-333", 1]}}
+    {"patchline": {"destination": ["obj-237", 0], "source": ["obj-333", 1]}},
+    {"patchline": {"source": ["obj-230", 0], "destination": ["obj-505", 0]}},
+    {"patchline": {"source": ["obj-505", 1], "destination": ["obj-231", 0]}},
+    {"patchline": {"source": ["obj-505", 0], "destination": ["obj-506", 0]}},
+    {"patchline": {"source": ["obj-237", 0], "destination": ["obj-507", 0]}},
+    {"patchline": {"source": ["obj-507", 1], "destination": ["obj-238", 0]}},
+    {"patchline": {"source": ["obj-507", 0], "destination": ["obj-506", 0]}},
+    {"patchline": {"source": ["obj-506", 0], "destination": ["obj-498", 0]}}
   ]
 }
