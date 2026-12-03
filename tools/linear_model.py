@@ -1,9 +1,9 @@
-"""linear_model.py -- offline numpy model of the planned linear-phase crossover (pfft~ STFT mask).
+"""linear_model.py -- offline numpy model of the linear-phase crossover (pfft~ STFT mask).
 
 What: models Max `pfft~ <sub> N 4` with fftin~ / fftout~ (Hann analysis, Hann synthesis, overlap-add scaled to unity,
       I/O delay N - hop), a real zero-phase raised-cosine (log frequency) bin mask for the low band and
       high = delayed input - low.
-Why:  lets the user pick the FFT size from pre-ringing / latency numbers before the device is built.
+Why:  lets the FFT size be chosen from pre-ringing / latency numbers.
       NOT imported by run_tests.py (numpy only here).
 """
 import numpy as np
