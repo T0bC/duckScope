@@ -13,7 +13,7 @@
         channel is always 1 (the Signalizer source normalises the same way). Low only -> red, high only -> blue,
         low + high -> magenta, all three equal -> white. Total energy below ~-100 dB -> returns false
         (the caller then uses the Mono grey).
- BAND COLORS  pure RGB primaries, taken from the user's Signalizer preset "beats" (Spectral energy
+ BAND COLORS  pure RGB primaries, taken from a Signalizer preset "beats" (Spectral energy
         mode; stored there as ARGB 0xFFFF0000 / 0xFF00FF00 / 0xFF0000FF). The preset also verified:
         colour smoothing 10 ms (colSmoothMs default in gen/analysis.genexpr, used by gen/bands.genexpr) and colour blend 100 %
         (= pure spectral colour, so no static-colour mix here). Pure blue on #141414 has low
