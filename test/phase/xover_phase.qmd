@@ -18,7 +18,7 @@ magnitude (an allpass) but it shifts phase, so waveforms change shape while the 
 
 Render: `conda run -n m4l-dev quarto render test/phase/xover_phase.qmd`
 
-In the Linear phase section the items marked **USED** (green frame / thick line) are the configuration the device uses (decision 2026-11-25). Everything else is kept for comparison and marked "not used".
+In the Linear phase section the items marked **USED** (green frame / thick line) are the configuration the device uses. Everything else is kept for comparison and marked "not used".
 
 ```{python}
 # setup: imports, model path, helpers
@@ -226,10 +226,10 @@ else:
 
 ## Linear phase
 
-Offline model (`tools/linear_model.py`, numpy only) of the planned linear-phase crossover, so the FFT size can be chosen
-before anything is built. **No device change.**
+Offline model (`tools/linear_model.py`, numpy only) of the linear-phase crossover, so the FFT size can be chosen
+from the numbers below.
 
-::: {.callout-important title="Used in the device (decision 2026-11-25)"}
+::: {.callout-important title="Used in the device"}
 **N 4096, overlap 4, hop 1024, D = 3072 samples (about 64 ms at 48 kHz, 70 ms at 44.1 kHz), total latency in the model 256 + 3072 = 3328 samples. Inside the device (Max in Live, signal vector size 64) the measured delay is 4032 = N - vector size, so the total latency is 256 + 4032 = 4288 samples (about 89 ms at 48 kHz, 97 ms at 44.1 kHz); the model's own STFT uses N - hop. Mask transition width 2/3 octave, fixed (no Width control). Hann analysis / Hann synthesis. "Linear" = 4th item of the X-Over Slope menu.**
 
 Basis: [1. Latency](#sec-lat) (N 4096 row), [3. Magnitude, w 2/3 (USED)](#sec-mag-used), [4. Pre-ringing, w 2/3 (USED)](#sec-pre-used), [5. Transition width](#sec-width) (w = 2/3 row / curve) and [6. Summary](#sec-summary). Not used: N 8192, w 1/3, w 1 (kept for comparison).
@@ -326,7 +326,7 @@ You hear: both Linear bands cross at -6 dB at fc like LR4, with a slightly diffe
 #### 3b. Magnitude, N 4096, w 2/3 oct (USED) {#sec-mag-used}
 
 ```{python}
-#| fig-cap: "USED: N 4096, w = 2/3 oct (decision 2026-11-25). Linear Lo / Hi, sum and LR4 for comparison."
+#| fig-cap: "USED: N 4096, w = 2/3 oct. Linear Lo / Hi, sum and LR4 for comparison."
 WU = 2 / 3; MAGU = {}
 fig, ax = plt.subplots(1, 3, figsize=(14, 3.6), sharey=True)
 for c, fc in enumerate(FCS):
@@ -441,7 +441,7 @@ You hear: a wider transition shortens and lowers the swell before the kick but l
 
 ### 6. Summary {#sec-summary}
 
-**Decision 2026-11-25 (user): N 4096, w 2/3 oct fixed, Linear = 4th Slope item.**
+**Configuration: N 4096, w 2/3 oct fixed, Linear = 4th Slope item.**
 
 ```{python}
 print("Pre-ring energy dB re peak / duration ms (worst of Lo-only, Hi-only), w = 1/3 oct, kick")
@@ -462,7 +462,7 @@ for fc in FCS:
 print(f"{'N4096 w2/3':14s}{LAT[4096] / 48:9.1f}" + "".join(f"{c:>16s}" for c in cells) + f"{max(REC[(4096, 'noise')], REC[(4096, 'kick')]):10.1e}{max(MAGU.values()):9.2f}   <== USED (w 2/3)")
 ```
 
-**Model's suggestion (the user decided 2026-11-25: N 4096, w 2/3 fixed, Linear = 4th Slope item):**
+**Why this configuration (N 4096, w 2/3 fixed, Linear = 4th Slope item):**
 
 - N 4096 (64 ms at 48 kHz) is the better choice: in this model N 8192 doubles the latency and rings longer before the kick (fc 40 Hz: 99 ms vs 29 ms pre-ring), with no gain in reconstruction (both about 1e-16).
 - Transition width: 2/3 octave as default (pre-ring about 4 dB lower and 7 ms shorter than 1/3 octave, time variance 0.18 dB instead of about 4 dB at N 4096); 1/3 octave only as a "sharper" option, since its mask edge is only about 3 bins wide at 160 Hz.
