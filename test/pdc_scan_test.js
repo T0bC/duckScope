@@ -250,7 +250,7 @@ reset(); m = me(); track("Mine", [m]); var k2 = track("Kick", [dev(335)]); finis
 eq(computeOffset(), 335, "SC on a track with nothing before it");
 
 // 10. sidechain alignment of the devices before duckScope
-// Live finding: Bass [Reverb 3, duckScope#1 (From Kick, 335), duckScope#2]; Kick has a duckScope (335)
+// Example: Bass [Reverb 3, duckScope#1 (From Kick, 335), duckScope#2]; Kick has a duckScope (335)
 reset(); var kk = track("Kick", [maxDev(335, "No Input")]);
 var d1b = maxDev(335, "Kick", "Post FX"); m = me();
 track("Bass", [dev(3), d1b, m]); finish();
