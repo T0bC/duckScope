@@ -87,13 +87,13 @@ window.DUCKUI_PATCH = [
   "fontsize": null,
   "enum": null,
   "init": 0,
-  "min": -4096,
-  "max": 131072,
+  "min": -50,
+  "max": 1600,
   "unit": 9,
   "exp": null,
   "short": "Offset",
-  "title": "Offset",
-  "info": "Delay compensation in samples. Live does not delay the beat clock for latent devices before this one, so set this to their latency: hover over a device title in Live to read it; on the main track use the largest latency of any single track. Re-check after a sample-rate change. Cmd-click a transient in the scope (Ctrl-click on Windows) to snap it to the nearest grid line."
+  "title": "Offset Trim",
+  "info": "Fine trim in ms, added to the automatic offset (Auto on) or the whole offset (Auto off). Use it when Delay Compensation is off in Live's Options menu or a plug-in reports a wrong latency. Cmd-click a transient in the scope (Ctrl-click on Windows) to snap it to the nearest grid line."
  },
  {
   "id": "Draw",
@@ -382,7 +382,7 @@ window.DUCKUI_PATCH = [
   "rect": [
    626,
    104,
-   70,
+   40,
    12
   ],
   "text": "Offset",
@@ -397,6 +397,31 @@ window.DUCKUI_PATCH = [
   "short": null,
   "title": "",
   "info": ""
+ },
+ {
+  "id": "autoOffset",
+  "cls": "live.text",
+  "rect": [
+   666,
+   102,
+   30,
+   14
+  ],
+  "text": "Auto",
+  "texton": "Auto",
+  "fontsize": null,
+  "enum": [
+   "Off",
+   "On"
+  ],
+  "init": 1,
+  "min": null,
+  "max": 1,
+  "unit": null,
+  "exp": null,
+  "short": "Auto",
+  "title": "Auto Offset",
+  "info": "On: reads from Live the latency of the devices before duckScope (and of the sidechain source) and lines the scope and the Beat trigger up with the beat by itself. Turn off when Delay Compensation is off in Live's Options menu, then set Offset by hand."
  },
  {
   "id": "sepScope",
