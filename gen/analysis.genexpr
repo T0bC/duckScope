@@ -42,8 +42,10 @@
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
 //                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
-//   offsetSmp    delay compensation in samples (-4096..131072): N = the audio arrives N samples later than Live's beat clock
-//                (latent devices before this one); scope and Beat ducker move back by N samples
+//   pdcSmp       automatic delay compensation in samples, read from Live by pdc_scan.js (0 while Auto Offset is off):
+//                N = the audio arrives N samples later than Live's beat clock (latent devices before this one)
+//   trimMs       manual trim in ms (-50..1600), added to pdcSmp (Auto on) or the whole offset (Auto off)
+//                effective offset = pdcSmp + trimMs * samplerate / 1000 samples; scope and Beat ducker move back by it
 //   freezeOnStop 1 = while the transport is stopped, stop writing to the buffers
 //                so the last picture stays on screen (0 = sweep keeps free-running)
 //   colSmoothMs  time constant (ms) of the band power envelope, default 10
@@ -94,7 +96,8 @@
 // @include gen/clip_funcs.genexpr
 
 Param windowIdx(1);
-Param offsetSmp(0);
+Param pdcSmp(0);           // automatic offset in samples (pdc_scan.js)
+Param trimMs(0);           // manual offset trim in ms (Offset control)
 Param colSmoothMs(10);
 Param bandSlope(12);       // colour band crossover slope, dB/oct: 6 / 12 / 24 (see gen/bands.genexpr)
 Param freezeOnStop(0);
@@ -197,7 +200,7 @@ History accPreMax(0);
 
 History beatInt(0);    // whole beats counted so far (host-synced)
 History prevRamp(0);   // ramp value of the previous sample (to detect wraps)
-History pos(0);        // position in beats, including the delay compensation (offsetSmp)
+History pos(0);        // position in beats, including the delay compensation (pdcSmp + trimMs)
 History dkEnv(0);      // Audio detector: fast envelope (instant attack, 100 ms release) of the sidechain mono sum
 History dkSlow(0);     // slow envelope (10 ms attack, 100 ms release) for the onset test
 History dkArmed(1);    // 1 = detector may trigger
@@ -355,6 +358,7 @@ if (change(beatPos) != 0) {
 }
 
 // --- 2. position in beats -------------------------------------------------
+offsetSmp = pdcSmp + trimMs * samplerate / 1000;   // effective offset in samples
 if (playing > 0.5) {
     pos = beatInt + ramp - offsetSmp * tempo / (60 * samplerate);
 } else {
