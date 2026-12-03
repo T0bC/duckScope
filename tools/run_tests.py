@@ -30,7 +30,7 @@ JSC_CANDIDATES = [
     "/System/Library/Frameworks/JavaScriptCore.framework/Helpers/jsc",
     "/usr/local/bin/jsc",
 ]
-MODES = ["dot", "bare"]              # require() resolution modes the loader must work with ("sub" dropped 2026-11-17)
+MODES = ["dot", "bare"]              # require() resolution modes the loader must work with
 MARK = "@@RESULT@@"
 
 
