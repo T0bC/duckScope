@@ -9,8 +9,10 @@
         bar (Play / Stop, tempo, signal), the Info box and the four tour cards with a "Try this" button.
  WHY    Shows what the device looks like and does in Live without Live. Needs shim.js, device/scope_view.js,
         device/info.js and demo.js loaded first; DUCKUI.init() builds everything and starts the demo.
- PICTURE  Duck, Trigger, Depth, Threshold, Scope shows, Duck Ch, Clip, Clip Thresh, Delta and Offset change the processed
-        column data in demo.js (an approximation, see there).
+ PICTURE  Duck, Trigger, Depth, Threshold, Scope shows, Duck Ch, Clip, Clip Thresh, Delta and Offset (trim in ms) change the
+        processed column data in demo.js (an approximation, see there). Auto Offset (default On) sends the view `pdc 0 <auto>`:
+        the demo has no upstream devices, so the corner text reads "PDC 0 smp (0.0 ms)" while Auto is On. A Cmd-click align in
+        the scope answers `offsetset <ms>`, which lands on the Offset bar.
  VISUAL ONLY  Tap, Slope, OS, Curve, Link, TP Safe, Lo, Hi, X-Over (Depth alone sets the ducking). Big shows the scope
         enlarged in an overlay (a scaled copy of the picture, not a second view).
 */
@@ -28,7 +30,7 @@
     var TAP_ITEMS = ["Post FX", "Pre FX", "Post Mixer"];
     var EFFECT_MSG = { Gain: "gain", Draw: "draw", Ghost: "ghost", Playhead: "playhead", Grid: "grid", XUnits: "xunits", Ramp: "ramp",
         Stereo: "stereo", Meter: "meter", SCView: "scview", SCRamp: "scramp", Duck: "duck", Clip: "clip", clipDelta: "clipdelta",
-        dkDuckCh: "duckch", SCSource: "srcmode", clipThresh: "clipthr" };
+        dkDuckCh: "duckch", SCSource: "srcmode", clipThresh: "clipthr", Offset: "offset" };
     // PARAM: controls that change the processed picture -> DUCKDEMO.setParam name.
     var PARAM = { Duck: "duck", SCSource: "trig", dkDepth: "depth", dkThresh: "thresh", dkScopeSrc: "src", dkDuckCh: "duckCh",
         Clip: "clip", clipThresh: "clipThresh", clipDelta: "delta", Offset: "offset" };
@@ -60,18 +62,18 @@
         e.style.width = c.rect[2] + "px"; e.style.height = c.rect[3] + "px";
     }
 
-    // fmt(c, v): display text of a float value by the box's unit style (1 float, 3 Hz, 4 dB, 5 percent, 9 samples).
+    // fmt(c, v): display text of a float value by the box's unit style (1 float, 3 Hz, 4 dB, 5 percent, 9 ms).
     function fmt(c, v) {
         if (c.unit === 4) return v.toFixed(1) + " dB";
         if (c.unit === 5) return Math.round(v) + " %";
         if (c.unit === 3) return Math.round(v) + " Hz";
         if (c.unit === 1) return v.toFixed(3);
-        if (c.unit === 9) return Math.round(v) + " smp";
+        if (c.unit === 9) return v.toFixed(1) + " ms";
         return v.toFixed(2);
     }
 
-    // stepOf(c): value grid of a float control (rounding after a drag).
-    function stepOf(c) { return c.unit === 4 ? 0.1 : c.unit === 1 ? 0.001 : 1; }
+    // stepOf(c): value grid of a float control (rounding after a drag); 0.1 for dB and ms boxes.
+    function stepOf(c) { return (c.unit === 4 || c.unit === 9) ? 0.1 : c.unit === 1 ? 0.001 : 1; }
 
     // toFrac(c, v) / fromFrac(c, f): value <-> 0..1 position with the control's exponent.
     function toFrac(c, v) { return Math.pow(clamp((v - c.min) / (c.max - c.min), 0, 1), 1 / (c.exp || 1)); }
@@ -159,7 +161,8 @@
             var a = availTracks();
             UI.scId = v > 0 && a[v - 1] ? a[v - 1][0] : null;
             updateSc();
-        } else if (EFFECT_MSG[id]) send(EFFECT_MSG[id], v);
+        } else if (id === "autoOffset") { if (typeof root.pdc === "function") root.pdc(0, v); }   // no upstream devices: PDC is 0
+        else if (EFFECT_MSG[id]) send(EFFECT_MSG[id], v);
         if (PARAM[id]) DD.setParam(PARAM[id], v);
         if (id === "SCSource") updateSc();
     }
@@ -262,8 +265,8 @@
         e.addEventListener("pointerdown", function (ev) {
             var f = toFrac(c, V[c.id]);
             startDrag(ev, function (dy, shift) {
-                // a sample-count box (unit 9) spans a huge range: drag 8x finer so single samples can be reached
-                f = clamp(f + dy * (shift ? 0.0005 : 0.005) / (c.unit === 9 ? 8 : 1), 0, 1);
+                // a millisecond box (unit 9) spans -50 .. +1600 ms: drag 16x finer so single 0.1 ms steps can be reached
+                f = clamp(f + dy * (shift ? 0.0005 : 0.005) / (c.unit === 9 ? 16 : 1), 0, 1);
                 var s = stepOf(c);
                 setValue(c.id, Math.round(fromFrac(c, f) / s) * s);
             });
@@ -346,8 +349,9 @@
         return b;
     }
 
-    // onOutlet(args): follow the scope view's outlet messages; `shapemenu clear / append / set` fill the Shape menu, `clipthrset` (threshold tab) sets Clip Thresh and answers `clipthr` like the patch.
+    // onOutlet(args): follow the scope view's outlet messages; `shapemenu clear / append / set` fill the Shape menu, `clipthrset` (threshold tab) sets Clip Thresh and answers `clipthr` like the patch, `offsetset <ms>` (Cmd-click align) sets the Offset trim.
     function onOutlet(a) {
+        if (a[1] === "offsetset") { setValue("Offset", Number(a[2])); return; }
         if (a[1] === "clipthrset") { effect("clipThresh", Number(a[2])); V.clipThresh = Number(a[2]); return; }
         if (a[1] !== "shapemenu") return;
         if (a[2] === "clear") UI.shapeItems = [];
@@ -488,7 +492,7 @@
 
     // runTour(t): apply a tour preset and pulse the controls it changed.
     function runTour(t) {
-        Object.keys(C).forEach(function (id) {               // start from the device defaults so nothing carries over
+        Object.keys(C).forEach(function (id) {               // start from the device defaults (Auto Offset On, Offset 0, ...) so nothing carries over
             var c = C[id];
             if (id === "ovToggle" || id === "bigToggle" || id === "scType" || c.init === null || c.init === undefined) return;
             if (c.cls === "live.menu" || c.cls === "live.text" || c.cls === "live.numbox" || c.cls === "live.dial") setValue(id, c.init);
@@ -551,7 +555,7 @@
         DD.state.onSignal = function (s) { if (UI.bpm) UI.bpm.textContent = Math.round(s.bpm) + " BPM"; };
         buildTour();
         updateAll();
-        Object.keys(EFFECT_MSG).concat(["Window", "Freeze", "dkDepth", "dkThresh", "dkScopeSrc", "Offset"]).forEach(function (id) { if (V[id] !== undefined) effect(id, V[id]); });
+        Object.keys(EFFECT_MSG).concat(["Window", "Freeze", "dkDepth", "dkThresh", "dkScopeSrc", "autoOffset"]).forEach(function (id) { if (V[id] !== undefined) effect(id, V[id]); });
         setSignal("perc");
     }
 
