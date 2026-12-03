@@ -60,7 +60,9 @@
    meter <0|1|2>                    level readout bottom-right (PK / RMS / LUFS): 0 = none, 1 = meter (default), 2 = meter + shade
    playhead <0|1>                   0 = hidden (default), 1 = show white playhead line
    gain <dB>                        display gain 0..24 dB (waveform + 0 dBFS lines)
-   offset <samples>                 echo of the Offset parameter (delay compensation), the base of the Cmd-click align
+   offset <ms>                      echo of the Offset parameter (manual trim in ms, -50..1600), the base of the Cmd-click align
+   pdc <samples> <0|1>              automatic offset read from Live (samples) and the Auto Offset switch; while Auto is 1 the
+                                    top-left corner shows `PDC <smp> smp (<ms> ms)` (+ the trim when it is not 0)
    ghost <0|1>                      1 = also show the previous sweep right of the playhead (default), 0 = hide it
    grid <0|1>                       1 = draw dB + time grid (default), 0 = hide it
    xunits <0|1>                     time axis / readout unit: 0 = beats (default), 1 = ms
@@ -81,7 +83,7 @@
                                     ONE global JSON file duckScope-shapes.json (see "PRESET MENU" below).
    shapebuf <name>                  bind the shape buffer (1024 x 1, gen~ reads it); device view renders its points at once
  Outlet 0 (outlets = 1): `shapeedit x0 y0 c0 ...` on mouse-up after an edit (add / move / curve / delete) and after a
-        preset; `clipthrset <dB>` on the release of a Clip threshold tab drag; `offsetset <samples>` after a Cmd-click align. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
+        preset; `clipthrset <dB>` on the release of a Clip threshold tab drag; `offsetset <ms>` after a Cmd-click align. Never emitted on receiving `shape` (the patch routes it through a pattr back as `shape`: no loop).
         During a drag the device view re-renders the buffer live, the Big view redraws locally until mouse-up.
  Buffer channels used by the overlay (1-based peek): 8 = minimum applied duck gain per column (0..1).
 
@@ -96,7 +98,7 @@
  their own. A corner label shows the factors while zoomed. zoomMod() decides which modifier starts a zoom.
  Cmd-click (Ctrl-click on Windows; Duck On or Off): align. Finds the attack near the click (envelope onset of the
  largest peak within +/- 24 px, see columns.js findOnset), measures its distance to the nearest time-grid line and adds
- that many samples to the Offset parameter (`offsetset`), so the transient lands on the line.
+ that distance (converted to ms) to the Offset trim (`offsetset`), so the transient lands on the line.
  With Duck On: onclick on a mid-handle (circle on every non-flat segment) = bend drag (curve midpoint
 follows the mouse y), dblclick on it = straighten; label "drag = bend" while over it. Priority point > handle > add.
 Also: onclick on a point = drag it; else add a point (x snapped
@@ -236,8 +238,10 @@ var meterMode = 1;          // `meter` message: 0 = none, 1 = meter, 2 = meter +
 var duckOn = 0;             // `duck` message: 1 = shape overlay + editing
 var clipOn = 0;             // `clip` message: 1 = clipper on
 var clipThrDb = -6;         // `clipthr` message: clip threshold in dB (-30..0)
-var offsetSmp = 0;          // `offset` message: Offset parameter = delay compensation in samples
-var OFFSET_MIN = -4096, OFFSET_MAX = 131072;   // range of the Offset parameter (samples)
+var trimMs = 0;             // `offset` message: Offset parameter = manual trim in ms (added to the automatic offset)
+var OFFSET_MIN = -50, OFFSET_MAX = 1600;       // range of the Offset parameter (ms)
+var pdcSmp = 0;             // `pdc` message: automatic offset read from Live, in samples
+var pdcAuto = 0;            // `pdc` message: 1 = Auto Offset on (the corner text shows pdcSmp)
 var ALIGN_RADIUS = 24;      // Cmd-click align: search +/- this many px around the click for the attack (js/scope/columns.js findOnset)
 var clipDelta = 0;          // `clipdelta` message: 1 = clipper delta (removed part) monitored
 var duckCh = 0;             // `duckch` message: 0 Mid+Side, 1 Mid, 2 Side
@@ -410,9 +414,17 @@ function clipthr(db) {
     mgraphics.redraw();
 }
 
-// offset(n): echo of the Offset parameter (samples); the Cmd-click align adds its correction to this value.
+// offset(n): echo of the Offset parameter (trim in ms); the Cmd-click align adds its correction to this value.
 function offset(n) {
-    offsetSmp = Math.round(Number(n) || 0);
+    trimMs = Number(n) || 0;
+    mgraphics.redraw();
+}
+
+// pdc(smp, auto): automatic offset in samples (pdc_scan.js) and the Auto Offset switch; the corner text follows.
+function pdc(smp, auto) {
+    pdcSmp = Math.round(Number(smp) || 0);
+    pdcAuto = Number(auto) ? 1 : 0;
+    mgraphics.redraw();
 }
 
 // clipdelta(on): Clip Delta switch, 1 = only the removed part is played.
@@ -844,9 +856,9 @@ function ondrag(x, y, but, cmd, shift, caps, option, ctrl) {
 
 // alignToGrid(x): Cmd-click align (x = screen x, unmapped when zoomed; the search radius stays 24 screen px, the grid
 // lines are those of the full view). Reads the main scope columns, finds the attack near x, takes the nearest time-grid
-// line and sends the Offset that moves the attack onto it (`offsetset <samples>`, a real parameter change). Does
-// nothing without data, without an attack in range, without the sample rate in the meta buffer, or when the
-// offset would not change.
+// line and sends the Offset trim that moves the attack onto it (`offsetset <ms>`, a real parameter change; the distance
+// is measured in samples and converted with the sample rate, the trim is rounded to 0.1 ms). Does nothing without
+// data, without an attack in range, without the sample rate in the meta buffer, or when the trim would not change.
 function alignToGrid(x) {
     if (!modulesOk || !bufScope || !bufMeta) return;
     var w = mgraphics.size[0];
@@ -866,9 +878,9 @@ function alignToGrid(x) {
         if (d < bestD) { bestD = d; target = xs[i] * COLS / w; }
     }
     var deltaSmp = (onset - target) / COLS * win * 60 / tempo * sr;   // attack later than the line -> positive
-    var next = Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, Math.round(offsetSmp + deltaSmp)));
-    if (next === offsetSmp) return;
-    offsetSmp = next;
+    var next = Math.max(OFFSET_MIN, Math.min(OFFSET_MAX, Math.round((trimMs + deltaSmp * 1000 / sr) * 10) / 10));
+    if (next === trimMs) return;
+    trimMs = next;
     outlet(0, "offsetset", next);
 }
 
@@ -1024,6 +1036,40 @@ function drawZoomLabel(w, avoid) {
     mgraphics.rectangle(bx, by, bw, bh);
     mgraphics.fill();
     mPrims.label(mgraphics, txt, bx + 3, by + 10, 0.4, 0.8, 1, 1);
+}
+
+// pdcText(sr): corner text of the automatic offset: "PDC 4370 smp (91.0 ms)", plus "  trim +2.5 ms" when the trim is not 0.
+// sr = sample rate in Hz (ASCII only: Unicode may not render in mgraphics).
+function pdcText(sr) {
+    var t = "PDC " + pdcSmp + " smp (" + (pdcSmp * 1000 / sr).toFixed(1) + " ms)";
+    var tr = Math.round(trimMs * 10) / 10;
+    if (tr !== 0) t += "  trim " + (tr > 0 ? "+" : "-") + Math.abs(tr).toFixed(1) + " ms";
+    return t;
+}
+
+// drawPdcLabel(w, h, sr): the PDC text in the top-left corner of the whole canvas (right of the dB labels), outlined like the
+// meter rows; in a big window it grows at most 1.25x (a corner note, not a readout). Skipped while the Clip threshold tab would touch it (the tab sits at
+// x 0 and can reach the top). Drawn before the hover readout, so the readout covers it. Does nothing while Auto Offset is off.
+function drawPdcLabel(w, h, sr) {
+    if (!pdcAuto) return;
+    var s = Math.max(1, Math.min(1.25, Math.min(w / 420, h / 169))), fs = 9.5 * s, str = pdcText(sr);
+    mgraphics.select_font_face("Ableton Sans Medium Regular");
+    mgraphics.set_font_size(fs);
+    var r = { x: 20, y: 2 * s, w: mgraphics.text_measure(str)[0], h: 12 * s };
+    if (clipOn) {
+        var chip = clipDraw.chipRect(clipLaneGeo(h), clipThrNow());
+        if (r.x - 1 < chip.x + chip.w + 1 && r.x + r.w + 1 > chip.x - 1 && r.y - 1 < chip.y + chip.h + 1 && r.y + r.h + 1 > chip.y - 1) return;
+    }
+    var by = r.y + r.h / 2 + fs * 0.35, ox, oy;
+    mgraphics.set_source_rgba(0, 0, 0, 0.85);
+    for (ox = -1; ox <= 1; ox++) for (oy = -1; oy <= 1; oy++) {
+        if (!ox && !oy) continue;
+        mgraphics.move_to(r.x + ox, by + oy);
+        mgraphics.show_text(str);
+    }
+    mgraphics.set_source_rgba(0.949, 0.949, 0.949, 0.85);
+    mgraphics.move_to(r.x, by);
+    mgraphics.show_text(str);
 }
 
 var silentAll = null;       // scratch: pixels silent in EVERY layer (only used with more than one layer)
@@ -1248,6 +1294,9 @@ function paintBody() {
 
     // level meter (above the playhead, below the hover readout)
     if (mRect) meterDraw.draw(mgraphics, w, h, meterMode, clipOn);
+
+    // automatic offset text, top left (below the hover readout)
+    drawPdcLabel(w, h, meta.length > 10 && meta[10] > 0 ? meta[10] : 48000);
 
     // zoom rectangle while it is dragged (no readout then)
     if (zoomRect) drawZoomRect(w, h);
