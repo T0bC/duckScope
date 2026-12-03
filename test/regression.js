@@ -745,9 +745,9 @@ run("clip_tab_drag", function () {
     mdown(200, 80); mup(200, 80); frame();
 });
 
-// Cmd-click align: the attack near the click is moved onto the nearest grid line by changing Offset (samples).
+// Cmd-click align: the attack near the click is moved onto the nearest grid line by changing the Offset trim (ms, 0.1 ms steps).
 // 420 px, Window 1 beat, 120 BPM, 48 kHz: grid lines every 52.5 px = 256 columns; one column = 1/2048 beat = 11.72 samples;
-// x px = 4.876 columns. expectOut(msg): the last outlet message must be "0 " + msg (an exception shows up as a diff)
+// x px = 4.876 columns; 1 column = 0.244 ms at 48 kHz. expectOut(msg): the last outlet message must be "0 " + msg (an exception shows up as a diff)
 function expectOut(msg) {
     var last = TEST.out.length ? TEST.out[TEST.out.length - 1] : "(none)";
     if (last !== "0 " + msg) throw new Error("outlet: expected '" + msg + "', got '" + last + "'");
@@ -771,18 +771,18 @@ function alignBegin(meta) {
 run("align_click", function () {
     alignBegin();
     burst(266, 10, 0.8);                                 // onset column 266 = 10 columns after the line at column 256
-    mdown(60, 80, false, true); frame();                 // 10 columns = 117.19 samples -> 117
-    expectOut("offsetset 117");
-    offset(100); mdown(60, 80, false, true); expectOut("offsetset 217");        // adds to the current offset
+    mdown(60, 80, false, true); frame();                 // 10 columns = 117.19 samples = 2.44 ms -> 2.4
+    expectOut("offsetset 2.4");
+    offset(100); mdown(60, 80, false, true); expectOut("offsetset 102.4");      // adds to the current trim
     offset(0); clearCols(); burst(256, 10, 0.8); TEST.out.push("--- attack on the line: no message");
     mdown(60, 80, false, true);
     if (TEST.out[TEST.out.length - 1] !== "--- attack on the line: no message") throw new Error("message for an attack on the line");
     clearCols(); burst(266, 10, 0.8);
-    offset(131000); mdown(60, 80, false, true); expectOut("offsetset 131072");  // clamped to the range maximum
-    offset(0); clearCols(); burst(250, 6, 0.8);          // onset 6 columns before the line at 256 = -70.3 samples
-    mdown(40, 80, false, true); expectOut("offsetset -70");
-    offset(-4090); mdown(40, 80, false, true); expectOut("offsetset -4096");    // clamped to the range minimum
-    offset(0); duck(1); mdown(40, 80, false, true); expectOut("offsetset -70"); // Duck on: aligns, no shape edit
+    offset(1599); mdown(60, 80, false, true); expectOut("offsetset 1600");      // clamped to the range maximum
+    offset(0); clearCols(); burst(250, 6, 0.8);          // onset 6 columns before the line at 256 = -70.3 samples = -1.46 ms
+    mdown(40, 80, false, true); expectOut("offsetset -1.5");
+    offset(-49); mdown(40, 80, false, true); expectOut("offsetset -50");        // clamped to the range minimum
+    offset(0); duck(1); mdown(40, 80, false, true); expectOut("offsetset -1.5"); // Duck on: aligns, no shape edit
     mup(40, 80); frame();
 });
 run("align_click_none", function () {
@@ -799,11 +799,11 @@ run("align_click_none", function () {
 });
 run("align_click_ms", function () {                       // X Units ms: lines every 20 ms = 78.1 columns, nearest to 266 is 245.8
     alignBegin(); xunits(1); frame();
-    burst(266, 10, 0.8); mdown(60, 80, false, true); expectOut("offsetset 237");
+    burst(266, 10, 0.8); mdown(60, 80, false, true); expectOut("offsetset 4.9");   // 237 samples = 4.94 ms
 });
 run("align_click_window2", function () {                  // Window 2 beats, 90 BPM, 44.1 kHz: lines every 128 columns
     alignBegin({ win: 2, tempo: 90, sr: 44100 });
-    burst(520, 8, 0.6); mdown(110, 80, false, true); expectOut("offsetset 230");   // 8 columns
+    burst(520, 8, 0.6); mdown(110, 80, false, true); expectOut("offsetset 5.2");   // 8 columns = 230 samples = 5.2 ms at 44.1 kHz
 });
 
 // lobe(c, n, amp, base): one synthetic kick lobe: a rising ramp (0.3 .. 1 x amp) over n columns, then a decay, ON TOP of
@@ -821,14 +821,14 @@ function bass(level) {
 // kick on a steady bass at ~50 % of the kick level: the envelope onset is the kick, not the far edge of the bass
 run("align_click_bass", function () {
     alignBegin(); bass(0.28); lobe(266, 10, 0.6, 300);
-    mdown(60, 80, false, true); expectOut("offsetset 117");
+    mdown(60, 80, false, true); expectOut("offsetset 2.4");
 });
 // the kick's 2nd lobe is the largest: the onset is still the first lobe (no half-cycle error)
 run("align_click_lobe2", function () {
     alignBegin(); clearCols(); lobe(266, 6, 0.5, 20); lobe(293, 4, 1.0, 120);
     mdown(60, 80, false, true);
-    var v = Number(TEST.out[TEST.out.length - 1].split(" ")[2]);      // onset column 266 = 117 samples, tolerance 1 column (11.7)
-    if (!(v >= 117 && v <= 117 + 12)) throw new Error("onset off by more than a column: offset " + v);
+    var v = Number(TEST.out[TEST.out.length - 1].split(" ")[2]);      // onset column 266 = 2.44 ms, tolerance 1 column (0.24 ms)
+    if (!(v >= 2.4 && v <= 2.7)) throw new Error("onset off by more than a column: offset " + v);
 });
 // no clear attack (steady level only): nothing happens
 run("align_click_steady", function () {
@@ -957,11 +957,11 @@ run("zoom_grid", function () {
 // Cmd-click align under zoom gives the same offsetset as unzoomed for the same transient
 run("zoom_align", function () {
     alignBegin(); burst(266, 10, 0.8);
-    mdown(60, 80, false, true); expectOut("offsetset 117");
+    mdown(60, 80, false, true); expectOut("offsetset 2.4");
     offset(0); zrect(30, 0, 120, 169); frame();                    // zx 4.67, zy 1
-    mdown(zoomV.mapX(266 * 420 / 2048, 420), 80, false, true); expectOut("offsetset 117");
+    mdown(zoomV.mapX(266 * 420 / 2048, 420), 80, false, true); expectOut("offsetset 2.4");
     offset(0); zrect(60, 20, 120, 100); frame();                   // nested, vertical zoom too
-    mdown(zoomV.mapX(266 * 420 / 2048, 420), 40, false, true); expectOut("offsetset 117");
+    mdown(zoomV.mapX(266 * 420 / 2048, 420), 40, false, true); expectOut("offsetset 2.4");
     offset(0); zdbl(1, 1); xunits(1); frame();                     // ms grid: nearest line of the full view
     mdown(60, 80, false, true); var a = TEST.out[TEST.out.length - 1];
     zrect(30, 0, 120, 169); frame();
@@ -1062,6 +1062,45 @@ run("zoom_none_identical", function () {
     zrect(100, 20, 200, 100); frame(); zrect(120, 30, 160, 60); frame(); zclick(10, 10); frame(); zdbl(1, 1);
     onidleout(); invalidate(); frame();
     expectTrue(hashStr(cur.last.join("\n")) === h0, "picture after the reset differs from the never-zoomed one");
+});
+
+// Auto Offset corner text (top left): `pdc <smp> <auto>` + the trim echo. Auto off / no pdc message = no text.
+run("pdc_text", function () {
+    alignBegin();
+    expectTrue(!hasText(/^PDC/), "text without a pdc message");
+    pdc(4370, 1); offset(2.5); frame();
+    expectTrue(hasText(/^PDC 4370 smp \(91\.0 ms\)  trim \+2\.5 ms$/), "pdc + trim text: " + texts().join("|"));
+    offset(-1.5); frame();
+    expectTrue(hasText(/^PDC 4370 smp \(91\.0 ms\)  trim -1\.5 ms$/), "negative trim text: " + texts().join("|"));
+    offset(0); frame();
+    expectTrue(hasText(/^PDC 4370 smp \(91\.0 ms\)$/), "text without a trim: " + texts().join("|"));
+    pdc(0, 1); frame();
+    expectTrue(hasText(/^PDC 0 smp \(0\.0 ms\)$/), "zero pdc text: " + texts().join("|"));
+    pdc(4370, 0); offset(2.5); frame();
+    expectTrue(!hasText(/^PDC/), "text with Auto off");
+    pdc(4370, 1); frame({ win: 1, tempo: 120, sr: 44100 });
+    expectTrue(hasText(/^PDC 4370 smp \(99\.1 ms\)  trim \+2\.5 ms$/), "ms follows the sample rate: " + texts().join("|"));
+    onidle(100, 100); frame();                 // hover box elsewhere: text stays
+    expectTrue(hasText(/^PDC/), "text hidden by a far hover box");
+    onidleout(); mgraphics.size = [212, 169]; onresize(212, 169); frame(); mgraphics.size = [420, 169]; onresize(420, 169); frame();   // other size
+});
+// the text avoids the Clip threshold tab (x 0, can reach the top) and the zoom label stays top right
+run("pdc_text_clip_zoom", function () {
+    clipBegin(0, 0, false, 0);
+    pdc(4370, 1); frame();
+    expectTrue(!hasText(/^PDC/), "text under the threshold tab at 0 dB");
+    clipthr(-30); frame();
+    expectTrue(hasText(/^PDC/), "text missing with the tab low");
+    clip(0); zrect(100, 20, 200, 100); frame();
+    expectTrue(hasText(/^PDC/) && hasText(/Opt\/Alt-click/), "text or zoom label missing while zoomed");
+});
+// Cmd-click align with a trim: the new trim = trim + distance in ms (the automatic part is not touched)
+run("align_trim_pdc", function () {
+    alignBegin(); burst(266, 10, 0.8); pdc(4370, 1);
+    offset(2.5); mdown(60, 80, false, true); expectOut("offsetset 4.9");     // 2.5 + 2.44 = 4.94
+    offset(-3); mdown(60, 80, false, true); expectOut("offsetset -0.6");     // -3 + 2.44 = -0.56
+    offset(-50); mdown(60, 80, false, true); expectOut("offsetset -47.6");   // -50 + 2.44
+    offset(1599); mdown(60, 80, false, true); expectOut("offsetset 1600");   // clamped to the range maximum
 });
 
 // output: one JSON document between markers (jsc prints everything to stdout)
