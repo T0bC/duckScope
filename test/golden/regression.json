@@ -17,13 +17,13 @@
    }
   ],
   "out": [
-   "0 offsetset 117",
-   "0 offsetset 217",
+   "0 offsetset 2.4",
+   "0 offsetset 102.4",
    "--- attack on the line: no message",
-   "0 offsetset 131072",
-   "0 offsetset -70",
-   "0 offsetset -4096",
-   "0 offsetset -70"
+   "0 offsetset 1600",
+   "0 offsetset -1.5",
+   "0 offsetset -50",
+   "0 offsetset -1.5"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
@@ -43,7 +43,7 @@
    }
   ],
   "out": [
-   "0 offsetset 117"
+   "0 offsetset 2.4"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
@@ -63,7 +63,7 @@
    }
   ],
   "out": [
-   "0 offsetset 129"
+   "0 offsetset 2.7"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
@@ -87,7 +87,7 @@
    }
   ],
   "out": [
-   "0 offsetset 237"
+   "0 offsetset 4.9"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
@@ -149,7 +149,7 @@
    }
   ],
   "out": [
-   "0 offsetset 230"
+   "0 offsetset 5.2"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
@@ -157,6 +157,29 @@
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
   "strokes": 31,
+  "surfaces": 0
+ },
+ "align_trim_pdc": {
+  "blits": 0,
+  "colors": 4,
+  "frames": [
+   {
+    "h": "b82082c8",
+    "n": 289
+   }
+  ],
+  "out": [
+   "0 offsetset 4.9",
+   "0 offsetset -0.6",
+   "0 offsetset -47.6",
+   "0 offsetset 1600"
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 23,
   "surfaces": 0
  },
  "clip_overlay_delta": {
@@ -16100,6 +16123,88 @@
   "strokes": 4141,
   "surfaces": 296
  },
+ "pdc_text": {
+  "blits": 0,
+  "colors": 5,
+  "frames": [
+   {
+    "h": "b82082c8",
+    "n": 289
+   },
+   {
+    "h": "7c51d294",
+    "n": 311
+   },
+   {
+    "h": "be321ec8",
+    "n": 311
+   },
+   {
+    "h": "ecdb9c1c",
+    "n": 311
+   },
+   {
+    "h": "c20de154",
+    "n": 311
+   },
+   {
+    "h": "b82082c8",
+    "n": 289
+   },
+   {
+    "h": "69c5038c",
+    "n": 311
+   },
+   {
+    "h": "1f2352bc",
+    "n": 524
+   },
+   {
+    "h": "1211cdc4",
+    "n": 311
+   },
+   {
+    "h": "69c5038c",
+    "n": 311
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 231,
+  "surfaces": 0
+ },
+ "pdc_text_clip_zoom": {
+  "blits": 59,
+  "colors": 86,
+  "frames": [
+   {
+    "h": "2595a1c6",
+    "n": 681
+   },
+   {
+    "h": "28ae1f1c",
+    "n": 671
+   },
+   {
+    "h": "8077fe84",
+    "n": 691
+   },
+   {
+    "h": "68f80495",
+    "n": 752
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 338,
+  "surfaces": 35
+ },
  "sc_console": {
   "blits": 4413,
   "colors": 189,
@@ -31666,11 +31771,11 @@
    }
   ],
   "out": [
-   "0 offsetset 117",
-   "0 offsetset 117",
-   "0 offsetset 117",
-   "0 offsetset 237",
-   "0 offsetset 237"
+   "0 offsetset 2.4",
+   "0 offsetset 2.4",
+   "0 offsetset 2.4",
+   "0 offsetset 4.9",
+   "0 offsetset 4.9"
   ],
   "posts": [
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
