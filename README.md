@@ -45,7 +45,8 @@ What duckScope adds is the combination in one Max for Live device:
     + `Stereo`: `Mid`, `Side`, `M+S Overlay`, `M/S Stacked`.
     + `Gain`: vertical zoom of the waveform (picture only, not the sound).
     + `Grid` (dB and time lines), `Beats` (beat / ms grid), `Ghost` (previous sweep), `Freeze`, `Playhead`.
-    + `Offset` (samples): compensates the latency of devices before duckScope, which Live does not apply to the beat clock. Cmd-click (Ctrl-click on Windows) a transient to snap it to the grid.
+    + `Auto` (on by default): reads the latency of the devices before duckScope (and of the sidechain source) from Live, so the scope and the `Beat` trigger line up with the beat wherever duckScope sits. The scope shows it top left (`PDC 335 smp (7.0 ms)`).
+    + `Offset` (ms): trim on top of `Auto`. Use it when Delay Compensation is off in Live's Options menu (then switch `Auto` off). Cmd-click (Ctrl-click on Windows) a transient to snap it to the grid.
     + Hover readout with a pinnable level line.
     + Zoom: Option+drag (Alt+drag on Windows) a rectangle; Option/Alt-click steps back, Option/Alt-double-click resets.
 - **Level meter** (lower right of the scope), measured on what the scope shows:
@@ -91,7 +92,7 @@ What duckScope adds is the combination in one Max for Live device:
     + 4 user slots shared by all your Live sets (`Save to` / `Clear User N`; stored in `~/Music/duckScope-shapes.json`).
     + Shows the current shape's name (`Custom` after an edit). The shape is saved with the Live set.
 - **Lookahead:** the audio is delayed by 335 samples (about 7 ms at 48 kHz: 256 ducker lookahead + 79 clipper oversampling and true-peak limiter), reported to Live as latency and compensated. Always on, also with `Duck` and `Clip` off.
-- **Several duckScopes in a row** (same track, or a track and then Main): Live delays the audio for the latency but not the beat clock a device reads, so a later instance draws and ducks (`Beat` trigger) late. Set its `Offset` to the latency before it, or Cmd-click the kick.
+- **Latent devices before duckScope** (plug-ins, another duckScope, a track before Main): Live delays the audio but not the beat clock a device reads. `Auto` adds that delay back: track, group, return, Main and rack chains.
 
 ### Clipper
 
@@ -178,7 +179,7 @@ Start with `src/patch/README.md`.
 - **After changes:**
     + Patch or gen~ code: delete and re-add the device.
     + A file in `js/`: re-save `scope_view.js` or re-add the device.
-- **Console output:** set `DEBUG` to `true` near the top of `scope_view.js`, `sc_routing.js`, `ui_dim.js`, `xover_linear.js` or `update_check.js`.
+- **Console output:** set `DEBUG` to `true` near the top of `scope_view.js`, `sc_routing.js`, `pdc_scan.js`, `ui_dim.js`, `xover_linear.js` or `update_check.js`.
 
 ### Optional extras
 
@@ -207,10 +208,11 @@ Start with `src/patch/README.md`.
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer: entry + modules (columns, tiles, grid, hover, lanes, overlays, meter, rectangle zoom, colour) |
 | `js/shape/` | duck shape model (points, curves, factory shapes, snap) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API |
+| `pdc_scan.js` | Auto offset: latency of the devices before duckScope, read from the Live API every 2 s |
 | `ui_dim.js` | greys out controls that currently have no effect |
 | `xover_linear.js`, `duck_split~.maxpat` | Linear split (FFT mask, latency) |
 | `info_icon.js`, `update_dot.js`, `update_check.js` | i icon, update dot, once-per-session release check |
-| `gen/` | gen~ code: analysis (beat clock with sample-based Offset, band split, columns), ducker, oversampled clipper + true-peak limiter, level meter |
+| `gen/` | gen~ code: analysis (beat clock with auto offset + Offset trim, band split, columns), ducker, oversampled clipper + true-peak limiter, level meter |
 | `tools/` | `amxd.py` (unpack / pack / lint / check), `patch.py` (patch query), `run_tests.py`, `build_site.py` + `demo_data.py` + `record_demo.py` (demo page, README animations), `ramps.py`, `meter_model.py`, `clip_model.py` (clipper filters and curves, `--emit` writes the gen~ coefficients), `xover_model.py` + `linear_model.py` (offline crossover models), `flatten_js.py` (flat-module fallback) |
 | `site/` | browser demo page: `index.html`, `shim.js` (Max drawing API on an HTML canvas), `demo.js` (beat clock, ducker / clipper approximation), `ui.js` + `style.css` (device controls), generated `device/` and `data/`, README animations in `media/` |
 | `test/` | mocks, fixtures, regression scenarios, golden file, unit tests, offline checks (`clip_stream_check.py`, `phase/` notebook) |
