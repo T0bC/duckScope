@@ -15,7 +15,7 @@ Usage (project root):
     python3 tools/run_tests.py            compare with golden, exit 1 on any difference
     python3 tools/run_tests.py --update   rewrite the golden file (ONLY for intended visual changes!)
 
-Also runs test/sc_routing_test.js, test/shape_model_test.js, test/clip_overlay_test.js, test/ui_dim_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (15).
+Also runs test/sc_routing_test.js, test/pdc_scan_test.js, test/shape_model_test.js, test/clip_overlay_test.js, test/ui_dim_test.js and test/xover_linear_test.js; the loader-failure check expects one error line per module (15).
 """
 
 import json
@@ -128,6 +128,12 @@ def main():
     sc_ok = p.returncode == 0 and "SC ROUTING TEST OK" in p.stdout
     print("sc_routing: %s" % (p.stdout.strip() if sc_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
     if not sc_ok:
+        bad += 1
+    # pdc_scan.js delay-compensation offset against a mock Live API
+    p = subprocess.run([find_jsc(), "test/pdc_scan_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
+    pd_ok = p.returncode == 0 and "PDC SCAN TEST OK" in p.stdout
+    print("pdc_scan: %s" % (p.stdout.strip() if pd_ok else "FAILED\n" + p.stdout[-1500:] + p.stderr[-1500:]))
+    if not pd_ok:
         bad += 1
     # xover_linear.js mask + latency switch against tools/linear_model.py values
     p = subprocess.run([find_jsc(), "test/xover_linear_test.js", "--", str(ROOT)], cwd=ROOT, capture_output=True, text=True)
