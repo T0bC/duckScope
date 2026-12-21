@@ -20,6 +20,10 @@
 //       set that already routes from the own track is left unchanged (menu: no selection, log line).
 //       Renames: the own track's menu entry follows via the Device I/O observers (available_routing_types).
 // From lists only tracks, return tracks, Main and No Input (hardware inputs hidden).
+// Live API objects: the observers are stopped (`property = ""`) before init() re-creates them and when
+//       the js object is deleted; the track / return track / master objects used for the name list
+//       are cached per track id (ids are stable for an object's lifetime), so repeated refreshes
+//       create no new LiveAPI objects. Names are still read fresh on every refresh.
 // Setting a dict property: the exact LiveAPI set syntax for dict values is not in the local docs,
 //       so setRouting() tries three forms and reads the value back; the first that works is kept
 //       and reported once in the Max Console ("duckScope: routing set via ...").
@@ -40,6 +44,11 @@ var mode = 0;             // SC Source: 0 Off, 1 Audio, 2 MIDI
 var ready = false;        // true after init() found the Device I/O objects
 var io = { audio: null, midi: null };
 var observers = [];       // LiveAPI observers (kept referenced so they stay alive)
+var quiet = false;        // true while observers are created / stopped: their callbacks must not refresh
+var thisDev = null;       // LiveAPI "this_device" (created once)
+var setApi = null;        // LiveAPI "live_set" (created once)
+var masterApi = null;     // LiveAPI "live_set master_track" (created once)
+var trackApis = {};       // track id -> LiveAPI for tracks / return tracks, pruned after each pass
 var shown = [[], []];     // per outlet: list of {display_name, identifier} currently in the menu
 var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informational Console output (tests set DEBUG_ON); errors always print
 var shownKey = ["", ""];  // per outlet: items signature, to skip re-filling an unchanged menu
@@ -109,6 +118,14 @@ function fillMenu(out, list, current) {
     if (sel >= 0) { outlet(out, "set", sel); shownSel[out] = sel; }
 }
 
+// trackApi(id, seen): the cached LiveAPI object of a track id (created on first use); marks the id in `seen`.
+function trackApi(id, seen) {
+    var key = String(id);
+    seen[key] = 1;
+    if (!trackApis[key]) trackApis[key] = new LiveAPI("id " + id);
+    return trackApis[key];
+}
+
 // nameOf(api): the "name" property of a LiveAPI object as one string.
 function nameOf(api) {
     var v = api.get("name");
@@ -118,8 +135,9 @@ function nameOf(api) {
 // ownId(): id (string) of the track this device sits on, via this_device canonical_parent; null on error.
 function ownId() {
     try {
-        var t = new LiveAPI("this_device canonical_parent");
-        return String(t.id);
+        if (!thisDev) thisDev = new LiveAPI("this_device");
+        var p = idsOf(thisDev.get("canonical_parent"));
+        return p.length ? String(p[0]) : null;
     } catch (e) {
         return null;
     }
@@ -129,7 +147,8 @@ function ownId() {
 // with Live's "A-" letter prefix), the main track, plus "Main" and "No Input". The device's OWN
 // track is left out, decided by track id: its names are dropped unless
 // another track has the same name (then kept, one log line). Sets ownHidden / ownNames for
-// refresh(). null if the Live API fails (then nothing is filtered).
+// refresh(). LiveAPI objects are reused across calls; those of deleted tracks are released after a
+// successful pass. null if the Live API fails (then nothing is filtered).
 function sourceNames() {
     var names = { "Main": 1, "No Input": 1 };
     var own = ownId();
@@ -137,7 +156,9 @@ function sourceNames() {
     ownHidden = false;
     ownNames = {};
     try {
-        var set = new LiveAPI("live_set");
+        if (!setApi) setApi = new LiveAPI("live_set");
+        var set = setApi;
+        var seen = {};
         // add(id, list): other tracks' names go to `names`, the own track's names to ownList
         var add = function (id, list) {
             for (var i = 0; i < list.length; i++) {
@@ -146,14 +167,17 @@ function sourceNames() {
             }
         };
         var tracks = idsOf(set.get("tracks"));
-        for (var i = 0; i < tracks.length; i++) add(tracks[i], [nameOf(new LiveAPI("id " + tracks[i]))]);
+        for (var i = 0; i < tracks.length; i++) add(tracks[i], [nameOf(trackApi(tracks[i], seen))]);
         var rets = idsOf(set.get("return_tracks"));
         for (var r = 0; r < rets.length; r++) {
-            var n = nameOf(new LiveAPI("id " + rets[r]));
+            var n = nameOf(trackApi(rets[r], seen));
             add(rets[r], [n, String.fromCharCode(65 + r) + "-" + n]);
         }
-        var mt = new LiveAPI("live_set master_track");
-        add(mt.id, [nameOf(mt)]);
+        if (!masterApi) masterApi = new LiveAPI("live_set master_track");
+        add(masterApi.id, [nameOf(masterApi)]);
+        for (var key in trackApis) {
+            if (!seen[key]) delete trackApis[key];
+        }
     } catch (e) {
         return null;
     }
@@ -206,8 +230,29 @@ function refresh() {
 }
 
 // onLiveChange(): observer callback (track added / renamed / routing changed) -> refresh the menus.
+// Ignored while observers are being created / stopped (setting `property` fires the callback once).
 function onLiveChange() {
+    if (quiet) return;
     refresh();
+}
+
+// stopObservers(): stop every observer (`property = ""`) and drop the references.
+function stopObservers() {
+    quiet = true;
+    for (var i = 0; i < observers.length; i++) {
+        try {
+            observers[i].property = "";
+        } catch (e) {
+            // object already invalid - nothing to stop
+        }
+    }
+    observers = [];
+    quiet = false;
+}
+
+// ioApi(old, id): the Device I/O object for `id`, reusing `old` when it already points at that id.
+function ioApi(old, id) {
+    return (old && String(old.id) === String(id)) ? old : new LiveAPI("id " + id);
 }
 
 // observe(id): watch the four routing properties of one Device I/O.
@@ -223,24 +268,37 @@ function observe(id) {
 // init(): find the sidechain audio input and the MIDI input of this device, start observing them.
 function init() {
     ready = false;
-    observers = [];
+    stopObservers();
     shownKey = ["", ""];
     shownSel = [-1, -1];
     try {
-        var dev = new LiveAPI("this_device");
+        if (!thisDev) thisDev = new LiveAPI("this_device");
+        var dev = thisDev;
         var ain = idsOf(dev.get("audio_inputs"));
         var mid = idsOf(dev.get("midi_inputs"));
-        io.audio = ain.length > AUDIO_SC_INDEX ? new LiveAPI("id " + ain[AUDIO_SC_INDEX]) : null;
-        io.midi = mid.length > MIDI_INDEX ? new LiveAPI("id " + mid[MIDI_INDEX]) : null;
+        io.audio = ain.length > AUDIO_SC_INDEX ? ioApi(io.audio, ain[AUDIO_SC_INDEX]) : null;
+        io.midi = mid.length > MIDI_INDEX ? ioApi(io.midi, mid[MIDI_INDEX]) : null;
         if (!io.audio) log("no audio sidechain input (audio_inputs count " + ain.length + ")");
         if (!io.midi) log("no MIDI input (midi_inputs count " + mid.length + ")");
+        quiet = true;
         if (io.audio) observe(ain[AUDIO_SC_INDEX]);
         if (io.midi) observe(mid[MIDI_INDEX]);
+        quiet = false;
         ready = true;
         refresh();
     } catch (e) {
+        quiet = false;
         log("sidechain routing init failed: " + e);
     }
+}
+
+// notifydeleted(): Max calls this when the js object is deleted -> stop the observers, release the cached objects.
+function notifydeleted() {
+    ready = false;
+    stopObservers();
+    trackApis = {};
+    thisDev = setApi = masterApi = null;
+    io.audio = io.midi = null;
 }
 
 // trySet(api, prop, id, form): one attempt to set a dict property in one syntax form.
