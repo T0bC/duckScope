@@ -268,16 +268,17 @@ window.DUCKUI_PATCH = [
    "Heatmap",
    "Magma",
    "Inferno",
-   "Mono"
+   "Mono",
+   "Band Mix Bright"
   ],
   "init": 0,
   "min": null,
-  "max": 9,
+  "max": 10,
   "unit": null,
   "exp": null,
   "short": "Ramp",
   "title": "Color Ramp",
-  "info": "Colors the waveform by frequency, from bass to highs. Band Mix mixes red, green and blue by band energy; Mono draws grey."
+  "info": "Colors the waveform by frequency, from bass to highs. Band Mix mixes red, green and blue by band energy; Band Mix Bright is Band Mix with brighter colors and a boosted high band, so hats and shakers stand out; Mono draws grey."
  },
  {
   "id": "ovLabel2",
@@ -657,11 +658,12 @@ window.DUCKUI_PATCH = [
    "Heatmap",
    "Magma",
    "Inferno",
-   "Mono"
+   "Mono",
+   "Band Mix Bright"
   ],
   "init": 5,
   "min": null,
-  "max": 9,
+  "max": 10,
   "unit": null,
   "exp": null,
   "short": "SC Ramp",
