@@ -5,7 +5,8 @@
         (see js/scope/columns.js); this file reads them and draws on dark #141414 in one of three modes
         (Draw parameter): Line (default, one continuous colored polyline), Fill (vertical min..max line
         per pixel) or Outline (max path + min path). Colors: Ramp 0 "Band Mix" (default, per-pixel band
-        energy mix, level-independent) or ramps 1-8 (hue = frequency) / Mono 9. Gain-aware dB grid +
+        energy mix, level-independent) or ramps 1-8 (hue = frequency) / Mono 9 / Ramp 10 "Band Mix Bright" (Band Mix with
+        softer primaries and a boosted high band). Gain-aware dB grid +
         beat / ms grid, mouse readout (hover crosshair, peak tick, tooltip) and a pinnable reference line.
  WHY    The code is split by concern. THIS file keeps only what must be a v8ui
         global: the message handlers called from the patch, the state they set, and the paint() order.
@@ -54,7 +55,7 @@
    stereo <0..3>                    Mid (default), Side, M+S Overlay, M/S Stacked
    sc <0|1>                         1 = draw the sidechain audio (SC Source = Audio); 0 = off (default)
    scview <0|1>                     0 = Lane above (default), 1 = On top
-   scramp <0..9>                    colour ramp of the SC layer (same list as ramp; default 5 = Viridis)
+   scramp <0..10>                   colour ramp of the SC layer (same list as ramp; default 5 = Viridis)
    bang                             redraw (driven by a qmetro, ~30 fps)
    draw <0|1|2>                     0 = Line (default), 1 = Fill, 2 = Outline
    meter <0|1|2>                    level readout bottom-right (PK / RMS / LUFS): 0 = none, 1 = meter (default), 2 = meter + shade
@@ -66,8 +67,8 @@
    ghost <0|1>                      1 = also show the previous sweep right of the playhead (default), 0 = hide it
    grid <0|1>                       1 = draw dB + time grid (default), 0 = hide it
    xunits <0|1>                     time axis / readout unit: 0 = beats (default), 1 = ms
-   ramp <0..9>                      color mode: Band Mix (default), Spectral, RdYlBu, PuOr,
-                                    RdBu, Viridis, Heatmap, Magma, Inferno, Mono
+   ramp <0..10>                     color mode: Band Mix (default), Spectral, RdYlBu, PuOr,
+                                    RdBu, Viridis, Heatmap, Magma, Inferno, Mono, Band Mix Bright
 
  DUCK SHAPE: the duck gain curve is drawn and edited directly on top of the scope (x 0..1 = the scope
         window, the same x mapping as the columns; top of the track area = gain 1, bottom = gain 0).
@@ -340,7 +341,7 @@ function scview(v) {
     mgraphics.redraw();
 }
 
-// scramp(i): colour ramp of the SC layer (0..9, same list as ramp). Full invalidate; the track colours are untouched.
+// scramp(i): colour ramp of the SC layer (0..10, same list as ramp). Full invalidate; the track colours are untouched.
 function scramp(i) {
     if (colorSC) colorSC.setRamp(i);
     invalidate();
@@ -375,7 +376,7 @@ function ghost(on) {
 }
 
 // ramp(i): select the color mode (0 Band Mix, 1 Spectral, 2 RdYlBu, 3 PuOr, 4 RdBu,
-// 5 Viridis, 6 Heatmap, 7 Magma, 8 Inferno, 9 Mono).
+// 5 Viridis, 6 Heatmap, 7 Magma, 8 Inferno, 9 Mono, 10 Band Mix Bright).
 function ramp(i) {
     if (color) color.setRamp(i);
     invalidate();
