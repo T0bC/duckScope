@@ -9,10 +9,10 @@
     {"box": {"id": "obj-26", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 180, 100, 22.0], "text": "prepend tempo", "outlettype": [""]}},
     {"box": {"id": "obj-27", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "patching_rect": [400, 210, 100, 22.0], "text": "prepend beatPos", "outlettype": [""]}},
     {"box": {"id": "obj-450", "maxclass": "newobj", "numinlets": 1, "numoutlets": 12, "outlettype": ["bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang", "bang"], "patching_rect": [470, 34, 260, 22], "text": "t b b b b b b b b b b b b"}},
-    {"box": {"id": "obj-502", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [560, 150, 420, 48], "text": "AUTO OFFSET: pdc_scan.js reads the latency of the devices before duckScope from the Live API (read-only; after live.thisdevice, on Auto on and on From / Tap changes). One duckScope instance per Live set does the scan for all of them and publishes the results; receive duckScope_pdc_1 tells every instance to read its result. -> pdcSmp into gen~ and pdc into the views. Auto switches it on / off"}},
+    {"box": {"id": "obj-502", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [560, 150, 420, 48], "text": "AUTO OFFSET: pdc_scan.js reads the latency of the devices before duckScope from the Live API (read-only; after live.thisdevice, on Auto on and on From / Tap changes). One duckScope instance per Live set does the scan for all of them and publishes the results; receive duckScope_pdcmsg_1 tells every instance to read its result. -> pdcSmp into gen~ and pdc into the views. Auto switches it on / off"}},
     {"box": {"id": "obj-498", "maxclass": "newobj", "numinlets": 1, "numoutlets": 2, "outlettype": ["", ""], "patching_rect": [560, 285, 110, 22], "text": "js pdc_scan.js"}},
     {"box": {"id": "obj-499", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": ["bang"], "patching_rect": [560, 205, 30, 22], "text": "t b"}},
-    {"box": {"id": "obj-508", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "outlettype": [""], "patching_rect": [560, 245, 150, 22], "text": "receive duckScope_pdc_1"}}
+    {"box": {"id": "obj-508", "maxclass": "newobj", "numinlets": 0, "numoutlets": 1, "outlettype": [""], "patching_rect": [560, 245, 150, 22], "text": "receive duckScope_pdcmsg_1"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-21", 0], "destination": ["obj-11", 2]}},
