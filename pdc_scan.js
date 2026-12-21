@@ -26,14 +26,18 @@
 //       versioned so a different layout never mixes with this one):
 //         reg     JSON {<device id>: {auto, tok}}  registered instances and their Auto state
 //         res     JSON {<device id>: samples}      last results
+//         rev     result revision (counts up with every change of res)
+//         req     1 = some instance asked for a scan (read by the active instance's heartbeat)
 //         active  token of the active instance ("" = none), beat = its last heartbeat (ms)
 //         counter last instance token number
 //       Roles: a 1 s Task in every instance refreshes the active instance's heartbeat; another
 //       instance takes over when no instance is active, or when the heartbeat it saw unchanged on
 //       the previous tick is older than 3 s. notifydeleted() unregisters an instance and, if it was
 //       the active one, hands the role on at once. Results are announced to all instances by the
-//       named message "duckScope_pdc_1" (`update`, `scanreq`, `takeover`; a patch `receive` of the
-//       same name feeds this script).
+//       named message "duckScope_pdcmsg_1" (`update`, `scanreq`, `takeover`; a patch `receive` of
+//       that name feeds this script; it must differ from the Global's name, which Max binds too). The active instance updates its own output directly (a named
+//       message back into the running script is not delivered), and the heartbeat also picks up a
+//       new `rev` / `req` / free role, so a lost named message costs at most one tick.
 // Live API use is read-only: get and observe only (no set, no function calls). It reads
 //       audio_inputs[1] (sidechain pair) only, never audio_inputs[0] / audio_outputs.
 // Cost: a full scan visits hundreds of Live objects on the main thread, so it runs only when
@@ -62,7 +66,8 @@ var DEBUG = (typeof DEBUG_ON !== "undefined") ? DEBUG_ON : false;  // informatio
 var MAX_DEPTH = 32;       // nesting / group walk guard
 var COMP_SC_NEEDS_ON = false;   // true: an Ableton Compressor sidechain counts only with its "S/C On" parameter at 1
 var COMP_CLASSES = { "CompressorDevice": 1, "Compressor2": 1 };   // class_name values of the Ableton Compressor
-var NAME = "duckScope_pdc_1";   // Global + named message (versioned shared-state layout)
+var NAME = "duckScope_pdc_1";   // Global name (versioned shared-state layout)
+var MSG = "duckScope_pdcmsg_1"; // named message / patch receive (a name of its own: the Global binds NAME)
 var TICK_MS = 1000;       // heartbeat period
 var STALE_MS = 3000;      // heartbeat age after which another instance may take over
 var DEBOUNCE_MS = 250;    // delay between a Live change and the scan it causes
@@ -81,6 +86,7 @@ var outSmp = null;        // last output offset (null = nothing output yet)
 var outAuto = null;       // last output auto state
 var errSeen = {};         // error messages already posted
 var seenTok = "", seenBeat = 0;   // heartbeat observed on the previous tick (takeover rule)
+var seenRev = -1;         // result revision this instance has read
 var hbTask = null;        // heartbeat Task
 var scanTask = null;      // debounce / retry Task
 var pending = false;      // scanTask is scheduled
@@ -138,6 +144,12 @@ function getv(id, prop, watch) {
     if (!vals[k]) vals[k] = {};
     if (!(prop in vals[k])) vals[k][prop] = mk(k).get(prop);
     return vals[k][prop];
+}
+
+// watch(id, prop): observe a property the formula depends on without reading it.
+function watch(id, prop) {
+    var k = String(id);
+    want[k + "|" + prop] = { id: k, prop: prop };
 }
 
 // num(id, prop, watch): a numeric property (first list element), 0 if missing / not a number.
@@ -292,11 +304,13 @@ function foldable(id) {
     return cache[k];
 }
 
-// groupOf(id): id of the group track a track sits in, 0 if none (cached per scan).
+// groupOf(id): id of the group track a track sits in, 0 if none (cached per scan). group_track
+// cannot be observed; grouping / ungrouping changes the track's output routing, so that is watched.
 function groupOf(id) {
     var k = "g" + id;
     if (cache[k] === undefined) {
-        var g = idsOf(getv(id, "group_track", true))[0];
+        var g = idsOf(getv(id, "group_track", false))[0];
+        watch(id, "output_routing_type");
         cache[k] = validId(g) ? g : 0;
     }
     return cache[k];
@@ -451,6 +465,7 @@ function onObs(id, prop) {
         for (var i = 0; i < kids.length; i++) delete vals[kids[i]];
     }
     if (v) delete v[prop];
+    if (v && prop === "output_routing_type") delete v.group_track;   // grouping changed
     schedule(DEBOUNCE_MS);
 }
 
@@ -522,8 +537,11 @@ function publish(out) {
     var s = JSON.stringify(out);
     if (s === String(G.res)) return;
     G.res = s;
-    messnamed(NAME, "update");
+    G.rev = (Number(G.rev) || 0) + 1;
+    update("self");
+    messnamed(MSG, "update");
 }
+
 
 // postOnce(e): post a scan error once per distinct message.
 function postOnce(e) {
@@ -598,9 +616,13 @@ function loseRole() {
 function tick() {
     if (!ready) return;
     var t = now();
+    if (Number(G.rev) !== seenRev) update("tick");
     if (isActive) {
         if (G.active !== token) loseRole();
-        else G.beat = t;
+        else {
+            G.beat = t;
+            if (Number(G.req)) { G.req = 0; schedule(DEBOUNCE_MS); }
+        }
         return;
     }
     var a = String(G.active || ""), b = Number(G.beat) || 0;
@@ -639,7 +661,8 @@ function requestScan(immediate) {
     } else if (!G.active) {
         claim();
     } else {
-        messnamed(NAME, "scanreq");
+        G.req = 1;
+        messnamed(MSG, "scanreq");
     }
 }
 
@@ -684,7 +707,9 @@ function rescan() {
 
 // scanreq(): another instance asks for a scan; only the active instance acts.
 function scanreq() {
-    if (isActive) schedule(DEBOUNCE_MS);
+    if (!isActive) return;
+    G.req = 0;
+    schedule(DEBOUNCE_MS);
 }
 
 // takeover(): the active instance went away; claim the role if still free.
@@ -692,9 +717,11 @@ function takeover() {
     if (ready && !isActive && !G.active) claim();
 }
 
-// update(): new results published: output this instance's value if it changed.
-function update() {
+// update(src): new results published (named message, own publish or heartbeat): output this
+// instance's value if it changed.
+function update(src) {
     if (!ready || !autoOn || !myId) return;
+    seenRev = Number(G.rev);
     var r = readJson("res");
     if (r[myId] === undefined) return;
     lastSmp = r[myId];
@@ -719,9 +746,10 @@ function notifydeleted() {
         clearAll();
         G.active = "";
         G.beat = 0;
-        messnamed(NAME, "takeover");
+        messnamed(MSG, "takeover");
     } else {
-        messnamed(NAME, "scanreq");
+        G.req = 1;
+        messnamed(MSG, "scanreq");
     }
 }
 
