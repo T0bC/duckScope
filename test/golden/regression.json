@@ -187,56 +187,56 @@
   "colors": 220,
   "frames": [
    {
-    "h": "23acdd8a",
-    "n": 556
+    "h": "c8ac7b98",
+    "n": 539
    },
    {
-    "h": "0adba250",
-    "n": 714
+    "h": "29665e4a",
+    "n": 696
    },
    {
-    "h": "f722d9e8",
-    "n": 877
+    "h": "82be5faa",
+    "n": 850
    },
    {
-    "h": "77b6f432",
-    "n": 1035
+    "h": "6cca3178",
+    "n": 1007
    },
    {
-    "h": "9b6f67b8",
-    "n": 1178
+    "h": "31c97606",
+    "n": 1150
    },
    {
-    "h": "ea7dbd5e",
-    "n": 1329
+    "h": "cc973ea2",
+    "n": 1299
    },
    {
-    "h": "eb11c7f6",
-    "n": 1478
+    "h": "5706c608",
+    "n": 1446
    },
    {
-    "h": "83edaa40",
-    "n": 1774
+    "h": "9684a448",
+    "n": 1763
    },
    {
-    "h": "7c6c7a70",
-    "n": 1844
+    "h": "4f787e0a",
+    "n": 1829
    },
    {
-    "h": "7c6c7a70",
-    "n": 1844
+    "h": "4f787e0a",
+    "n": 1829
    },
    {
-    "h": "6700ae50",
-    "n": 1844
+    "h": "d8a8395c",
+    "n": 1829
    },
    {
-    "h": "c6ec1c5a",
-    "n": 1844
+    "h": "43d91e80",
+    "n": 1829
    },
    {
-    "h": "ae6b1dfe",
-    "n": 1844
+    "h": "835b6503",
+    "n": 1829
    },
    {
     "h": "c3e53c8c",
@@ -247,12 +247,12 @@
     "n": 1777
    },
    {
-    "h": "4b9ccfaa",
-    "n": 1844
+    "h": "7d3ba488",
+    "n": 1829
    },
    {
-    "h": "d7634fc8",
-    "n": 1844
+    "h": "c15304aa",
+    "n": 1829
    },
    {
     "h": "64fd839c",
@@ -265,7 +265,7 @@
    "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 2122,
+  "strokes": 2067,
   "surfaces": 0
  },
  "bright_full_m1": {
@@ -273,56 +273,56 @@
   "colors": 436,
   "frames": [
    {
-    "h": "e17728f0",
-    "n": 711
+    "h": "b6ce04d3",
+    "n": 687
    },
    {
-    "h": "d7d4904c",
-    "n": 937
+    "h": "ac298ed3",
+    "n": 913
    },
    {
-    "h": "07208c94",
-    "n": 1165
+    "h": "a7d514ec",
+    "n": 1133
    },
    {
-    "h": "ea437380",
-    "n": 1383
+    "h": "68a1fb1b",
+    "n": 1355
    },
    {
-    "h": "609ec5f0",
-    "n": 1577
+    "h": "4387ac50",
+    "n": 1549
    },
    {
-    "h": "74a73563",
-    "n": 1783
+    "h": "4995b64c",
+    "n": 1755
    },
    {
-    "h": "3a302a80",
-    "n": 1979
+    "h": "7ec3eec0",
+    "n": 1951
    },
    {
-    "h": "2f51a3dc",
-    "n": 2387
+    "h": "cd8a3750",
+    "n": 2389
    },
    {
-    "h": "c5218bc8",
-    "n": 2487
+    "h": "c0028a94",
+    "n": 2485
    },
    {
-    "h": "c5218bc8",
-    "n": 2487
+    "h": "c0028a94",
+    "n": 2485
    },
    {
-    "h": "ff63fea4",
-    "n": 2487
+    "h": "3e3269d4",
+    "n": 2485
    },
    {
-    "h": "effa30c4",
-    "n": 2487
+    "h": "ee7cab68",
+    "n": 2485
    },
    {
-    "h": "ebc8d22b",
-    "n": 2487
+    "h": "38cf45e0",
+    "n": 2485
    },
    {
     "h": "889e5ff0",
@@ -333,12 +333,12 @@
     "n": 2417
    },
    {
-    "h": "52e76e74",
-    "n": 2487
+    "h": "17841a93",
+    "n": 2485
    },
    {
-    "h": "36cc2b07",
-    "n": 2487
+    "h": "beed81a8",
+    "n": 2485
    },
    {
     "h": "99afdc64",
@@ -351,7 +351,7 @@
    "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 3815,
+  "strokes": 3713,
   "surfaces": 0
  },
  "bright_full_m2": {
@@ -359,55 +359,55 @@
   "colors": 220,
   "frames": [
    {
-    "h": "8c5bdbac",
-    "n": 496
+    "h": "f9cb364c",
+    "n": 484
    },
    {
-    "h": "caf8f33c",
-    "n": 638
+    "h": "7aa36b2c",
+    "n": 626
    },
    {
-    "h": "91f852af",
-    "n": 780
+    "h": "376e5238",
+    "n": 764
    },
    {
-    "h": "718505a4",
-    "n": 918
+    "h": "086e2abf",
+    "n": 904
    },
    {
-    "h": "392af01b",
-    "n": 1044
+    "h": "62e7b197",
+    "n": 1030
    },
    {
-    "h": "6e4d356c",
-    "n": 1176
+    "h": "7f5ea928",
+    "n": 1162
    },
    {
-    "h": "59f7447c",
-    "n": 1302
+    "h": "f072cc00",
+    "n": 1288
    },
    {
-    "h": "885c1d6b",
-    "n": 1568
+    "h": "397f7c34",
+    "n": 1570
    },
    {
-    "h": "e0493400",
+    "h": "e988abbf",
     "n": 1630
    },
    {
-    "h": "e0493400",
+    "h": "e988abbf",
     "n": 1630
    },
    {
-    "h": "78050d00",
+    "h": "c2ff04f0",
     "n": 1630
    },
    {
-    "h": "89a7f6d7",
+    "h": "642c2364",
     "n": 1630
    },
    {
-    "h": "69b81bf7",
+    "h": "a1c985c4",
     "n": 1630
    },
    {
@@ -419,11 +419,11 @@
     "n": 1596
    },
    {
-    "h": "73e7051c",
+    "h": "d762da83",
     "n": 1630
    },
    {
-    "h": "65846d14",
+    "h": "ddc3902c",
     "n": 1630
    },
    {
@@ -437,7 +437,7 @@
    "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 2107,
+  "strokes": 2060,
   "surfaces": 0
  },
  "bright_incr_m0": {
@@ -445,55 +445,55 @@
   "colors": 220,
   "frames": [
    {
-    "h": "4c83fc84",
+    "h": "1102bc1c",
     "n": 175
    },
    {
-    "h": "2851a0b3",
+    "h": "7606badc",
     "n": 178
    },
    {
-    "h": "26df4304",
+    "h": "0d4e7ead",
     "n": 182
    },
    {
-    "h": "e9735315",
+    "h": "e0d46634",
     "n": 186
    },
    {
-    "h": "72663eb4",
+    "h": "db30b3d3",
     "n": 190
    },
    {
-    "h": "d969739c",
+    "h": "e3fae1eb",
     "n": 192
    },
    {
-    "h": "81b78ad8",
+    "h": "d49d7044",
     "n": 196
    },
    {
-    "h": "61c1e004",
+    "h": "0734b71c",
     "n": 206
    },
    {
-    "h": "20364584",
+    "h": "1ef8731c",
     "n": 205
    },
    {
-    "h": "0cb1ff92",
+    "h": "6d62b620",
     "n": 203
    },
    {
-    "h": "c43dd903",
+    "h": "2f4a0b3c",
     "n": 207
    },
    {
-    "h": "d0a95763",
+    "h": "0c29e05b",
     "n": 208
    },
    {
-    "h": "5d18b664",
+    "h": "118db5ac",
     "n": 208
    },
    {
@@ -505,11 +505,11 @@
     "n": 205
    },
    {
-    "h": "d3270ad5",
+    "h": "0c76af23",
     "n": 223
    },
    {
-    "h": "7aa8f970",
+    "h": "faf0440d",
     "n": 205
    },
    {
@@ -522,7 +522,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 1354,
+  "strokes": 1338,
   "surfaces": 107
  },
  "bright_incr_m1": {
@@ -530,55 +530,55 @@
   "colors": 436,
   "frames": [
    {
-    "h": "0d0e10ec",
+    "h": "2bdc2104",
     "n": 175
    },
    {
-    "h": "b90614cc",
+    "h": "8c5a475c",
     "n": 178
    },
    {
-    "h": "e097cbec",
+    "h": "8ae71d6d",
     "n": 182
    },
    {
-    "h": "c79bffa4",
+    "h": "ac89333c",
     "n": 186
    },
    {
-    "h": "efa83f2c",
+    "h": "00f6a318",
     "n": 190
    },
    {
-    "h": "3da8e5ac",
+    "h": "114d19e8",
     "n": 192
    },
    {
-    "h": "5234b285",
+    "h": "be4d75c0",
     "n": 196
    },
    {
-    "h": "bb418264",
+    "h": "e5611830",
     "n": 206
    },
    {
-    "h": "2553626c",
+    "h": "51fd829c",
     "n": 205
    },
    {
-    "h": "809e4f5b",
+    "h": "4a1004f0",
     "n": 203
    },
    {
-    "h": "f782f224",
+    "h": "c77c38c4",
     "n": 207
    },
    {
-    "h": "86654156",
+    "h": "935882bc",
     "n": 208
    },
    {
-    "h": "b7b32b44",
+    "h": "3ad46cd4",
     "n": 208
    },
    {
@@ -590,11 +590,11 @@
     "n": 205
    },
    {
-    "h": "9dd31e5b",
+    "h": "d8c0c6b0",
     "n": 223
    },
    {
-    "h": "78c60d44",
+    "h": "7d8023dc",
     "n": 205
    },
    {
@@ -607,7 +607,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 2243,
+  "strokes": 2215,
   "surfaces": 107
  },
  "bright_incr_m2": {
@@ -615,55 +615,55 @@
   "colors": 220,
   "frames": [
    {
-    "h": "52386a6c",
+    "h": "9e694874",
     "n": 175
    },
    {
-    "h": "88f7f1d4",
+    "h": "744775d4",
     "n": 178
    },
    {
-    "h": "2a18b2ac",
+    "h": "fd7f1554",
     "n": 182
    },
    {
-    "h": "1f52801d",
+    "h": "1f5002dc",
     "n": 186
    },
    {
-    "h": "231969e4",
+    "h": "9f92c71c",
     "n": 190
    },
    {
-    "h": "6692fa24",
+    "h": "1dee92ed",
     "n": 192
    },
    {
-    "h": "bcad97a5",
+    "h": "200941ec",
     "n": 196
    },
    {
-    "h": "5f2a26fd",
+    "h": "f66d0d0c",
     "n": 206
    },
    {
-    "h": "98dad414",
+    "h": "1f843264",
     "n": 205
    },
    {
-    "h": "a2b39e34",
+    "h": "99137843",
     "n": 203
    },
    {
-    "h": "44831e84",
+    "h": "adced45c",
     "n": 207
    },
    {
-    "h": "f9db7dd3",
+    "h": "0c1d3f34",
     "n": 208
    },
    {
-    "h": "097845ac",
+    "h": "18f390ac",
     "n": 208
    },
    {
@@ -675,11 +675,11 @@
     "n": 205
    },
    {
-    "h": "77e394fc",
+    "h": "cfe8e3c3",
     "n": 223
    },
    {
-    "h": "3c057d5b",
+    "h": "3bcf968c",
     "n": 205
    },
    {
@@ -692,7 +692,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 300) OK"
   ],
-  "strokes": 1303,
+  "strokes": 1291,
   "surfaces": 107
  },
  "clip_overlay_delta": {
@@ -4674,11 +4674,11 @@
     "n": 358
    },
    {
-    "h": "820d967c",
+    "h": "b83c954c",
     "n": 358
    },
    {
-    "h": "7c9cb28c",
+    "h": "0a2f43bc",
     "n": 223
    }
   ],
@@ -4689,7 +4689,7 @@
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK"
   ],
-  "strokes": 4721,
+  "strokes": 4715,
   "surfaces": 354
  },
  "matrix_full_r0_m0_g0": {
@@ -26304,38 +26304,38 @@
  },
  "sc_ramp_bright": {
   "blits": 124,
-  "colors": 396,
+  "colors": 385,
   "frames": [
    {
     "h": "8c17bb04",
     "n": 239
    },
    {
-    "h": "962cbc74",
+    "h": "912a2b54",
     "n": 242
    },
    {
-    "h": "6449cf78",
+    "h": "b4cf66b8",
     "n": 233
    },
    {
-    "h": "ee209c3c",
+    "h": "ddbe3824",
     "n": 248
    },
    {
-    "h": "5e60a07b",
+    "h": "879aaf6c",
     "n": 237
    },
    {
-    "h": "1f6cfc24",
+    "h": "0c8e223c",
     "n": 214
    },
    {
-    "h": "1a0e5134",
+    "h": "b3596df0",
     "n": 201
    },
    {
-    "h": "84a53084",
+    "h": "f46fcaf4",
     "n": 220
    }
   ],
@@ -26344,12 +26344,12 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 1458,
+  "strokes": 1344,
   "surfaces": 82
  },
  "sc_ramp_change": {
   "blits": 310,
-  "colors": 304,
+  "colors": 296,
   "frames": [
    {
     "h": "8c17bb04",
@@ -26396,7 +26396,7 @@
     "n": 263
    },
    {
-    "h": "0ffb5a74",
+    "h": "12b83174",
     "n": 266
    },
    {
@@ -26425,7 +26425,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 4001,
+  "strokes": 3971,
   "surfaces": 289
  },
  "sc_resize": {
