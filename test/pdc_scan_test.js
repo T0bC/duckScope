@@ -109,6 +109,7 @@ Object.defineProperty(LiveAPI.prototype, "property", {
     get: function () { return this.prop; },
     set: function (v) {
         if (!this.cb) throw new Error("property set on a plain object");
+        if (NOT_OBSERVABLE[String(v)]) { OBS_ERRORS.push(String(v)); return; }   // Live: "property cannot be listened to"
         this.prop = String(v);
         if (this.prop) this.cb([this.prop, 0]);   // Live calls back once at once with the current value
     }
@@ -166,7 +167,9 @@ function obsKeys() {
 function hasObs(id, prop) { return obsKeys().indexOf(id + "|" + prop) >= 0; }
 
 // ---- mock Max globals ----
-var GS = {}, LISTENERS = [], T = 1000000, TASKS = [], msgs = [];
+var GS = {}, LISTENERS = [], T = 1000000, TASKS = [], msgs = [], MSG_LOST = false, OBS_ERRORS = [];
+// properties Live refuses to observe (seen in Live: group_track); the others here are static values
+var NOT_OBSERVABLE = { group_track: 1, canonical_parent: 1, class_name: 1, can_have_chains: 1, is_foldable: 1, audio_inputs: 1 };
 Date.now = function () { return T; };
 function Global(name) { if (!GS[name]) GS[name] = {}; return GS[name]; }
 function Task(fn, obj) { this.fn = fn; this.pending = false; this.ms = null; this.scheduled = 0; this.interval = 0; this.repeating = false; TASKS.push(this); }
@@ -177,7 +180,7 @@ Task.prototype.run = function () { this.pending = false; this.fn(); };
 // messnamed(name, msg): deliver to every live instance synchronously.
 function messnamed(name, msg) {
     msgs.push(name + " " + msg);
-    if (name !== "duckScope_pdc_1") return;
+    if (name !== "duckScope_pdcmsg_1" || MSG_LOST) return;   // MSG_LOST: named messages never arrive
     var l = LISTENERS.slice();
     for (var i = 0; i < l.length; i++) if (l[i][msg]) l[i][msg]();
 }
@@ -570,6 +573,43 @@ eq(h.out0.length, oL + 2, "auto 1: recomputed same value -> no further output");
 reset(); me(); finish(); var hz = makeInst(); ME = 99999; hz.api.bang();
 check(hz.out0.join("|") === "pdcSmp 0", "this_device missing: bang still outputs");
 check(hz.posts.length === 1 && /this_device/.test(hz.posts[0]), "this_device missing: one error line");
+
+// 15b. named messages lost: own result, results of others, scan requests and takeover still arrive
+reset(); MSG_LOST = true;
+var mL1 = me(), tL1 = track("L1", [dev(100), mL1]); var dL1 = O[tL1].devices[0];
+var mL2 = me(); track("L2", [dev(300), mL2]);
+finish();
+var l1 = makeInst(), l2 = makeInst();
+boot(l1, mL1, 1);
+eq(last(l1.out0), "pdcSmp 100", "lost messages: active instance gets its own result directly");
+boot(l2, mL2, 1);
+check(!l1.scanTask.pending, "lost messages: scan request not yet seen");
+l1.api.tick();
+check(l1.scanTask.pending, "lost messages: heartbeat picks up the scan request");
+l1.scanTask.run();
+check(last(l2.out0) !== "pdcSmp 300", "lost messages: passive instance not yet updated");
+l2.api.tick();
+eq(last(l2.out0), "pdcSmp 300", "lost messages: heartbeat delivers the result");
+O[dL1].latency_in_samples = 700; fire(dL1, "latency_in_samples"); l1.scanTask.run();
+eq(last(l1.out0), "pdcSmp 700", "lost messages: change reaches the active instance at once");
+drop(l1);
+l2.api.tick();
+check(l2.api.peek("isActive"), "lost messages: heartbeat takes over a freed role");
+MSG_LOST = false;
+
+// 15c. grouping: group_track cannot be observed; the output routing observer catches (un)grouping
+reset(); OBS_ERRORS = [];
+var gG = track("G", [], 0, true); track("M1", [dev(335)], gG); var gT2 = track("T2", [dev(4000)]);
+var mG = me(); O[gG].devices = [mG]; finish();
+var gi = makeInst(); boot(gi, mG, 1);
+eq(last(gi.out0), "pdcSmp 335", "group: longest member path");
+eq(OBS_ERRORS.length, 0, "no observer on a property Live cannot observe (" + OBS_ERRORS.join(",") + ")");
+check(hasObs(gT2, "output_routing_type"), "track output routing observed");
+O[gT2].group = gG; fire(gT2, "output_routing_type"); gi.scanTask.run();
+eq(last(gi.out0), "pdcSmp 4000", "track moved into the group -> offset follows");
+O[gT2].group = 0; fire(gT2, "output_routing_type"); gi.scanTask.run();
+eq(last(gi.out0), "pdcSmp 335", "track moved out of the group -> offset follows");
+drop(gi);
 
 // 16. read-only: the mock throws on set / call / main input read, so every scan above proved it; check the guards
 var threw = 0;
