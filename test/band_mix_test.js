@@ -1,7 +1,7 @@
 // band_mix_test.js - jsc unit test for js/color/band_mix.js and the Band Mix / Band Mix Bright modes of js/color/pixel_color.js
 // What: Band Mix (Ramp 0) keeps its pure RGB primaries; Band Mix Bright (Ramp 10) uses the closer-brightness primaries and a
 //       +12 dB (x16 energy) high band; silence returns false; pixel_color wires index 10 like index 0 (bands + overlap read,
-//       16-level key, screen blend) and clamps to 0..10.
+//       16-level key; no screen blend, so the softened colours never wash out to white) and clamps to 0..10.
 // Why:  index 10 must never fall into the Mono / constant-ramp path; Band Mix must stay unchanged.
 // Run:  jsc test/band_mix_test.js -- <project root>   (tools/run_tests.py does this). Prints "BAND MIX TEST OK".
 
@@ -75,7 +75,7 @@ check(c.index() === 10, "setRamp(10) accepted");
 c.setRamp(42); check(c.index() === 10, "setRamp clamps high to 10");
 c.setRamp(-3); check(c.index() === 0, "setRamp clamps low to 0");
 c.setRamp(10);
-check(c.needsBands() === true && c.needsOverlap() === true, "index 10 reads bands + overlap like Band Mix");
+check(c.needsBands() === true && c.needsOverlap() === false, "index 10 reads bands, no overlap (no screen-blend whitening)");
 c.setRamp(0); check(c.needsBands() === true && c.needsOverlap() === true, "index 0 unchanged");
 c.setRamp(9); check(c.needsBands() === false && c.needsOverlap() === false, "Mono unchanged");
 c.setRamp(1); check(c.needsBands() === true && c.needsOverlap() === false, "ramp 1 unchanged");
@@ -99,11 +99,15 @@ c.setRamp(10);
 check(c.key(0, 0, 0, 1) === keyOf([0.69, 0.69, 0.69]), "Bright silence key = Mono grey");
 var rgb = c.rgb(k10);
 check(near(rgb[0], q(o[0]) / 15, 1e-12) && near(rgb[1], q(o[1]) / 15, 1e-12) && near(rgb[2], q(o[2]) / 15, 1e-12), "rgb(key) decodes the 16-level key");
-// screen blend applies to Bright as to Band Mix: N = 10 lightens (exponent 5.5)
+// no screen blend for Bright: its softened primaries would wash out to white; N = 10 keeps the pure colour
 bm.bandMixBright(1, 0, 0, o);
+check(c.key(1, 0, 0, 10) === keyOf(o), "Bright: no screen-blend whitening (N = 10 keeps the colour)");
+// Band Mix still whitens: N = 10 lightens (exponent 5.5)
+c.setRamp(0); bm.bandMix(1, 0.5, 0, o);
 var ex = Math.min(pc.SCREEN_MAX_EXP, 1 + (10 - 1) * pc.SCREEN_STRENGTH);
 var blended = o.map(function (x) { return 1 - Math.pow(1 - x, ex); });
-check(c.key(1, 0, 0, 10) === keyOf(blended), "Bright: screen-blend emulation like Band Mix");
+check(c.key(1, 0.5, 0, 10) === keyOf(blended), "Band Mix: screen-blend emulation unchanged");
+c.setRamp(10);
 // switching ramps drops the colour cache
 c.setRamp(0); var red = c.rgb(keyOf([1, 0, 0])); c.setRamp(1);
 check(red[0] === 1 && c.rgb(keyOf([1, 0, 0])) !== red, "colour cache dropped on ramp switch");
