@@ -182,6 +182,519 @@
   "strokes": 23,
   "surfaces": 0
  },
+ "bright_full_m0": {
+  "blits": 0,
+  "colors": 220,
+  "frames": [
+   {
+    "h": "23acdd8a",
+    "n": 556
+   },
+   {
+    "h": "0adba250",
+    "n": 714
+   },
+   {
+    "h": "f722d9e8",
+    "n": 877
+   },
+   {
+    "h": "77b6f432",
+    "n": 1035
+   },
+   {
+    "h": "9b6f67b8",
+    "n": 1178
+   },
+   {
+    "h": "ea7dbd5e",
+    "n": 1329
+   },
+   {
+    "h": "eb11c7f6",
+    "n": 1478
+   },
+   {
+    "h": "83edaa40",
+    "n": 1774
+   },
+   {
+    "h": "7c6c7a70",
+    "n": 1844
+   },
+   {
+    "h": "7c6c7a70",
+    "n": 1844
+   },
+   {
+    "h": "6700ae50",
+    "n": 1844
+   },
+   {
+    "h": "c6ec1c5a",
+    "n": 1844
+   },
+   {
+    "h": "ae6b1dfe",
+    "n": 1844
+   },
+   {
+    "h": "c3e53c8c",
+    "n": 1777
+   },
+   {
+    "h": "c0c14f44",
+    "n": 1777
+   },
+   {
+    "h": "4b9ccfaa",
+    "n": 1844
+   },
+   {
+    "h": "d7634fc8",
+    "n": 1844
+   },
+   {
+    "h": "64fd839c",
+    "n": 1403
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 2122,
+  "surfaces": 0
+ },
+ "bright_full_m1": {
+  "blits": 0,
+  "colors": 436,
+  "frames": [
+   {
+    "h": "e17728f0",
+    "n": 711
+   },
+   {
+    "h": "d7d4904c",
+    "n": 937
+   },
+   {
+    "h": "07208c94",
+    "n": 1165
+   },
+   {
+    "h": "ea437380",
+    "n": 1383
+   },
+   {
+    "h": "609ec5f0",
+    "n": 1577
+   },
+   {
+    "h": "74a73563",
+    "n": 1783
+   },
+   {
+    "h": "3a302a80",
+    "n": 1979
+   },
+   {
+    "h": "2f51a3dc",
+    "n": 2387
+   },
+   {
+    "h": "c5218bc8",
+    "n": 2487
+   },
+   {
+    "h": "c5218bc8",
+    "n": 2487
+   },
+   {
+    "h": "ff63fea4",
+    "n": 2487
+   },
+   {
+    "h": "effa30c4",
+    "n": 2487
+   },
+   {
+    "h": "ebc8d22b",
+    "n": 2487
+   },
+   {
+    "h": "889e5ff0",
+    "n": 2417
+   },
+   {
+    "h": "858d3200",
+    "n": 2417
+   },
+   {
+    "h": "52e76e74",
+    "n": 2487
+   },
+   {
+    "h": "36cc2b07",
+    "n": 2487
+   },
+   {
+    "h": "99afdc64",
+    "n": 2013
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 3815,
+  "surfaces": 0
+ },
+ "bright_full_m2": {
+  "blits": 0,
+  "colors": 220,
+  "frames": [
+   {
+    "h": "8c5bdbac",
+    "n": 496
+   },
+   {
+    "h": "caf8f33c",
+    "n": 638
+   },
+   {
+    "h": "91f852af",
+    "n": 780
+   },
+   {
+    "h": "718505a4",
+    "n": 918
+   },
+   {
+    "h": "392af01b",
+    "n": 1044
+   },
+   {
+    "h": "6e4d356c",
+    "n": 1176
+   },
+   {
+    "h": "59f7447c",
+    "n": 1302
+   },
+   {
+    "h": "885c1d6b",
+    "n": 1568
+   },
+   {
+    "h": "e0493400",
+    "n": 1630
+   },
+   {
+    "h": "e0493400",
+    "n": 1630
+   },
+   {
+    "h": "78050d00",
+    "n": 1630
+   },
+   {
+    "h": "89a7f6d7",
+    "n": 1630
+   },
+   {
+    "h": "69b81bf7",
+    "n": 1630
+   },
+   {
+    "h": "82765dab",
+    "n": 1596
+   },
+   {
+    "h": "2560a550",
+    "n": 1596
+   },
+   {
+    "h": "73e7051c",
+    "n": 1630
+   },
+   {
+    "h": "65846d14",
+    "n": 1630
+   },
+   {
+    "h": "c81953e3",
+    "n": 1394
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: incremental drawing unavailable, full redraw (Error: no MGraphics)",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 2107,
+  "surfaces": 0
+ },
+ "bright_incr_m0": {
+  "blits": 287,
+  "colors": 220,
+  "frames": [
+   {
+    "h": "4c83fc84",
+    "n": 175
+   },
+   {
+    "h": "2851a0b3",
+    "n": 178
+   },
+   {
+    "h": "26df4304",
+    "n": 182
+   },
+   {
+    "h": "e9735315",
+    "n": 186
+   },
+   {
+    "h": "72663eb4",
+    "n": 190
+   },
+   {
+    "h": "d969739c",
+    "n": 192
+   },
+   {
+    "h": "81b78ad8",
+    "n": 196
+   },
+   {
+    "h": "61c1e004",
+    "n": 206
+   },
+   {
+    "h": "20364584",
+    "n": 205
+   },
+   {
+    "h": "0cb1ff92",
+    "n": 203
+   },
+   {
+    "h": "c43dd903",
+    "n": 207
+   },
+   {
+    "h": "d0a95763",
+    "n": 208
+   },
+   {
+    "h": "5d18b664",
+    "n": 208
+   },
+   {
+    "h": "1eca74fd",
+    "n": 223
+   },
+   {
+    "h": "41bc1af8",
+    "n": 205
+   },
+   {
+    "h": "d3270ad5",
+    "n": 223
+   },
+   {
+    "h": "7aa8f970",
+    "n": 205
+   },
+   {
+    "h": "d1115b1c",
+    "n": 223
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 1354,
+  "surfaces": 107
+ },
+ "bright_incr_m1": {
+  "blits": 287,
+  "colors": 436,
+  "frames": [
+   {
+    "h": "0d0e10ec",
+    "n": 175
+   },
+   {
+    "h": "b90614cc",
+    "n": 178
+   },
+   {
+    "h": "e097cbec",
+    "n": 182
+   },
+   {
+    "h": "c79bffa4",
+    "n": 186
+   },
+   {
+    "h": "efa83f2c",
+    "n": 190
+   },
+   {
+    "h": "3da8e5ac",
+    "n": 192
+   },
+   {
+    "h": "5234b285",
+    "n": 196
+   },
+   {
+    "h": "bb418264",
+    "n": 206
+   },
+   {
+    "h": "2553626c",
+    "n": 205
+   },
+   {
+    "h": "809e4f5b",
+    "n": 203
+   },
+   {
+    "h": "f782f224",
+    "n": 207
+   },
+   {
+    "h": "86654156",
+    "n": 208
+   },
+   {
+    "h": "b7b32b44",
+    "n": 208
+   },
+   {
+    "h": "d0a2dc15",
+    "n": 223
+   },
+   {
+    "h": "ce7dec1b",
+    "n": 205
+   },
+   {
+    "h": "9dd31e5b",
+    "n": 223
+   },
+   {
+    "h": "78c60d44",
+    "n": 205
+   },
+   {
+    "h": "859c56c4",
+    "n": 223
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 2243,
+  "surfaces": 107
+ },
+ "bright_incr_m2": {
+  "blits": 287,
+  "colors": 220,
+  "frames": [
+   {
+    "h": "52386a6c",
+    "n": 175
+   },
+   {
+    "h": "88f7f1d4",
+    "n": 178
+   },
+   {
+    "h": "2a18b2ac",
+    "n": 182
+   },
+   {
+    "h": "1f52801d",
+    "n": 186
+   },
+   {
+    "h": "231969e4",
+    "n": 190
+   },
+   {
+    "h": "6692fa24",
+    "n": 192
+   },
+   {
+    "h": "bcad97a5",
+    "n": 196
+   },
+   {
+    "h": "5f2a26fd",
+    "n": 206
+   },
+   {
+    "h": "98dad414",
+    "n": 205
+   },
+   {
+    "h": "a2b39e34",
+    "n": 203
+   },
+   {
+    "h": "44831e84",
+    "n": 207
+   },
+   {
+    "h": "f9db7dd3",
+    "n": 208
+   },
+   {
+    "h": "097845ac",
+    "n": 208
+   },
+   {
+    "h": "695ecbac",
+    "n": 223
+   },
+   {
+    "h": "47da3b2c",
+    "n": 205
+   },
+   {
+    "h": "77e394fc",
+    "n": 223
+   },
+   {
+    "h": "3c057d5b",
+    "n": 205
+   },
+   {
+    "h": "ec04e76c",
+    "n": 223
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 300) OK"
+  ],
+  "strokes": 1303,
+  "surfaces": 107
+ },
  "clip_overlay_delta": {
   "blits": 42,
   "colors": 82,
@@ -4022,7 +4535,7 @@
  },
  "invalidate": {
   "blits": 598,
-  "colors": 227,
+  "colors": 337,
   "frames": [
    {
     "h": "c8489eca",
@@ -4161,11 +4674,11 @@
     "n": 358
    },
    {
-    "h": "690e2e5d",
+    "h": "820d967c",
     "n": 358
    },
    {
-    "h": "38375fa4",
+    "h": "7c9cb28c",
     "n": 223
    }
   ],
@@ -4176,7 +4689,7 @@
    "duckScope: bound buffers s / m (frames=2048, channels=13)",
    "duckScope: VERIFY JS buffer peek/poke OK"
   ],
-  "strokes": 4345,
+  "strokes": 4721,
   "surfaces": 354
  },
  "matrix_full_r0_m0_g0": {
@@ -25789,9 +26302,54 @@
   "strokes": 1398,
   "surfaces": 92
  },
+ "sc_ramp_bright": {
+  "blits": 124,
+  "colors": 396,
+  "frames": [
+   {
+    "h": "8c17bb04",
+    "n": 239
+   },
+   {
+    "h": "962cbc74",
+    "n": 242
+   },
+   {
+    "h": "6449cf78",
+    "n": 233
+   },
+   {
+    "h": "ee209c3c",
+    "n": 248
+   },
+   {
+    "h": "5e60a07b",
+    "n": 237
+   },
+   {
+    "h": "1f6cfc24",
+    "n": 214
+   },
+   {
+    "h": "1a0e5134",
+    "n": 201
+   },
+   {
+    "h": "84a53084",
+    "n": 220
+   }
+  ],
+  "posts": [
+   "duckScope: bound buffers s / m (frames=2048, channels=13) / side (channels=13) / sc (channels=13)",
+   "duckScope: VERIFY JS buffer peek/poke OK",
+   "duckScope: VERIFY gen~ writes meta (column 900) OK"
+  ],
+  "strokes": 1458,
+  "surfaces": 82
+ },
  "sc_ramp_change": {
   "blits": 310,
-  "colors": 290,
+  "colors": 304,
   "frames": [
    {
     "h": "8c17bb04",
@@ -25838,7 +26396,7 @@
     "n": 263
    },
    {
-    "h": "adc0952f",
+    "h": "0ffb5a74",
     "n": 266
    },
    {
@@ -25867,7 +26425,7 @@
    "duckScope: VERIFY JS buffer peek/poke OK",
    "duckScope: VERIFY gen~ writes meta (column 900) OK"
   ],
-  "strokes": 3923,
+  "strokes": 4001,
   "surfaces": 289
  },
  "sc_resize": {
