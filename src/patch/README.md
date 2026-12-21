@@ -41,7 +41,7 @@ The `"_about"` key at the top of `sections.json` and `order.json` is a note for 
 | Section | Concern |
 |---|---|
 | `audio_io` | `plugin~ 1 2 3 4` / `plugout~`: plugin~ feeds gen~ and the Linear split; plugout~ plays gen~ out 1 / 2 (3 boxes) |
-| `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis; `loadbang` -> one `t b b ...` trigger fixes the init order (buffer binds, then redraw / beat clocks); Auto Offset: `js pdc_scan.js` (latency of the devices before duckScope from the Live API -> gen~ `pdcSmp` + `pdc` to the views), started by `live.thisdevice` via `t b`; one instance per set scans for all, results arrive via `receive duckScope_pdc_1` (13 boxes) |
+| `transport_sync` | `plugphasor~` + `plugsync~`: Live's beat clock and tempo into the analysis; `loadbang` -> one `t b b ...` trigger fixes the init order (buffer binds, then redraw / beat clocks); Auto Offset: `js pdc_scan.js` (latency of the devices before duckScope from the Live API -> gen~ `pdcSmp` + `pdc` to the views), started by `live.thisdevice` via `t b`; one instance per set scans for all, results arrive via `receive duckScope_pdcmsg_1` (13 boxes) |
 | `analysis_gen` | the `gen~` analysis box; its code lives in `gen/*.genexpr` (the box only holds `// @include gen/analysis.genexpr`) |
 | `buffers` | `buffer~` objects (scope columns, meta, `---xmask`) + the load-time messages that bind their names |
 | `scope_view` | the `v8ui` scope (`scope_view.js`), its redraw timer, and `send ---view` / `receive ---view` (every message for the scope goes through that pair, so the Big window gets it too) |
