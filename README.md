@@ -46,7 +46,7 @@ What duckScope adds is the combination in one Max for Live device:
     + `Stereo`: `Mid`, `Side`, `M+S Overlay`, `M/S Stacked`.
     + `Gain`: vertical zoom of the waveform (picture only, not the sound).
     + `Grid` (dB and time lines), `Beats` (beat / ms grid), `Ghost` (previous sweep), `Freeze`, `Playhead`.
-    + `Auto` (on by default): reads the latency of the devices before duckScope (and of the sidechain source) from Live, so the scope and the `Beat` trigger line up with the beat wherever duckScope sits. The scope shows it top left (`PDC 335 smp (7.0 ms)`).
+    + `Auto` (on by default): reads the latency of the devices before duckScope (and of the sidechain source) from Live, so the scope and the `Beat` trigger line up with the beat wherever duckScope sits. It follows changes in the set (devices added, removed or moved, latencies, routing) within about a quarter of a second; with several duckScope instances only one of them reads the set for all. The scope shows it top left (`PDC 335 smp (7.0 ms)`).
     + `Offset` (ms): trim on top of `Auto`. Use it when Delay Compensation is off in Live's Options menu (then switch `Auto` off). Cmd-click (Ctrl-click on Windows) a transient to snap it to the grid.
     + Hover readout with a pinnable level line.
     + Zoom: Option+drag (Alt+drag on Windows) a rectangle; Option/Alt-click steps back, Option/Alt-double-click resets.
@@ -209,7 +209,7 @@ Start with `src/patch/README.md`.
 | `scope_view.js`, `js/scope/`, `js/color/` | v8ui scope renderer: entry + modules (columns, tiles, grid, hover, lanes, overlays, meter, rectangle zoom, colour) |
 | `js/shape/` | duck shape model (points, curves, factory shapes, snap) |
 | `sc_routing.js` | sidechain From / Tap menus via the Live API |
-| `pdc_scan.js` | Auto offset: latency of the devices before duckScope, read from the Live API every 2 s |
+| `pdc_scan.js` | Auto offset: latency of the devices before duckScope, read from the Live API when the set changes (observers, one instance scans for all, no polling) |
 | `ui_dim.js` | greys out controls that currently have no effect |
 | `xover_linear.js`, `duck_split~.maxpat` | Linear split (FFT mask, latency) |
 | `info_icon.js`, `update_dot.js`, `update_check.js` | i icon, update dot, once-per-session release check |
