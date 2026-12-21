@@ -1,21 +1,25 @@
 // pdc_scan_test.js - jsc test for pdc_scan.js
 // What: runs pdc_scan.js against a mock Live API (tracks, groups, returns, Main, racks with chains,
-//       sidechain Device I/O) and checks the computed delay-compensation offsets (the expected
-//       values follow measurements made in Live) and the message / outlet logic.
-// Why:  the Live API cannot run outside Live; this guards the formula, the read-only / sidechain
-//       index safety rules and the output-on-change behaviour.
+//       sidechain Device I/O, observers), a mock Global / Task / messnamed and several instances
+//       side by side. Checks the offset formula (expected values follow measurements made in Live),
+//       the single-scanner design (only the active instance reads the Live API, takeover, shared
+//       results), the cache pruning, the observer diff, the debounced rescan, the retry schedule and
+//       the read-only / sidechain index safety rules.
+// Why:  the Live API cannot run outside Live; this guards the formula and the shared-state logic.
 // Run:  jsc test/pdc_scan_test.js -- <project root>   (tools/run_tests.py does this)
 // Prints "PDC SCAN TEST OK" on success, throws on the first failure.
 
 var ROOT = arguments[0] || ".";
 
 // ---- mock Live model ----
-var O, nextId, S, ME, getCalls, setGets, failAll, noPath, IOMAIN, IOSC;
+var O, nextId, S, ME, getCalls, setGets, failAll, noPath, IOMAIN, IOSC, newCalls = 0, OBS = [];
 
-// reset(): empty model; the set has no tracks until built.
+// reset(): empty model; the set has no tracks until built. Also clears the shared Global, tasks, listeners.
 function reset() {
     O = {}; nextId = 10; S = { tracks: [], rets: [], master: 0 }; ME = 0;
-    getCalls = 0; setGets = 0; failAll = false; noPath = false;
+    getCalls = 0; setGets = 0; failAll = false; noPath = false; OBS = [];
+    vals = {}; apis = {}; observers = {};   // the file loaded below as one global instance (formula tests)
+    GS = {}; LISTENERS = []; T = 1000000;
     IOMAIN = add({ type: "IO", kind: "main" });
     IOSC = add({ type: "IO", kind: "sc", routing_type: { display_name: "No Input", identifier: 1 }, routing_channel: { display_name: "", identifier: 0 } });
     S.master = add({ type: "Track", name: "Main", devices: [], is_foldable: 0, group: 0 });
@@ -85,30 +89,42 @@ function pathOf(id) {
 // ids(list): LiveAPI-style id list.
 function ids(list) { var o = []; for (var i = 0; i < list.length; i++) o.push("id", list[i]); return o; }
 
-// LiveAPI mock: read-only, counts get calls, refuses audio_inputs[0] / audio_outputs.
-function LiveAPI(path) {
-    this.pathStr = String(path);
-    var p = this.pathStr;
-    if (p === "this_device") this.id = ME;
-    else if (p === "this_device canonical_parent") this.id = O[ME].parent;
-    else if (p === "live_set") this.id = 1;
-    else if (p === "live_set master_track") this.id = S.master;
-    else this.id = parseInt(p.replace("id ", ""), 10);
-    if (this.id !== 1 && !O[this.id]) throw new Error("no object " + p);
-    var o = O[this.id];
-    this.type = this.id === 1 ? "Song" : o.type;
-    this.path = (o && o.kind && !noPath) ? pathOf(this.id) : "";
+// LiveAPI mock: read-only, counts get calls, refuses audio_inputs[0] / audio_outputs; LiveAPI(callback, path)
+// is an observer (its first callback fires when `property` is set); a deleted object reports id 0.
+function LiveAPI(a, b) {
+    var cb = typeof a === "function" ? a : null;
+    var p = String(cb ? b : a), rid;
+    newCalls++;
+    if (p === "this_device") rid = ME;
+    else if (p === "live_set") rid = 1;
+    else if (p === "live_set master_track") rid = S.master;
+    else rid = parseInt(p.replace("id ", ""), 10);
+    this.realId = rid; this.pathStr = p; this.cb = cb; this.prop = "";
+    Object.defineProperty(this, "id", { get: function () { return (rid === 1 || O[rid]) ? rid : 0; } });
+    Object.defineProperty(this, "type", { get: function () { return rid === 1 ? "Song" : (O[rid] ? O[rid].type : ""); } });
+    Object.defineProperty(this, "path", { get: function () { return (O[rid] && O[rid].kind && !noPath) ? pathOf(rid) : ""; } });
+    if (cb) OBS.push(this);
 }
+Object.defineProperty(LiveAPI.prototype, "property", {
+    get: function () { return this.prop; },
+    set: function (v) {
+        if (!this.cb) throw new Error("property set on a plain object");
+        this.prop = String(v);
+        if (this.prop) this.cb([this.prop, 0]);   // Live calls back once at once with the current value
+    }
+});
 LiveAPI.prototype.get = function (prop) {
     getCalls++;
+    if (this.owner) this.owner.gets++;
     if (failAll) throw new Error("Live API failed");
-    if (this.id === 1) {
+    if (this.realId === 1) {
         setGets++;
         if (prop === "tracks") return ids(S.tracks);
         if (prop === "return_tracks") return ids(S.rets);
         throw new Error("unexpected live_set prop " + prop);
     }
-    var o = O[this.id];
+    var o = O[this.realId];
+    if (!o) throw new Error("dead object " + this.realId);
     if (o.type === "IO") {
         if (o.kind === "main") throw new Error("MAIN INPUT READ");
         var d = {}; d[prop] = o[prop];
@@ -134,7 +150,37 @@ LiveAPI.prototype.get = function (prop) {
 LiveAPI.prototype.set = function () { throw new Error("WRITE to Live API"); };
 LiveAPI.prototype.call = function () { throw new Error("CALL on Live API"); };
 
-// ---- Max globals ----
+// fire(id, prop): Live reports a change of a property to every active observer of it.
+function fire(id, prop) {
+    for (var i = 0; i < OBS.length; i++) {
+        if (OBS[i].realId === id && OBS[i].prop === prop) OBS[i].cb([prop, 0]);
+    }
+}
+// obsKeys(): sorted "id|property" of all active observers.
+function obsKeys() {
+    var k = [];
+    for (var i = 0; i < OBS.length; i++) if (OBS[i].prop) k.push(OBS[i].realId + "|" + OBS[i].prop);
+    return k.sort();
+}
+// hasObs(id, prop): true if an active observer watches the property.
+function hasObs(id, prop) { return obsKeys().indexOf(id + "|" + prop) >= 0; }
+
+// ---- mock Max globals ----
+var GS = {}, LISTENERS = [], T = 1000000, TASKS = [], msgs = [];
+Date.now = function () { return T; };
+function Global(name) { if (!GS[name]) GS[name] = {}; return GS[name]; }
+function Task(fn, obj) { this.fn = fn; this.pending = false; this.ms = null; this.scheduled = 0; this.interval = 0; this.repeating = false; TASKS.push(this); }
+Task.prototype.schedule = function (ms) { this.pending = true; this.ms = ms; this.scheduled++; };
+Task.prototype.cancel = function () { this.pending = false; this.ms = null; };
+Task.prototype.repeat = function () { this.repeating = true; };
+Task.prototype.run = function () { this.pending = false; this.fn(); };
+// messnamed(name, msg): deliver to every live instance synchronously.
+function messnamed(name, msg) {
+    msgs.push(name + " " + msg);
+    if (name !== "duckScope_pdc_1") return;
+    var l = LISTENERS.slice();
+    for (var i = 0; i < l.length; i++) if (l[i][msg]) l[i][msg]();
+}
 var posts = [], out0 = [], out1 = [];
 function post(s) { posts.push(String(s)); }
 function outlet(n) {
@@ -143,13 +189,21 @@ function outlet(n) {
 }
 var DEBUG_ON = false;
 var autowatch, inlets, outlets;
-load(ROOT + "/pdc_scan.js");
+var SRC = read(ROOT + "/pdc_scan.js");
+load(ROOT + "/pdc_scan.js");   // one instance in the global scope: the formula tests call its functions
 
 var cases = 0;
 // check(cond, msg): throw with msg if cond is false.
 function check(cond, msg) { cases++; if (!cond) throw new Error("FAIL: " + msg + "\n out0=" + JSON.stringify(out0) + "\n out1=" + JSON.stringify(out1) + "\n posts=" + JSON.stringify(posts)); }
-// eq(got, want, msg): numeric equality check.
+// eq(got, want, msg): equality check.
 function eq(got, want, msg) { check(got === want, msg + " (got " + got + ", want " + want + ")"); }
+
+// computeOffset(): offset of the duckScope device ME from a cold scan of the mock set.
+function computeOffset() {
+    vals = {}; apis = {};
+    beginScan();
+    return offsetFor(String(ME));
+}
 
 // 1. normal track
 reset(); var a = dev(335), m = me(), b = dev(50); track("T", [a, m, b]); finish();
@@ -296,49 +350,233 @@ eq(computeOffset(), 12, "sidechain cycle terminates");
 reset(); m = me(); track("Mine", [dev(50), m]); track("Y", [maxDev(5, "Mine", "Post FX")]); finish(); setSC("Y", "Post FX");
 check(computeOffset() >= 50, "sidechain loop through the own track terminates");
 
-// 9. message / output logic
-reset(); a = dev(335); m = me(); track("T", [a, m]); finish();
-posts.length = 0; out0.length = 0; out1.length = 0;
-auto(1);
-eq(getCalls, 0, "auto before bang: no Live API access");
-check(out0.length === 0 && out1.length === 0, "auto before bang: no output");
-poll(); rescan();
-check(out0.length === 0 && getCalls === 0, "poll / rescan before bang ignored");
-bang();
-check(out0.join("|") === "pdcSmp 335" && out1.join("|") === "pdc 335 1", "bang outputs both outlets: " + out0 + " / " + out1);
-poll(); rescan();
-eq(out0.length, 1, "poll unchanged -> no output");
-O[a].latency_in_samples = 400;
-poll();
-check(out0.join("|") === "pdcSmp 335|pdcSmp 400" && out1[1] === "pdc 400 1", "poll change -> output");
-O[a].latency_in_samples = 500;
-rescan();
-check(out0[2] === "pdcSmp 500", "rescan change -> output");
-auto(1);
-eq(out0.length, 4, "auto 1 again -> output always");
-auto(0);
-check(out0[4] === "pdcSmp 0" && out1[4] === "pdc 0 0", "auto 0 -> zero outputs");
-var n0 = getCalls; poll(); rescan();
-check(out0.length === 5 && getCalls === n0, "poll / rescan ignored while auto 0");
-bang();
-check(out0[5] === "pdcSmp 0" && out1[5] === "pdc 0 0", "bang with auto 0 outputs zero");
-auto(1);
-check(out0[6] === "pdcSmp 500", "auto 1 -> scan + output");
-// failures keep the last value, one error line per distinct message
-posts.length = 0; failAll = true;
-poll(); poll(); poll();
-eq(out0.length, 7, "failing scan -> no output change");
-eq(posts.length, 1, "failing scan -> one error line");
-check(posts[0].indexOf("duckScope: ") === 0, "error prefix");
-auto(1);
-check(out0[7] === "pdcSmp 500", "forced output after failure keeps last value");
-eq(posts.length, 1, "same error not posted again");
-failAll = false; poll();
-eq(out0.length, 8, "recovered unchanged -> no output");
-check(posts.join("").indexOf("pdc ") < 0, "no info posts without DEBUG");
-// device not available
-reset(); m = me(); track("T", [m]); finish(); ME = 99999; var before = out0.length;
-poll();
-check(out0.length === before, "this_device missing -> keep value");
+
+// ---- several instances sharing one Global ----
+// makeInst(): a new pdc_scan.js instance in its own scope (own state, own Live API objects, own outlets).
+function makeInst() {
+    var inst = { out0: [], out1: [], posts: [], owner: { gets: 0, made: 0 } }, before = TASKS.length;
+    function LAPI(a, b) { var o = new LiveAPI(a, b); o.owner = inst.owner; inst.owner.made++; return o; }
+    function OUT(n) { var a = Array.prototype.slice.call(arguments, 1).join(" "); (n === 0 ? inst.out0 : inst.out1).push(a); }
+    var fn = new Function("post", "outlet", "LiveAPI", "Global", "Task", "messnamed", "DEBUG_ON", "autowatch", "inlets", "outlets",
+        SRC + "\n;return { bang: bang, auto: auto, rescan: rescan, update: update, scanreq: scanreq, takeover: takeover, tick: tick," +
+        " notifydeleted: notifydeleted, peek: function (n) { return eval(n); }, poke: function (n, v) { eval(n + ' = ' + JSON.stringify(v)); } };");
+    inst.api = fn(function (s) { inst.posts.push(String(s)); }, OUT, LAPI, Global, Task, messnamed, false, 0, 1, 2);
+    inst.scanTask = TASKS[before];
+    inst.hbTask = TASKS[before + 1];
+    LISTENERS.push(inst.api);
+    return inst;
+}
+// boot(inst, id, autoV): the instance's device id is `id`; optional Auto before bang, then bang.
+function boot(inst, id, autoV) { ME = id; if (autoV !== undefined) inst.api.auto(autoV); inst.api.bang(); }
+// drop(inst): the instance's js object is deleted.
+function drop(inst) { LISTENERS.splice(LISTENERS.indexOf(inst.api), 1); inst.api.notifydeleted(); }
+// last(a): last element.
+function last(a) { return a[a.length - 1]; }
+// GL(): the shared Global of the mock.
+function GL() { return GS["duckScope_pdc_1"]; }
+// results(): published results.
+function results() { return JSON.parse(GL().res || "{}"); }
+// regs(): registry.
+function regs() { return JSON.parse(GL().reg || "{}"); }
+// activeObsOf(inst): number of active observers created by one instance.
+function activeObsOf(inst) { var n = 0; for (var i = 0; i < OBS.length; i++) if (OBS[i].owner === inst.owner && OBS[i].prop) n++; return n; }
+// size(o): number of keys.
+function size(o) { var n = 0; for (var k in o) n++; return n; }
+
+// 11. three instances, one scanner
+reset();
+var mA = me(), tA = track("A", [dev(100), mA]); var devA = O[tA].devices[0];
+var mB = me(), tB = track("B", [dev(300), mB]);
+var mC = me(), tC = track("C", [dev(50), mC]);
+finish();
+var i1 = makeInst(), i2 = makeInst(), i3 = makeInst();
+check(i1.api.peek("token") !== i2.api.peek("token") && i2.api.peek("token") !== i3.api.peek("token"), "instances get unique tokens");
+check(i1.hbTask.repeating && i1.hbTask.interval === 1000, "heartbeat task repeats every 1000 ms");
+i1.api.auto(1); i1.api.rescan(); i1.api.update();
+eq(getCalls, 0, "auto / rescan before bang: no Live API access");
+check(i1.out0.length === 0 && i1.out1.length === 0, "before bang: no output");
+boot(i1, mA);
+eq(GL().active, i1.api.peek("token"), "first instance becomes active");
+eq(last(i1.out0), "pdcSmp 100", "active instance outputs its result");
+eq(last(i1.out1), "pdc 100 1", "view outlet: offset and auto");
+check(i1.scanTask.pending === false, "initial observer callbacks do not schedule a scan");
+boot(i2, mB, 1);
+check(!i2.api.peek("isActive") && i1.api.peek("isActive"), "second instance stays passive");
+check(i1.scanTask.pending && i1.scanTask.ms === 250, "scan request from a passive instance reaches the active one (debounced)");
+i1.scanTask.run();
+eq(last(i2.out0), "pdcSmp 300", "result reaches the second instance");
+boot(i3, mC);
+eq(last(i3.out0), "pdcSmp 0", "auto 0 instance outputs 0");
+eq(last(i3.out1), "pdc 0 0", "auto 0: view outlet");
+i1.scanTask.run();
+check(results()[mC] === undefined && results()[mA] === 100 && results()[mB] === 300, "no result for an auto 0 instance");
+i3.api.auto(1);
+eq(last(i3.out0), "pdcSmp 0", "auto 1: last value kept until the result arrives");
+eq(last(i3.out1), "pdc 0 1", "auto 1: view outlet");
+i1.scanTask.run();
+eq(last(i3.out0), "pdcSmp 50", "auto 1: result arrives");
+eq(i2.owner.gets + i3.owner.gets, 0, "only the active instance reads Live API values");
+eq(i2.owner.made + i3.owner.made, 2, "passive instances create only their this_device object");
+check(OBS.length > 0, "observers exist");
+check(OBS.every(function (o) { return o.owner === i1.owner; }), "observers only in the active instance");
+
+// warm cache: nothing changed -> no get, no new objects, no new message
+var g0 = getCalls, n0 = newCalls, m0 = msgs.length;
+i1.api.scanreq(); i1.scanTask.run();
+eq(getCalls, g0, "warm scan: no Live API reads");
+eq(newCalls, n0, "warm scan: no new LiveAPI objects");
+eq(msgs.length, m0, "unchanged results: no update message");
+i2.api.rescan();
+check(i1.scanTask.pending && i1.scanTask.ms === 250, "rescan from a passive instance reaches the active one");
+i1.scanTask.run();
+i1.api.rescan();
+check(i1.scanTask.pending, "rescan on the active instance schedules a scan");
+i1.scanTask.run();
+
+// observers: what is watched, what is not
+check(hasObs(devA, "latency_in_samples"), "observes device latency");
+check(hasObs(tA, "devices"), "observes track devices");
+check(hasObs(IOSC, "routing_type") && hasObs(IOSC, "routing_channel"), "observes the sidechain Device I/O routing");
+check(!hasObs(IOMAIN, "routing_type") && !hasObs(IOMAIN, "routing_channel"), "never observes the main input I/O");
+check(obsKeys().every(function (k) { return k.indexOf("audio") < 0; }), "no observer on audio inputs / outputs");
+
+// a change: callback invalidates the value, one debounced scan updates the offset
+O[devA].latency_in_samples = 400;
+g0 = getCalls; n0 = newCalls; var s0 = i1.scanTask.scheduled;
+fire(devA, "latency_in_samples"); fire(devA, "latency_in_samples");
+check(i1.scanTask.pending && i1.scanTask.ms === 250, "observer callback schedules a scan after 250 ms");
+eq(i1.scanTask.scheduled, s0 + 1, "second callback while scheduled does not schedule again");
+var o2 = i2.out0.length;
+i1.scanTask.run();
+eq(last(i1.out0), "pdcSmp 400", "changed latency reaches the offset");
+eq(i2.out0.length, o2, "unchanged instances output nothing");
+eq(getCalls - g0, 1, "only the changed value is read again");
+eq(newCalls - n0, 0, "no new objects for a changed value");
+check(!i1.scanTask.pending, "no follow-up scan");
+
+// device added: new object + new observer; removed: pruned + observer stopped
+var ob0 = activeObsOf(i1), nd = dev(5000);
+O[tA].devices.splice(1, 0, nd); O[nd].parent = tA;
+fire(tA, "devices"); i1.scanTask.run();
+eq(last(i1.out0), "pdcSmp 5400", "added device counts");
+eq(activeObsOf(i1) - ob0, 1, "observer diff: one new observer for the new device");
+check(hasObs(nd, "latency_in_samples"), "new device latency observed");
+check(i1.api.peek("apis")[String(nd)] !== undefined, "new device object kept");
+O[tA].devices.splice(1, 1); delete O[nd];
+fire(tA, "devices"); i1.scanTask.run();
+eq(last(i1.out0), "pdcSmp 400", "removed device no longer counts");
+check(i1.api.peek("apis")[String(nd)] === undefined && i1.api.peek("vals")[String(nd)] === undefined, "cache pruning: deleted device released");
+check(!hasObs(nd, "latency_in_samples"), "observer diff: removed device observer stopped");
+eq(activeObsOf(i1), ob0, "observer count back to before");
+var kept = size(i1.api.peek("apis"));
+check(kept < 30, "cache holds only used entries (" + kept + ")");
+
+// instance whose device vanished without notifydeleted is unregistered by the scan
+O[tB].devices.pop(); delete O[mB]; fire(tB, "devices"); i1.scanTask.run();
+check(regs()[mB] === undefined && results()[mB] === undefined && results()[mA] === 400, "stale registry entry removed, others still computed");
+
+// 12. active instance deleted -> another takes over at once; results of the others stay
+check(regs()[mA] !== undefined && regs()[mC] !== undefined, "registry holds the live instances");
+drop(i1);
+eq(activeObsOf(i1), 0, "deleted active instance stops all its observers");
+check(regs()[mA] === undefined && results()[mA] === undefined, "deleted instance unregistered, result removed");
+eq(GL().active, i2.api.peek("token"), "next instance takes over at once");
+check(i2.api.peek("isActive") && !i3.api.peek("isActive"), "exactly one active instance");
+check(i2.owner.gets > 0 && i3.owner.gets === 0, "new active scans, the other stays passive");
+eq(last(i3.out0), "pdcSmp 50", "results kept after takeover");
+i3.api.rescan();
+check(i2.scanTask.pending, "rescan reaches the new active instance");
+i2.scanTask.run();
+
+// heartbeat: stale beat -> takeover after it was seen unchanged over a full tick
+for (var q = 0; q < 6; q++) { T += 1000; i2.api.tick(); i3.api.tick(); }
+check(i2.api.peek("isActive") && !i3.api.peek("isActive"), "a beating active instance is not replaced");
+eq(Number(GL().beat), T, "active instance refreshes the heartbeat");
+i3.api.poke("seenTok", ""); T += 10000; i3.api.tick();
+check(!i3.api.peek("isActive"), "stale beat seen for the first time: wait one more tick");
+T += 1000; i3.api.tick();
+check(i3.api.peek("isActive") && GL().active === i3.api.peek("token"), "stale beat unchanged over a full tick: take over");
+i2.api.tick();
+check(!i2.api.peek("isActive") && i2.api.peek("apis") && size(i2.api.peek("apis")) === 0 && size(i2.api.peek("observers")) === 0, "old active instance drops the role, caches and observers");
+GL().active = ""; i2.api.tick();
+check(i2.api.peek("isActive"), "free role is claimed on the next tick");
+i3.api.tick();
+check(!i3.api.peek("isActive") && activeObsOf(i3) === 0, "only one active after a double claim");
+
+// 13. shared set-wide values: a track instance and a Main instance in one scan
+reset();
+track("A", [dev(335)]); var gg = track("GG", [dev(3)], 0, true); track("B", [dev(4367)], gg); track("C", [dev(1)]);
+ret("R1", [dev(335)]); ret("R2", [dev(0)]);
+var mT = me(); track("T", [dev(7), mT]);
+var mM = me(); O[S.master].devices = [dev(12), mM]; finish();
+var j1 = makeInst(), j2 = makeInst();
+boot(j1, mT, 1); boot(j2, mM, 1); j1.scanTask.run();
+eq(last(j1.out0), "pdcSmp 7", "track instance in a big set");
+eq(last(j2.out0), "pdcSmp " + (4370 + 335 + 12), "Main instance in the same scan");
+setGets = 0;
+j1.api.poke("vals", {}); j1.api.poke("apis", {}); j1.api.scanreq(); j1.scanTask.run();
+eq(setGets, 2, "set-wide values are read once per scan for all instances");
+
+// 14. failed scans: caches cleared, retry with growing delays, one error line
+reset(); var mF = me(), tF = track("F", [dev(335), mF]); finish();
+var f1 = makeInst(); boot(f1, mF, 1);
+eq(last(f1.out0), "pdcSmp 335", "single instance computes its own offset");
+failAll = true;
+fire(O[tF].devices[0], "latency_in_samples"); f1.scanTask.run();
+eq(f1.scanTask.ms, 1000, "retry 1: 1 s");
+eq(obsKeys().length, 0, "failure: observers stopped");
+eq(size(f1.api.peek("apis")), 0, "failure: caches cleared");
+f1.scanTask.run(); eq(f1.scanTask.ms, 5000, "retry 2: 5 s");
+f1.scanTask.run(); eq(f1.scanTask.ms, 15000, "retry 3: 15 s");
+f1.scanTask.run(); eq(f1.scanTask.ms, 60000, "retry 4: 60 s");
+f1.scanTask.run(); eq(f1.scanTask.ms, 60000, "retry 5: stays 60 s");
+eq(f1.posts.length, 1, "one error line for the same failure");
+check(f1.posts[0].indexOf("duckScope: ") === 0, "error prefix");
+eq(f1.out0.length, 2, "failing scan: no output change");
+failAll = false; O[O[tF].devices[0]].latency_in_samples = 336;
+f1.scanTask.run();
+eq(last(f1.out0), "pdcSmp 336", "recovered: new value output");
+check(obsKeys().length > 0, "recovered: observers back");
+failAll = true; fire(O[tF].devices[0], "latency_in_samples"); f1.scanTask.run();
+eq(f1.scanTask.ms, 1000, "success resets the retry delay");
+failAll = false;
+check(f1.posts.join("").indexOf("pdc ") < 0 && f1.posts.length === 1, "no info posts without DEBUG");
+
+// 15. message / output logic of one instance
+reset(); var mG = me(), aG = dev(335); track("T", [aG, mG]); finish();
+var h = makeInst();
+h.api.auto(0); h.api.bang();
+check(h.out0.join("|") === "pdcSmp 0" && h.out1.join("|") === "pdc 0 0", "bang with auto 0 outputs zero");
+eq(getCalls, 0, "auto 0 alone: no Live API reads");
+eq(obsKeys().length, 0, "auto 0 alone: no observers");
+h.api.auto(1);
+check(h.out0.join("|") === "pdcSmp 0|pdcSmp 0|pdcSmp 335" && h.out1[2] === "pdc 335 1", "auto 1: forced output, then the result: " + h.out0);
+h.api.update(); h.api.update();
+eq(h.out0.length, 3, "update without change: no output");
+h.api.auto(1);
+eq(h.out0.length, 4, "auto 1 again: forced output once, unchanged result adds none");
+O[aG].latency_in_samples = 400; fire(aG, "latency_in_samples"); h.scanTask.run();
+eq(last(h.out0), "pdcSmp 400", "change -> output");
+var oL = h.out0.length;
+h.api.auto(0);
+check(h.out0[oL] === "pdcSmp 0" && h.out1[oL] === "pdc 0 0", "auto 0 -> zero outputs");
+h.scanTask.run();
+eq(obsKeys().length, 0, "auto 0: observers stopped");
+eq(size(h.api.peek("apis")), 0, "auto 0: caches cleared");
+h.api.auto(1);
+eq(h.out0[oL + 1], "pdcSmp 400", "auto 1: last value kept until recomputed");
+eq(h.out0.length, oL + 2, "auto 1: recomputed same value -> no further output");
+// device missing
+reset(); me(); finish(); var hz = makeInst(); ME = 99999; hz.api.bang();
+check(hz.out0.join("|") === "pdcSmp 0", "this_device missing: bang still outputs");
+check(hz.posts.length === 1 && /this_device/.test(hz.posts[0]), "this_device missing: one error line");
+
+// 16. read-only: the mock throws on set / call / main input read, so every scan above proved it; check the guards
+var threw = 0;
+try { new LiveAPI("live_set").set("x", 1); } catch (e) { threw++; }
+try { new LiveAPI("live_set").call("x"); } catch (e) { threw++; }
+eq(threw, 2, "mock refuses set / call");
+check(!/\.set\(|\.call\(/.test(SRC.replace(/\/\/.*$/gm, "")), "pdc_scan.js has no set / call");
+check(!/audio_outputs/.test(SRC.replace(/\/\/.*$/gm, "")), "pdc_scan.js never reads audio_outputs");
 
 print("PDC SCAN TEST OK (" + cases + " checks)");
