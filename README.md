@@ -39,6 +39,7 @@ What duckScope adds is the combination in one Max for Live device:
 - **Beat-synced sweep:** restarts every `Window` (½ beat … 4 bars) with Live's transport, so every kick of a four-on-the-floor beat lands at the same x position. Phase and transient shape are easy to compare.
 - **Colour = frequency content** (`Ramp`):
     + `Band Mix` (default) blends low / mid / high band energy.
+    + `Band Mix Bright`: the same blend with softer red / green / azure colors and the high band boosted by 12 dB, so hats and shakers stay visible on the dark background.
     + Perceptual ramps (`Spectral`, `Viridis`, `Magma`, …) and `Mono`.
 - **Views:**
     + `Draw`: `Line`, `Fill`, `Outline`.
