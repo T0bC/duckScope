@@ -12,7 +12,7 @@
  API    create(ramps, bandMix) -> { setRamp(i), index(), needsBands(), needsOverlap(), key(L, M, H, N), rgb(key) }
         ramps / bandMix = the loaded modules (null allowed: then everything is grey
         when ramps.js could not be loaded).
- SCREEN screen-blend emulation (the two band mixes only): the reference plugin draws one line per sample with
+ SCREEN screen-blend emulation (Band Mix only; Band Mix Bright skips it, its softened primaries would turn white): the reference plugin draws one line per sample with
         GL blend ONE, ONE_MINUS_SRC_COLOR, so a colour channel c hit by N overlapping segments becomes
         1 - (1 - c)^N (dense noise gets lighter / whiter, a smooth bass sine N ~ 1 stays pure). key() takes the
         overlap N (columns.js: total variation / range of the pixel) and applies it before quantising.
@@ -62,11 +62,11 @@ function create(ramps, bandMix) {
             return c;
         },
 
-        // needsOverlap(): true if key() uses the overlap N (band mixes only), so columns.js peeks the TV channel
-        needsOverlap: isMix,
+        // needsOverlap(): true if key() uses the overlap N (Band Mix only), so columns.js peeks the TV channel
+        needsOverlap: function () { return rampIdx === 0; },
 
         // key(L, M, H, N): quantized color key for one non-silent pixel column from the band RMS values
-        // (brightness is always 1). Band Mix / Band Mix Bright: band mix, quiet -> grey, then screen-blend lightening for the
+        // (brightness is always 1). Band Mix / Band Mix Bright: band mix, quiet -> grey; Band Mix then gets screen-blend lightening for the
         // optional overlap N (c = 1 - (1 - c)^exp, exp = min(SCREEN_MAX_EXP, 1 + (N - 1) * SCREEN_STRENGTH); N missing / <= 1 = off). Ramps: hue step from
         // t = (0.5 M + H) / (L + M + H); constant ramps (Mono) use step 0.
         key: function (L, M, H, N) {
@@ -74,7 +74,7 @@ function create(ramps, bandMix) {
                 if (!bandMix) return 0;
                 var mixFn = rampIdx === BRIGHT_INDEX ? bandMix.bandMixBright : bandMix.bandMix;
                 if (!mixFn(L, M, H, sigTmp)) { sigTmp[0] = sigTmp[1] = sigTmp[2] = 0.69; }   // Mono grey
-                if (N > 1) {
+                if (N > 1 && rampIdx === 0) {   // Band Mix only: Bright's softened primaries would wash out to white
                     var ex = Math.min(SCREEN_MAX_EXP, 1 + (N - 1) * SCREEN_STRENGTH);
                     for (var k = 0; k < 3; k++) sigTmp[k] = 1 - Math.pow(1 - sigTmp[k], ex);
                 }
