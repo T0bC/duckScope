@@ -34,19 +34,35 @@ var writes = [];          // [id, prop, identifier] of every accepted set
 var rejected = 0;         // set calls in a form the mock does not accept
 var ACCEPT_FORM = "json"; // the mock Live accepts only JSON-string dicts (exercises the fallback)
 var observerCount = 0;
+var created = 0;         // every LiveAPI object created
+var stops = 0;           // observer `property = ""` sets
+var activeObs = [];      // observers whose property is set (they would fire in Live)
+var TRACK_IDS = [101, 102, 103, 104];
 var OWN_ID = 103;         // this_device canonical_parent = track "Bass" (in the set)
 
 // LiveAPI mock: new LiveAPI(path) or new LiveAPI(callback, path); get / set / property.
 function LiveAPI(a, b) {
     var path = typeof a === "function" ? b : a;
-    if (typeof a === "function") observerCount++;
+    created++;
+    if (typeof a === "function") { observerCount++; this.cb = a; this._p = ""; }
     this.path = path;
     this.id = path === "this_device" ? 26 : path === "this_device canonical_parent" ? OWN_ID : parseInt(String(path).replace("id ", ""), 10);
 }
+// property setter: a non-empty value starts the observer and fires its callback once (as Live does); "" stops it
+Object.defineProperty(LiveAPI.prototype, "property", {
+    get: function () { return this._p; },
+    set: function (v) {
+        var i = activeObs.indexOf(this);
+        if (v === "") { stops++; if (i >= 0) activeObs.splice(i, 1); this._p = ""; return; }
+        this._p = v;
+        if (i < 0) activeObs.push(this);
+        this.cb();
+    }
+});
 var TRACK_NAMES = { 101: "Aviate", 102: "Kick", 103: "Bass", 104: "4-Audio", 201: "Ambience Medium" };
 LiveAPI.prototype.get = function (prop) {
     if (this.path === "live_set") {
-        if (prop === "tracks") return ["id", 101, "id", 102, "id", 103, "id", 104];
+        if (prop === "tracks") { var t = []; for (var q = 0; q < TRACK_IDS.length; q++) t.push("id", TRACK_IDS[q]); return t; }
         if (prop === "return_tracks") return ["id", 201];
         throw new Error("unexpected live_set prop " + prop);
     }
@@ -54,6 +70,7 @@ LiveAPI.prototype.get = function (prop) {
     if (TRACK_NAMES[this.id]) return [TRACK_NAMES[this.id]];
     if (this.path === "this_device") {
         if (prop === "audio_inputs") return ["id", 28, "id", 29];
+        if (prop === "canonical_parent") return ["id", OWN_ID];
         if (prop === "audio_outputs") return ["id", 27];
         if (prop === "midi_inputs") return ["id", 30];
         throw new Error("unexpected device prop " + prop);
@@ -187,5 +204,50 @@ TRACK_NAMES[104] = "4-Audio";
 TRACK_NAMES[103] = "Bass 2"; AUDIO_TYPES[3][0] = "Bass 2";
 IO[29].types = mkList(AUDIO_TYPES); onLiveChange();
 check(lastMenu(0).items.indexOf("Bass 2") < 0, "renamed own track still hidden");
+
+// 12. repeated refreshes create no new LiveAPI objects (names read fresh)
+bang();
+var c0 = created;
+onLiveChange(); onLiveChange(); onLiveChange();
+check(created === c0, "refresh creates no new LiveAPI objects, got " + (created - c0));
+check(Object.keys(trackApis).length === 5, "5 cached track objects (4 tracks + 1 return), got " + Object.keys(trackApis).length);
+TRACK_NAMES[102] = "Kick 2"; AUDIO_TYPES[2][0] = "Kick 2"; IO[29].types = mkList(AUDIO_TYPES); onLiveChange();
+check(lastMenu(0).items.indexOf("Kick 2") >= 0, "renamed track name read fresh through the cached object");
+check(created === c0, "rename creates no new objects");
+
+// 13. re-init (preset load) stops the old 8 observers and creates 8 new; only those 8 stay active
+var s0 = stops, o0 = observerCount;
+c0 = created;
+bang();
+check(stops - s0 === 8, "re-init stops 8 old observers, got " + (stops - s0));
+check(observerCount - o0 === 8 && created - c0 === 8, "re-init creates exactly 8 new objects, got " + (created - c0));
+check(activeObs.length === 8 && observers.length === 8, "8 active observers after re-init, got " + activeObs.length + " / " + observers.length);
+var gets = 0, origGet = LiveAPI.prototype.get;
+LiveAPI.prototype.get = function (prop) { if (prop === "available_routing_types") gets++; return origGet.call(this, prop); };
+bang();
+check(gets === 1, "init does one refresh (no burst from the observers' first callbacks), got " + gets + " type reads");
+gets = 0;
+for (var ai = 0; ai < activeObs.length; ai++) activeObs[ai].cb();
+check(gets === 8, "one refresh per live observer only (8), got " + gets);
+LiveAPI.prototype.get = origGet;
+
+// 14. a deleted track's object is dropped, a new track gets one new object
+TRACK_IDS = [101, 102, 103];
+onLiveChange();
+check(!trackApis["104"] && Object.keys(trackApis).length === 4, "deleted track object dropped");
+c0 = created;
+TRACK_IDS = [101, 102, 103, 105]; TRACK_NAMES[105] = "New";
+onLiveChange(); onLiveChange();
+check(created - c0 === 1 && trackApis["105"], "new track creates one object, got " + (created - c0));
+TRACK_IDS = [101, 102, 103, 104];
+onLiveChange();
+
+// 15. notifydeleted stops every observer
+s0 = stops;
+notifydeleted();
+check(stops - s0 === 8 && activeObs.length === 0 && observers.length === 0, "notifydeleted stops all observers, got " + (stops - s0));
+var oc = outs[0].length;
+onLiveChange();
+check(outs[0].length === oc, "no refresh after notifydeleted");
 
 print("SC ROUTING TEST OK (" + writes.length + " writes, " + outs[0].length + " From msgs, " + outs[1].length + " Tap msgs)");
