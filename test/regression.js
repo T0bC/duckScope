@@ -126,6 +126,18 @@ function matrix(full) {
 matrix(false);
 matrix(true);
 
+// Band Mix Bright (Ramp 10): all draw modes, incremental and full redraw, then back to Band Mix and to Mono
+for (var bm10 = 0; bm10 < 6; bm10++) (function (m, full) {
+    run("bright_" + (full ? "full" : "incr") + "_m" + m, function () {
+        begin("kick"); bind();
+        TEST.failMG = !!full;
+        ramp(10); draw(m); ghost(1); grid(1);
+        FX.advance(300); frame({ win: 1 });
+        frames(6, 140); frames(6, 300);
+        ramp(0); frames(2, 80); ramp(10); frames(2, 80); ramp(9); frames(1, 80);
+    });
+})(bm10 % 3, bm10 >= 3);
+
 run("invalidate", function () {
     begin("kick"); bind();
     FX.advance(500); frame({ win: 1 });
@@ -404,10 +416,17 @@ run("sc_ramp_change", function () {
     begin("kick"); bind4(); sc(1);
     FX.advance(900); frame({ win: 1 });
     for (var r = 0; r < 10; r++) { scramp(r); frames(1, 60); }
-    scramp(42); frames(1, 60);                              // clamps to 9
+    scramp(42); frames(1, 60);                              // clamps to 10 (Band Mix Bright)
     scramp(-3); frames(1, 60);                              // clamps to 0
     scview(1); ramp(5); scramp(2); frames(2, 80);
     ramp(0); frames(1, 80); scramp(5); frames(1, 80);
+});
+
+// SC Ramp 10 (Band Mix Bright) on the sidechain layer, with the track on Band Mix / Bright
+run("sc_ramp_bright", function () {
+    begin("kick"); bind4(); sc(1);
+    FX.advance(900); frame({ win: 1 });
+    scramp(10); frames(2, 80); ramp(10); frames(2, 80); scview(1); frames(2, 80); ramp(0); frames(1, 80);
 });
 
 // hover + pin in the SC lane (Lane above, Stacked = 3 lanes), On top readout of the track, edges, ms units
