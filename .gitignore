@@ -9,3 +9,6 @@ test/phase/*_files/
 test/phase/renders/
 .quarto/
 
+
+# private docs: symlink into ../m4lDocs (see m4lDocs/README.md)
+/docs
