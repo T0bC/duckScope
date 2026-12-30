@@ -87,7 +87,7 @@ What duckScope adds is the combination in one Max for Live device:
 - **Settings group Duck:**
     + `Threshold` (Audio trigger), `Scope shows` (before / after ducking), `Ducks` (`Mid+Side` / `Mid` / `Side`: which part of the stereo sound is ducked).
     + `Slope`: `12`, `24` (default) or `48` dB per octave.
-    + `Linear` (fourth `Slope` option): FFT split without phase shift (2/3-octave transition); `Lo` and `Hi` add back up to exactly the input. Adds about 91 ms of latency (4367 samples at 48 kHz) only while selected; switching re-aligns the tracks in Live (one click).
+    + `Linear` (fourth `Slope` option): FFT split without phase shift (2/3-octave transition); `Lo` and `Hi` add back up to exactly the input. Adds about 91 ms of latency (4367 samples at 48 kHz; slightly more at a Live buffer below 64 samples, 4399 at 32) only while selected; switching re-aligns the tracks in Live (one click).
 - **Shape menu:**
     + Factory shapes: `Step` (default), `Pump`, `Late Snap`, `Kick Tight`, `Dip`, `Click`, `Soft`, `Gate 1/4`.
     + 4 user slots shared by all your Live sets (`Save to` / `Clear User N`; stored in `~/Music/duckScope-shapes.json`).
