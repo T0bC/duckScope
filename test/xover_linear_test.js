@@ -1,7 +1,7 @@
 // xover_linear_test.js - jsc test for xover_linear.js
 // What: checks the Linear-crossover mask (maskValues) against values computed once with tools/linear_model.py
 //       (make_mask(fc, 2/3, 4096, sr)[:2048]) for fc 40 / 160 / 500 at 44.1 / 48 kHz (bins around the transition + far bins,
-//       tolerance 1e-9), the latency choice for slope 0..3, and the message flow (buf / sr / xover -> Buffer write, slope -> mute).
+//       tolerance 1e-9) and the message flow (buf / sr / xover -> Buffer write; slope / vecSize / ready -> mute + latency).
 // Why:  the js only runs inside Max; the mask formula must equal the offline model and the latency switch must be right.
 // Run:  jsc test/xover_linear_test.js -- <project root>   (tools/run_tests.py does this). Prints "XOVER LINEAR TEST OK".
 
@@ -29,17 +29,70 @@ for (var key in EXPECT) {
         n++;
     }
 }
-for (var s = 0; s < 4; s++) assert(latencyFor(s) === (s === 3 ? 4367 : 335), "latency for slope " + s);
-// message flow
+// message flow: mask
 buf("u123-xmask"); sr(48000); assert(written === null, "no write before xover");
 xover(160);
 assert(written && written.name === "u123-xmask" && written.ch === 1 && written.v.length === 2048, "mask written");
 assert(outs[0][1] === "set" && outs[0][2] === "u123-xmask", "set forwarded");
 written = null; xover(160); assert(written === null, "no recompute for unchanged fc / sr");
 xover(1000); assert(Math.abs(written.v[0] - 1) < 1e-12, "clamped fc rewrites");
-slope(1); assert(latSet[0][1] === 335 && outs[outs.length - 1][2] === 1, "slope 1: latency 335, mute 1");
-slope(2); assert(latSet.length === 1, "no change, no setattr");
-xoSlope(3); assert(latSet[1][1] === 4367 && outs[outs.length - 1][1] === "mute" && outs[outs.length - 1][2] === 0, "Linear: 4367, mute 0");
+
+// latency + mute: a fresh js object per case (loading the script again resets its state)
+function fresh() { load(ROOT + "/xover_linear.js"); outs = []; latSet = []; logs = []; }
+function writes() { return latSet.map(function (e) { assert(e[0] === "latency", "attribute name"); return e[1]; }).join(","); }
+function mutes() { return outs.filter(function (o) { return o[1] === "mute"; }).map(function (o) { return o[2]; }).join(","); }
+
+// default vector 64; nothing is written before ready, mute is sent at once
+fresh(); slope(3);
+assert(writes() === "", "no write before ready: " + writes());
+assert(mutes() === "0", "mute 0 before ready: " + mutes());
+ready();
+assert(writes() === "4367", "default vector 64: " + writes());
 assert(logs[logs.length - 1] === "duckScope: latency 4367 (Linear on)\n", "console line");
-slope(0); assert(latSet[2][1] === 335, "back to 335");
+
+// vector 32 -> 4399, 64 -> 4367
+fresh(); ready(); vecSize(32); xoSlope(3);
+assert(writes() === "4399", "vector 32: " + writes());
+vecSize(64);
+assert(writes() === "4399,4367", "vector change after ready rewrites while Linear: " + writes());
+
+// slopes 0..2 are 335 for any vector
+[0, 1, 2].forEach(function (s) {
+    [16, 32, 64, 2048].forEach(function (v) {
+        fresh(); vecSize(v); slope(s); ready();
+        assert(writes() === "335", "slope " + s + " vector " + v + ": " + writes());
+        assert(mutes() === "1", "slope " + s + " muted");
+    });
+});
+
+// saved Linear set, vecSize before slope / between slope and ready: exactly one write, at ready
+fresh(); vecSize(32); slope(3); ready();
+assert(writes() === "4399" && mutes() === "0", "vecSize, slope, ready: " + writes());
+fresh(); slope(3); vecSize(32); assert(writes() === "", "vecSize before ready writes nothing"); ready();
+assert(writes() === "4399", "slope, vecSize, ready: " + writes());
+// ... and the vector arriving after ready corrects the value
+fresh(); slope(3); ready(); vecSize(32);
+assert(writes() === "4367,4399", "late vecSize corrects: " + writes());
+// ready before the slope is known writes nothing (the patcher already reports 335)
+fresh(); ready(); vecSize(32); assert(writes() === "", "no slope yet: " + writes()); slope(3);
+assert(writes() === "4399", "slope after ready: " + writes());
+
+// not Linear: a vector change writes nothing; back from Linear writes 335
+fresh(); ready(); slope(1); vecSize(32); vecSize(16);
+assert(writes() === "335", "non-Linear ignores the vector: " + writes());
+slope(3); slope(2);
+assert(writes() === "335,4415,335", "Linear and back: " + writes());
+assert(mutes() === "1,0,1", "mute only on a change of the Linear state: " + mutes());
+
+// repeats never write or mute again
+fresh(); slope(3); ready(); ready(); vecSize(64); vecSize(64); slope(3); ready();
+assert(writes() === "4367" && mutes() === "0", "no repeats: " + writes() + " / " + mutes());
+
+// invalid vector sizes are ignored
+fresh(); ready(); slope(3); vecSize(32);
+[0, -64, 4096, 100000, 31.5, "abc"].forEach(function (bad) { vecSize(bad); });
+slope(3); ready();
+assert(writes() === "4367,4399", "invalid values ignored: " + writes());
+vecSize(4095); vecSize(1);
+assert(writes() === "4367,4399,336,4430", "range limits accepted: " + writes());
 print("XOVER LINEAR TEST OK (" + n + " mask samples)");
