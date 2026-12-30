@@ -1,0 +1,152 @@
+{
+ "_about": "Parameters of the last released version (written by: python3 tools/amxd.py lock-params). Lint fails if a longname disappears or an enum's items are reordered / removed; appending is allowed. Re-run lock-params for every release; edit by hand only for a BREAKING release.",
+ "version": "2026.4",
+ "params": {
+  "Auto Offset": [
+   "Off",
+   "On"
+  ],
+  "Clip": [
+   "Off",
+   "On"
+  ],
+  "Clip Curve": [
+   "Hard",
+   "Soft Knee",
+   "Cubic",
+   "Quintic",
+   "Tanh"
+  ],
+  "Clip Delta": [
+   "Off",
+   "On"
+  ],
+  "Clip Link": [
+   "Off",
+   "On"
+  ],
+  "Clip OS": [
+   "Off",
+   "2x",
+   "4x",
+   "8x"
+  ],
+  "Clip Thresh": null,
+  "Depth": null,
+  "Depth High": null,
+  "Depth Low": null,
+  "Draw": [
+   "Line",
+   "Fill",
+   "Outline"
+  ],
+  "Duck": [
+   "Off",
+   "On"
+  ],
+  "Duck Ch": [
+   "Mid+Side",
+   "Mid",
+   "Side"
+  ],
+  "Freeze": [
+   "Off",
+   "On"
+  ],
+  "Gain": null,
+  "Ghost": [
+   "Off",
+   "On"
+  ],
+  "Grid": [
+   "Off",
+   "On"
+  ],
+  "Meter": [
+   "No Meter",
+   "Meter",
+   "Meter + Shade"
+  ],
+  "Offset Trim": null,
+  "Playhead": [
+   "Off",
+   "On"
+  ],
+  "Ramp": [
+   "Band Mix",
+   "Spectral",
+   "RdYlBu",
+   "PuOr",
+   "RdBu",
+   "Viridis",
+   "Heatmap",
+   "Magma",
+   "Inferno",
+   "Mono",
+   "Band Mix Bright"
+  ],
+  "SC From": [
+   "-"
+  ],
+  "SC Ramp": [
+   "Band Mix",
+   "Spectral",
+   "RdYlBu",
+   "PuOr",
+   "RdBu",
+   "Viridis",
+   "Heatmap",
+   "Magma",
+   "Inferno",
+   "Mono",
+   "Band Mix Bright"
+  ],
+  "SC Source": [
+   "Beat",
+   "Audio",
+   "MIDI"
+  ],
+  "SC Tap": [
+   "-"
+  ],
+  "SC View": [
+   "Lane above",
+   "On top"
+  ],
+  "Scope Src": [
+   "Pre",
+   "Post"
+  ],
+  "Stereo": [
+   "Mid",
+   "Side",
+   "M+S Overlay",
+   "M/S Stacked"
+  ],
+  "TP Safe": [
+   "Off",
+   "On"
+  ],
+  "Threshold": null,
+  "Window": [
+   "1/2 Beat",
+   "1 Beat",
+   "1/2 Bar",
+   "1 Bar",
+   "2 Bars",
+   "4 Bars"
+  ],
+  "X Units": [
+   "Beats",
+   "ms"
+  ],
+  "X-Over": null,
+  "X-Over Slope": [
+   "12 dB",
+   "24 dB",
+   "48 dB",
+   "Linear"
+  ],
+  "duckShapePts": null
+ }
+}
