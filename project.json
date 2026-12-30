@@ -1,0 +1,16 @@
+{
+  "name": "duckScope",
+  "device_type": "audio_effect",
+  "version": "2026.4",
+  "urls": {
+    "page": "https://t0bc.github.io/duckScope/",
+    "releases": "https://github.com/T0bC/duckScope/releases",
+    "api": "https://api.github.com/repos/T0bC/duckScope/releases/latest"
+  },
+  "network_files": { "launchbrowser": ["info_icon.js"], "http": ["update_check.js"] },
+  "instances": {
+    "side": { "suffix": "S", "words": { "scope0": "side0" } },
+    "sc": { "suffix": "C", "words": { "scope0": "sc0" } }
+  },
+  "runtime_menus": ["SC From", "SC Tap"]
+}
