@@ -12,3 +12,6 @@ test/phase/renders/
 
 # private docs: symlink into ../m4lDocs (see m4lDocs/README.md)
 /docs
+# records of tools/amxd.py (local sync state, gen~ code saved by unpack)
+.amxd_state.json
+dropped_gen/
