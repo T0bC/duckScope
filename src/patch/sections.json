@@ -13,6 +13,6 @@
   "sidechain_display": ["obj-314", "obj-303", "obj-304", "obj-305", "obj-306", "obj-310"],
   "big_view": ["obj-337", "obj-338", "obj-339", "obj-340", "obj-341", "obj-343", "obj-344", "obj-342"],
   "ducker": ["obj-348", "obj-352", "obj-353", "obj-354", "obj-355", "obj-356", "obj-357", "obj-358", "obj-359", "obj-360", "obj-361", "obj-362", "obj-363", "obj-364", "obj-365", "obj-366", "obj-396", "obj-391", "obj-372", "obj-373", "obj-374", "obj-375", "obj-376", "obj-427", "obj-380", "obj-381", "obj-382", "obj-399", "obj-400", "obj-401", "obj-402", "obj-403", "obj-404", "obj-405", "obj-406", "obj-407", "obj-408", "obj-409", "obj-410", "obj-411", "obj-412", "obj-417", "obj-418", "obj-424", "obj-425", "obj-426", "obj-485"],
-  "linear_split": ["obj-434", "obj-435", "obj-436", "obj-437", "obj-438", "obj-439"],
+  "linear_split": ["obj-434", "obj-435", "obj-436", "obj-437", "obj-438", "obj-439", "obj-509", "obj-510"],
   "clipper": ["obj-454", "obj-455", "obj-456", "obj-457", "obj-458", "obj-459", "obj-460", "obj-461", "obj-462", "obj-463", "obj-464", "obj-465", "obj-466", "obj-467", "obj-468", "obj-469", "obj-470", "obj-471", "obj-472", "obj-475", "obj-476", "obj-477", "obj-478", "obj-479"]
 }
