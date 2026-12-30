@@ -38,7 +38,7 @@
 //   in1, in2  main audio left / right (from plugin~); Side = (in1 - in2) / 2
 //   in3       plugphasor~ ramp: sample-accurate 0..1 ramp once per beat
 //   in4, in5  sidechain audio left / right (plugin~ outlets 2 / 3); SC mono = (in4 + in5) / 2
-//   in6, in7  low band left / right from pfft~ duck_split~ (FFT mask, already delayed by D = 4032 samples); only used while X-Over Slope = Linear
+//   in6, in7  low band left / right from pfft~ duck_split~ (FFT mask, already delayed by D = 4096 - vecSize samples); only used while X-Over Slope = Linear
 // PARAMS  (set by messages, e.g. "windowBeats 1")
 //   windowIdx    Window menu index 0..5 -> sweep length 2^(idx-1) beats =
 //                0.5, 1, 2, 4, 8, 16 beats (1/2 beat, 1 beat, 1/2 bar, 1 bar, 2 bars, 4 bars)
@@ -55,6 +55,8 @@
 //   sideOn       0 = Stereo mode Mid (Side analysis idle, no CPU), 1 = Side / M+S Overlay / M/S Stacked
 //                (sent from the Stereo menu); the Side analysis then writes buffer side0
 //   scOn         1 while SC Source = Audio: the sidechain analysis runs and writes buffer sc0 (else idle)
+//   vecSize      signal vector size in samples (from dspstate~; follows the Live buffer below 64 samples), 64 by default;
+//                only used for the pfft~ delay in Linear
 //   playing      1 while Live's transport runs (from plugsync~ outlet 0)
 //   tempo        BPM (plugsync~ outlet 5), used to free-run when stopped
 //   beatPos      host position in quarter notes (plugsync~ outlet 6),
@@ -113,6 +115,7 @@ Param depthHi(1);          // 0..1 duck amount above X-Over (Hi dial / 100)
 Param xover(160);          // crossover Hz, 40..500 (X-Over dial)
 Param threshDb(-24);       // audio trigger threshold in dB (Threshold dial)
 Param duckCh(0);           // which stereo part is ducked: 0 Mid+Side (all) / 1 Mid / 2 Side (Duck Ch menu)
+Param vecSize(64);         // signal vector size in samples (dspstate~): pfft~ delay in Linear = 4096 - vecSize
 Param scopePost(1);        // 1 = the scope analysis sees the ducked signal, 0 = the dry input (Scope Src menu)
 Param midiTrig(0);         // counter: every change = one MIDI note-on (midiin -> midiparse -> counter)
 // clipper (gen/clipper.genexpr)
@@ -336,7 +339,10 @@ dkLA = 256;
 dkHoldM = 32;                 // safety margin (samples) for the detector delay; ramp = dkLA - dkHoldM samples
 dkN = (dkLA - dkHoldM) / 2;   // length of each of the two moving averages (112)
 // Linear: X-Over Slope item 3 ("Linear") = pfft~ FFT-mask split. The audio then runs dkLinD samples later.
-dkLinD = 4032;                // pfft~ I/O delay measured in the device = N - signal vector size (4096 - 64); the refpage value N - hop (3072) does not hold inside Live. MUST match the pfft~ duck_split~ 4096 4 box and xover_linear.js (LAT_LIN - 256)
+// pfft~ I/O delay measured in the device = N - signal vector size; the refpage value N - hop (3072) does not hold inside Live.
+// 4096 MUST match the pfft~ duck_split~ 4096 4 box and N in xover_linear.js. Impossible vector sizes count as 64.
+dkVec = (vecSize >= 1 && vecSize < 4096) ? vecSize : 64;
+dkLinD = 4096 - dkVec;
 dkLin = (xoSlope > 2.5) ? 1 : 0;
 dkLat = dkLA + dkLin * dkLinD;   // total audio delay (= reported device latency, set at runtime by xover_linear.js); dkLA alone keeps the hold / moving-average geometry
 dkLinScale = 1;               // pfft~ overlap-add gain correction for the low band; measured in the device: low / input = 0.999 (unity)
