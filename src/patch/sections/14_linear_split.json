@@ -1,11 +1,13 @@
 {
   "boxes": [
-    {"box": {"id": "obj-434", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [4200, 0, 700, 60], "text": "LINEAR CROSSOVER: X-Over Slope item 3 = FFT mask split. plugin~ -> pfft~ duck_split~ 4096 4 (low band, delayed 4032) -> gen~ in6 / in7; gen~ derives the high band as delayed input - low. xover_linear.js writes the mask into buffer~ ---xmask (X-Over, sample rate) and, only in Linear, raises the reported latency 256 -> 4288 and un-mutes the pfft~. The 256 must equal dkLA in gen/analysis.genexpr and LAT_BASE in xover_linear.js"}},
+    {"box": {"id": "obj-434", "maxclass": "comment", "numinlets": 1, "numoutlets": 0, "patching_rect": [4200, 0, 700, 60], "text": "LINEAR CROSSOVER: X-Over Slope item 3 = FFT mask split. plugin~ -> pfft~ duck_split~ 4096 4 (low band, delayed 4096 - signal vector size) -> gen~ in6 / in7; gen~ derives the high band as delayed input - low. xover_linear.js writes the mask into buffer~ ---xmask (X-Over, sample rate) and, only in Linear, raises the reported latency 335 -> 335 + 4096 - vector size and un-mutes the pfft~. The vector size (dspstate~, prepend vecSize) goes to gen~ and the js; ready (live.thisdevice) allows the js to write the latency. The 335 must equal dkLA + clLat in gen/ and LAT_BASE in xover_linear.js"}},
     {"box": {"id": "obj-435", "maxclass": "newobj", "numinlets": 2, "numoutlets": 2, "outlettype": ["signal", "signal"], "patching_rect": [4200, 100, 150, 22], "text": "pfft~ duck_split~ 4096 4"}},
     {"box": {"id": "obj-436", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4400, 60, 130, 22], "text": "js xover_linear.js"}},
     {"box": {"id": "obj-437", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4400, 20, 90, 22], "text": "buf ---xmask"}},
     {"box": {"id": "obj-438", "maxclass": "newobj", "numinlets": 1, "numoutlets": 4, "outlettype": ["int", "float", "int", "int"], "patching_rect": [4560, 20, 60, 22], "text": "dspstate~"}},
-    {"box": {"id": "obj-439", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4560, 60, 70, 22], "text": "prepend sr"}}
+    {"box": {"id": "obj-439", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4560, 60, 70, 22], "text": "prepend sr"}},
+    {"box": {"id": "obj-509", "maxclass": "newobj", "numinlets": 1, "numoutlets": 1, "outlettype": [""], "patching_rect": [4640, 60, 100, 22], "text": "prepend vecSize"}},
+    {"box": {"id": "obj-510", "maxclass": "message", "numinlets": 2, "numoutlets": 1, "outlettype": [""], "patching_rect": [4660, 20, 50, 22], "text": "ready"}}
   ],
   "lines": [
     {"patchline": {"source": ["obj-435", 0], "destination": ["obj-11", 5]}},
@@ -13,6 +15,10 @@
     {"patchline": {"source": ["obj-437", 0], "destination": ["obj-436", 0]}},
     {"patchline": {"source": ["obj-438", 1], "destination": ["obj-439", 0]}},
     {"patchline": {"source": ["obj-439", 0], "destination": ["obj-436", 0]}},
+    {"patchline": {"source": ["obj-438", 2], "destination": ["obj-509", 0]}},
+    {"patchline": {"source": ["obj-509", 0], "destination": ["obj-11", 0]}},
+    {"patchline": {"source": ["obj-509", 0], "destination": ["obj-436", 0]}},
+    {"patchline": {"source": ["obj-510", 0], "destination": ["obj-436", 0]}},
     {"patchline": {"source": ["obj-436", 0], "destination": ["obj-435", 0]}}
   ]
 }
