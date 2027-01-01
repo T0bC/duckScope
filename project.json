@@ -1,7 +1,7 @@
 {
   "name": "duckScope",
   "device_type": "audio_effect",
-  "version": "2026.4",
+  "version": "2026.5",
   "urls": {
     "page": "https://t0bc.github.io/duckScope/",
     "releases": "https://github.com/T0bC/duckScope/releases",
