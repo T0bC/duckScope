@@ -502,6 +502,12 @@ def check_block_scope(code, label):
 
 
 # ================================================================ lint
+def is_parameter(box):
+    """True if the box is a Live parameter: parameter_enable 1 on the box or, for stored-only ones (pattr), in
+    saved_object_attributes."""
+    return box.get("parameter_enable", box.get("saved_object_attributes", {}).get("parameter_enable")) == 1
+
+
 def lint_patcher(patcher, errors, prefix="", longnames=None):
     """Check one patcher level (and its subpatchers). Appends messages to errors."""
     boxes = {b["box"]["id"]: b["box"] for b in patcher.get("boxes", [])}
@@ -530,7 +536,7 @@ def lint_patcher(patcher, errors, prefix="", longnames=None):
 
     # 3. Live parameters: unique long names
     for box in boxes.values():
-        if box.get("parameter_enable") == 1:
+        if is_parameter(box):
             vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
             ln = vo.get("parameter_longname")
             if not ln:
@@ -555,7 +561,7 @@ def lint(patch, raw_text):
     # every parameter box must be listed in the top-level "parameters" table
     params = top.get("parameters", {})
     for prefix, box in iter_boxes(top):
-        if box.get("parameter_enable") == 1 and (prefix + box["id"]) not in params:
+        if is_parameter(box) and (prefix + box["id"]) not in params:
             errors.append(f"{prefix}{box['id']}: missing entry in patcher 'parameters'")
 
     for prefix, box in iter_boxes(top):
@@ -650,11 +656,10 @@ def lint_version():
 
 
 def collect_params(patch):
-    """{parameter_longname: enum items list or None} of every Live parameter in the patch: boxes with
-    parameter_enable 1, stored-only ones (pattr, the flag is in saved_object_attributes) included."""
+    """{parameter_longname: enum items list or None} of every Live parameter in the patch (see is_parameter)."""
     out = {}
     for _, box in iter_boxes(patch["patcher"]):
-        if box.get("parameter_enable", box.get("saved_object_attributes", {}).get("parameter_enable")) == 1:
+        if is_parameter(box):
             vo = box.get("saved_attribute_attributes", {}).get("valueof", {})
             if vo.get("parameter_longname"):
                 out[vo["parameter_longname"]] = vo.get("parameter_enum")

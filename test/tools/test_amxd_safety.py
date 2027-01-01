@@ -444,8 +444,9 @@ def pattr_box(mode):
     return box
 
 
-def put_pattr(root, box):
-    """Make `box` (None = none) the only added pattr of the copy's source, in the first section."""
+def put_pattr(root, box, listed=True):
+    """Make `box` (None = none) the only added pattr of the copy's source, in the first section. A box in parameter
+    mode also gets its entry in the patcher "parameters" table (as Max writes it) unless `listed` is False."""
     manifest = json.loads((root / "src/patch/sections.json").read_text())
     section = next(name for name in manifest if not name.startswith("_"))
     path = next((root / "src/patch/sections").glob(f"[0-9][0-9]_{section}.json"))
@@ -457,6 +458,13 @@ def put_pattr(root, box):
         manifest[section].append(box["id"])
     path.write_text(json.dumps(data))
     (root / "src/patch/sections.json").write_text(json.dumps(manifest))
+    table_path = root / "src/patch/parameters.json"
+    table = json.loads(table_path.read_text())
+    table.pop("obj-9001", None)
+    if box and listed and box.get("saved_object_attributes", {}).get("parameter_enable") == 1:
+        name = box["saved_attribute_attributes"]["valueof"]["parameter_longname"]
+        table["obj-9001"] = [name, name, 0]
+    table_path.write_text(json.dumps(table))
 
 
 def one_box_patch(box):
@@ -497,6 +505,29 @@ def test_a_pattr_parameter_added_after_the_release_passes_lint(proj):
     assert collect_params(one_box_patch(pattr_box("parameter"))) == {PATTR: None}
     locked_names(proj)
     put_pattr(proj, pattr_box("parameter"))
+    ok(proj, "lint")
+
+
+def test_a_pattr_parameter_with_a_taken_longname_fails_lint(proj):
+    taken = sorted(collect_params(device(proj)))[0]
+    box = pattr_box("parameter")
+    box["saved_attribute_attributes"]["valueof"]["parameter_longname"] = taken
+    put_pattr(proj, box)
+    assert f"duplicate parameter longname '{taken}'" in refused(proj, "lint")
+
+
+def test_a_pattr_parameter_missing_from_the_parameters_table_fails_lint(proj):
+    assert collect_params(one_box_patch(pattr_box("parameter"))) == {PATTR: None}
+    put_pattr(proj, pattr_box("parameter"), listed=False)
+    assert "obj-9001: missing entry in patcher 'parameters'" in refused(proj, "lint")
+
+
+@pytest.mark.parametrize("mode", ["plain", "off"])
+def test_a_pattr_that_is_no_parameter_needs_no_table_entry_and_no_unique_name(proj, mode):
+    box = pattr_box(mode)
+    if mode == "off":
+        box["saved_attribute_attributes"]["valueof"]["parameter_longname"] = sorted(collect_params(device(proj)))[0]
+    put_pattr(proj, box, listed=False)
     ok(proj, "lint")
 
 
